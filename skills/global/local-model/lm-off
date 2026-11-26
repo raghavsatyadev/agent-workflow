@@ -14,7 +14,11 @@ elif [ $# -gt 0 ]; then models="$*"; else
 fi
 [ -n "$models" ] || { echo "lm-off: nothing loaded"; exit 0; }
 for m in $models; do
-  curl -s -m 10 "$url/api/generate" -d "{\"model\":\"$m\",\"keep_alive\":0}" >/dev/null 2>&1 \
-    && echo "lm-off: unloaded $m"
+  r=$(curl -s -m 10 "$url/api/generate" -d "{\"model\":\"$m\",\"keep_alive\":0}" 2>/dev/null)
+  # Decision models (Nimble) refuse /api/generate; unload them through /v1/systemone instead.
+  case "$r" in *"does not support"*)
+    r=$(curl -s -m 30 "$url/v1/systemone" -d "{\"model\":\"$m\",\"keep_alive\":0,\"state\":\"ok\",\"questions\":{\"a\":{\"type\":\"noul\",\"instructions\":\"Is this text empty?\"}}}" 2>/dev/null) ;;
+  esac
+  case "$r" in ''|*'"error"'*) echo "lm-off: could not unload $m" ;; *) echo "lm-off: unloaded $m" ;; esac
 done
 exit 0

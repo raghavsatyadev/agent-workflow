@@ -125,8 +125,9 @@ _jev_log() {
 # background instead, so the next call is warm. Ollama only; returns at once.
 _lm_warm() {
   case "$LOCAL_MODEL_URL" in *:11434*) ;; *) return 0 ;; esac
-  ( curl -s -m 120 "${LOCAL_MODEL_URL%/}/api/generate" \
-      -d "{\"model\":\"$LOCAL_MODEL_NAME\",\"keep_alive\":\"$LOCAL_MODEL_KEEP_ALIVE\"}" >/dev/null 2>&1 & ) \
+  # One tiny question on /v1/systemone (as lm_ask); decision models refuse /api/generate.
+  ( curl -s -m 120 "${LOCAL_MODEL_URL%/}/v1/systemone" \
+      -d "{\"model\":\"$LOCAL_MODEL_NAME\",\"keep_alive\":\"$LOCAL_MODEL_KEEP_ALIVE\",\"state\":\"ok\",\"questions\":{\"a\":{\"type\":\"noul\",\"instructions\":\"Is this text empty?\"}}}" >/dev/null 2>&1 & ) \
     >/dev/null 2>&1
   return 0
 }
