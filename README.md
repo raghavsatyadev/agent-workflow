@@ -54,3 +54,15 @@ Each folder's README is its index: one line per skill, rule, plugin or file, wit
   project's `.agents/rules/project.md`, never here (this repo is public).
 - **Update plan-keeper:** edit `plugins/plan-keeper/` here; Claude Code reads the plugin from this folder.
 - Never commit keys, tokens, `.env` files or logs; `.gitignore` blocks the usual names.
+
+## Support
+
+<a href="https://raghavsatyadev.github.io/donate/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raghavsatyadev.github.io/donate/card-dark.png">
+    <img src="https://raghavsatyadev.github.io/donate/card-light.png" width="720" alt="Support my work: pay with UPI to satyadev@goaxb">
+  </picture>
+</a>
+
+Click the card to pay, or copy the UPI ID: `satyadev@goaxb`
+<!-- Add when the profile is live: [GitHub Sponsors](https://github.com/sponsors/raghavsatyadev) -->
