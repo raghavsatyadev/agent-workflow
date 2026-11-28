@@ -103,7 +103,7 @@ plugins/plan-keeper/
 
 Add `.claude/.last-ask`, `.claude/.turn`, `.claude/.turn-start`, `.claude/.last-prompt`, `.claude/.plan-*` and `.claude/.PLAN.md.bak` to your projects' `.gitignore`. Whether to commit `.claude/PLAN.md` is up to you.
 
-## Quota handoff (1.7.0)
+## Quota handoff (1.7.1)
 
 When the 5-hour plan limit passes 90% and again 95%, every working session is told once to write its
 handoff into `.claude/PLAN.md` and wind down (finish the current step, start nothing new, end the
@@ -118,9 +118,14 @@ Quota source, in order:
 2. Fallback when that is over 5 minutes old: `GET https://api.anthropic.com/api/oauth/usage` (unofficial)
    with the CLI's token from `~/.claude/.credentials.json`, at most every 5 minutes across sessions,
    only while the token is unexpired. The token is never refreshed here.
+3. Desktop app (1.7.1): the Code tab runs no status line and does not keep that token fresh, so when
+   there is no fresh data one working session at a time, at most every 10 minutes, is asked to call
+   the app's `get_usage` tool and save the 5-hour window with
+   `quota-hook.sh save <percentUsed> <resetsAt>` (about 1k tokens per check, shared by all sessions).
+   On by default when `CLAUDE_CODE_ENTRYPOINT=claude-desktop`; `PLAN_KEEPER_QUOTA_ASK=1|0` forces it.
 
-Known limits: the desktop app's Code tab does not run status lines and does not keep that token
-fresh, so desktop-only use has no quota source. Data older than 10 minutes or past its reset is ignored.
+Known limits: nothing refreshes while no session is working, and the first check after an idle
+stretch can land one tool call late. Data older than 10 minutes or past its reset is ignored.
 
 Settings (env): `PLAN_KEEPER_QUOTA=0` off, `PLAN_KEEPER_QUOTA_HANDOFF` (90), `PLAN_KEEPER_QUOTA_FINAL`
 (95), `PLAN_KEEPER_QUOTA_BACKSTOP` (15, 0 = never force a stop). Markers: `~/.claude/quota-handoff/`.

@@ -5,7 +5,10 @@
 # (95%), each working session is told once to write its handoff to PLAN.md and wind down cleanly.
 # Quota comes from ~/.claude/quota.env (written by quota-statusline.sh); when that is stale, from the
 # /api/oauth/usage endpoint with the CLI's stored token, at most every 5 minutes across all sessions,
-# and only while that token is unexpired (it is never refreshed here). Needs bash + sed/grep (+ curl).
+# and only while that token is unexpired (it is never refreshed here). In desktop sessions (no status
+# line, no fresh token) one working session at a time is asked, at most every 10 minutes, to call the
+# app's get_usage tool and save the result with: quota-hook.sh save <percentUsed> <resetsAt>.
+# Needs bash + sed/grep (+ curl).
 
 HOOK="$1"
 ROOT="${CLAUDE_PROJECT_DIR:-$PWD}"; ROOT="${ROOT//\\//}"
@@ -18,9 +21,27 @@ AT2="${PLAN_KEEPER_QUOTA_FINAL:-95}"
 BACKSTOP="${PLAN_KEEPER_QUOTA_BACKSTOP:-15}"   # tool calls allowed after the final notice; 0 = never force a stop
 STALE=600                                      # ignore quota data older than this (seconds)
 FETCH_EVERY=300                                # endpoint fallback: at most once per this many seconds
+ASK_EVERY=600                                  # get_usage request: at most once per this many seconds
 NOW="$(date +%s)"
+SELF="$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })/quota-hook.sh"
 
 [ "${PLAN_KEEPER_QUOTA:-1}" = 0 ] && exit 0
+
+to_epoch() { case "$1" in ''|*[!0-9]*) date -d "$1" +%s 2>/dev/null   || date -j -u -f '%Y-%m-%dT%H:%M:%S' "${1%%.*}" +%s 2>/dev/null ;; *) echo "$1" ;; esac; }
+
+# save <percentUsed> <resetsAt>: run by a session after get_usage (ISO time or epoch seconds).
+if [ "$HOOK" = save ]; then
+  P="${2%%.*}"; R="$(to_epoch "$3")"
+  case "$P" in ''|*[!0-9]*) echo "usage: quota-hook.sh save <percentUsed> <resetsAt>" >&2; exit 1 ;; esac
+  [ -n "$R" ] || { echo "quota-hook.sh: cannot read resetsAt '$3'" >&2; exit 1; }
+  mkdir -p "$(dirname "$CACHE")" 2>/dev/null
+  printf 'QUOTA_PCT=%s
+QUOTA_RESETS=%s
+QUOTA_UPDATED=%s
+QUOTA_SRC=get_usage
+' "$P" "$R" "$NOW"     > "$CACHE.$$" && mv -f "$CACHE.$$" "$CACHE" && echo "quota saved: $P%"
+  exit 0
+fi
 INPUT=""; [ -t 0 ] || INPUT="$(cat)"
 json_true() { printf '%s' "$INPUT" | grep -Eq "\"$1\"[[:space:]]*:[[:space:]]*true"; }
 json_str() { printf '%s' "$INPUT" | sed -nE 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -n 1; }
@@ -56,11 +77,30 @@ fetch() {
   rmdir "$STATE/.fetch-lock" 2>/dev/null
 }
 
+emit() { case "$HOOK" in
+  post)   printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"%s"}}
+' "$(esc "$1")" ;;
+  prompt) printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}
+' "$(esc "$1")" ;;
+  stop)   printf '{"decision":"block","reason":"%s"}
+' "$(esc "$1")" ;;
+esac; }
+
+# No fresh data: ask this session (one at a time, every ASK_EVERY s) to read the app's usage card.
+ask() {
+  A="${PLAN_KEEPER_QUOTA_ASK:-auto}"
+  [ "$A" = auto ] && { [ "$CLAUDE_CODE_ENTRYPOINT" = claude-desktop ] && A=1 || A=0; }
+  [ "$A" = 1 ] && { [ "$HOOK" = post ] || [ "$HOOK" = prompt ]; } || return
+  mkdir -p "$STATE" 2>/dev/null
+  [ -f "$STATE/.ask-at" ] && [ $((NOW - $(cat "$STATE/.ask-at" 2>/dev/null || echo 0))) -lt $ASK_EVERY ] && return
+  mkdir "$STATE/.ask-lock" 2>/dev/null || return                # another session is being asked
+  echo "$NOW" > "$STATE/.ask-at"; rmdir "$STATE/.ask-lock" 2>/dev/null
+  emit "[quota-check] plan-keeper needs the account's 5-hour plan usage. Call the mcp__ccd_session_mgmt__get_usage tool (load it with ToolSearch \"select:mcp__ccd_session_mgmt__get_usage\" if it is deferred), then run with Bash: bash \"$SELF\" save <percentUsed> <resetsAt>, using the \"5-hour limit\" window (for example: bash \"$SELF\" save 35 2026-11-29T03:50:00.246Z). Do it once, do not mention it to the user, and continue your task."
+}
+
 load
 if [ $((NOW - ${QUOTA_UPDATED:-0})) -ge $FETCH_EVERY ]; then fetch; load; fi
-[ -n "$QUOTA_PCT" ] && [ -n "$QUOTA_RESETS" ] || exit 0
-[ $((NOW - ${QUOTA_UPDATED:-0})) -lt $STALE ] || exit 0        # stale
-[ "$NOW" -lt "$QUOTA_RESETS" ] || exit 0                         # window already reset
+if [ -z "$QUOTA_PCT" ] || [ -z "$QUOTA_RESETS" ] || [ $((NOW - ${QUOTA_UPDATED:-0})) -ge $STALE ]   || [ "$NOW" -ge "$QUOTA_RESETS" ]; then ask; exit 0; fi        # missing, stale or window reset
 TIER=0; [ "$QUOTA_PCT" -ge "$AT1" ] && TIER=1; [ "$QUOTA_PCT" -ge "$AT2" ] && TIER=2
 [ "$TIER" = 0 ] && exit 0
 
@@ -88,9 +128,5 @@ else
   MSG="[quota-handoff] Claude plan usage is at ${QUOTA_PCT}% of the 5-hour limit (resets $WHEN); it is nearly used up. Update the handoff in $PLAN with anything that changed since you last wrote it (write it with Bash if the Write tool refuses the path), then stop: do not start or continue other work, and end your turn with one line saying the handoff is saved."
 fi
 
-case "$HOOK" in
-  post)   printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"%s"}}\n' "$(esc "$MSG")" ;;
-  prompt) printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' "$(esc "$MSG")" ;;
-  stop)   printf '{"decision":"block","reason":"%s"}\n' "$(esc "$MSG")" ;;
-esac
+emit "$MSG"
 exit 0

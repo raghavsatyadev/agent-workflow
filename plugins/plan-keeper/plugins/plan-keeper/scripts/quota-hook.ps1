@@ -1,7 +1,7 @@
 # plan-keeper quota handoff, PowerShell port of quota-hook.sh (Windows without Git Bash).
 # Usage: quota-hook.ps1 <post|prompt|stop>   (PostToolUse, UserPromptSubmit, Stop)
 # Same behaviour and files as quota-hook.sh: see that script for the full description.
-param([string]$Hook)
+param([string]$Hook, [string]$SavePct, [string]$SaveResets)
 $ErrorActionPreference = 'SilentlyContinue'
 if ($env:PLAN_KEEPER_QUOTA -eq '0') { exit 0 }
 
@@ -15,8 +15,20 @@ $creds = "$home_/.claude/.credentials.json"
 $at1 = if ($env:PLAN_KEEPER_QUOTA_HANDOFF) { [int]$env:PLAN_KEEPER_QUOTA_HANDOFF } else { 90 }
 $at2 = if ($env:PLAN_KEEPER_QUOTA_FINAL) { [int]$env:PLAN_KEEPER_QUOTA_FINAL } else { 95 }
 $backstop = if ($env:PLAN_KEEPER_QUOTA_BACKSTOP) { [int]$env:PLAN_KEEPER_QUOTA_BACKSTOP } else { 15 }
-$stale = 600; $fetchEvery = 300
+$stale = 600; $fetchEvery = 300; $askEvery = 600
 $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+$self = ($PSCommandPath -replace '\\', '/')
+
+# save <percentUsed> <resetsAt>: run by a session after get_usage (ISO time or epoch seconds).
+if ($Hook -eq 'save') {
+  if ($SavePct -notmatch '^\d+') { [Console]::Error.WriteLine('usage: quota-hook.ps1 save <percentUsed> <resetsAt>'); exit 1 }
+  $p = [int][math]::Floor([double]$SavePct)
+  try { $r = if ($SaveResets -match '^\d+$') { [long]$SaveResets } else { ([DateTimeOffset]::Parse($SaveResets)).ToUnixTimeSeconds() } }
+  catch { [Console]::Error.WriteLine("quota-hook.ps1: cannot read resetsAt '$SaveResets'"); exit 1 }
+  $tmp = "$cache.$PID"
+  "QUOTA_PCT=$p`nQUOTA_RESETS=$r`nQUOTA_UPDATED=$now`nQUOTA_SRC=get_usage`n" | Set-Content -NoNewline -Encoding ascii $tmp
+  Move-Item -Force $tmp $cache; "quota saved: $p%"; exit 0
+}
 
 $raw = [Console]::In.ReadToEnd()
 $in = $null; try { $in = $raw | ConvertFrom-Json } catch {}
@@ -53,13 +65,33 @@ function Invoke-Fetch {
   } catch {} finally { Remove-Item -Force $lock }
 }
 function ConvertTo-JsonText($s) { ($s | ConvertTo-Json -Compress) }
+function Write-Hook($msg) {
+  $m = ConvertTo-JsonText $msg
+  switch ($Hook) {
+    'post'   { "{`"hookSpecificOutput`":{`"hookEventName`":`"PostToolUse`",`"additionalContext`":$m}}" }
+    'prompt' { "{`"hookSpecificOutput`":{`"hookEventName`":`"UserPromptSubmit`",`"additionalContext`":$m}}" }
+    'stop'   { "{`"decision`":`"block`",`"reason`":$m}" }
+  }
+}
+# No fresh data: ask this session (one at a time, every $askEvery s) to read the app's usage card.
+function Request-Usage {
+  $a = if ($env:PLAN_KEEPER_QUOTA_ASK) { $env:PLAN_KEEPER_QUOTA_ASK } else { 'auto' }
+  if ($a -eq 'auto') { $a = if ($env:CLAUDE_CODE_ENTRYPOINT -eq 'claude-desktop') { '1' } else { '0' } }
+  if ($a -ne '1' -or ($Hook -ne 'post' -and $Hook -ne 'prompt')) { return }
+  New-Item -ItemType Directory -Force $state | Out-Null
+  $at = "$state/.ask-at"
+  if ((Test-Path $at) -and ($now - [long](Get-Content $at)) -lt $askEvery) { return }
+  try { New-Item -ItemType Directory "$state/.ask-lock" -ErrorAction Stop | Out-Null } catch { return }
+  "$now" | Set-Content -Encoding ascii $at; Remove-Item -Force "$state/.ask-lock"
+  $cmd = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$self`" save"
+  Write-Hook "[quota-check] plan-keeper needs the account's 5-hour plan usage. Call the mcp__ccd_session_mgmt__get_usage tool (load it with ToolSearch `"select:mcp__ccd_session_mgmt__get_usage`" if it is deferred), then run: $cmd <percentUsed> <resetsAt>, using the `"5-hour limit`" window (for example: $cmd 35 2026-11-29T03:50:00.246Z). Do it once, do not mention it to the user, and continue your task."
+}
 
 $q = Read-Quota
 if (($now - [long]$q['QUOTA_UPDATED']) -ge $fetchEvery) { Invoke-Fetch; $q = Read-Quota }
-if (-not $q['QUOTA_PCT'] -or -not $q['QUOTA_RESETS']) { exit 0 }
+if (-not $q['QUOTA_PCT'] -or -not $q['QUOTA_RESETS'] -or ($now - [long]$q['QUOTA_UPDATED']) -ge $stale -or
+    $now -ge [long]$q['QUOTA_RESETS']) { Request-Usage; exit 0 }    # missing, stale or window reset
 $pct = [int]$q['QUOTA_PCT']; $resets = [long]$q['QUOTA_RESETS']
-if (($now - [long]$q['QUOTA_UPDATED']) -ge $stale) { exit 0 }
-if ($now -ge $resets) { exit 0 }
 $tier = 0; if ($pct -ge $at1) { $tier = 1 }; if ($pct -ge $at2) { $tier = 2 }
 if ($tier -eq 0) { exit 0 }
 
@@ -85,10 +117,5 @@ if ($tier -eq 1) {
 } else {
   $msg = "[quota-handoff] Claude plan usage is at $pct% of the 5-hour limit (resets $when); it is nearly used up. Update the handoff in $plan with anything that changed since you last wrote it (write it with Bash if the Write tool refuses the path), then stop: do not start or continue other work, and end your turn with one line saying the handoff is saved."
 }
-$m = ConvertTo-JsonText $msg
-switch ($Hook) {
-  'post'   { "{`"hookSpecificOutput`":{`"hookEventName`":`"PostToolUse`",`"additionalContext`":$m}}" }
-  'prompt' { "{`"hookSpecificOutput`":{`"hookEventName`":`"UserPromptSubmit`",`"additionalContext`":$m}}" }
-  'stop'   { "{`"decision`":`"block`",`"reason`":$m}" }
-}
+Write-Hook $msg
 exit 0
