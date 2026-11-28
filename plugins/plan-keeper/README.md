@@ -102,3 +102,25 @@ plugins/plan-keeper/
 ```
 
 Add `.claude/.last-ask`, `.claude/.turn`, `.claude/.turn-start`, `.claude/.last-prompt`, `.claude/.plan-*` and `.claude/.PLAN.md.bak` to your projects' `.gitignore`. Whether to commit `.claude/PLAN.md` is up to you.
+
+## Quota handoff (1.7.0)
+
+When the 5-hour plan limit passes 90% and again 95%, every working session is told once to write its
+handoff into `.claude/PLAN.md` and wind down (finish the current step, start nothing new, end the
+turn). Hooks: `scripts/quota-hook.sh` on PostToolUse, UserPromptSubmit and Stop (`.ps1` port for
+Windows without Git Bash). After the 95% notice, a session that keeps going for 15 more tool calls
+has its turn ended once (`continue: false`).
+
+Quota source, in order:
+1. `~/.claude/quota.env`, written by the status line script. Set it in `~/.claude/settings.json`:
+   `"statusLine": {"type": "command", "command": "bash \"<plugin>/scripts/quota-statusline.sh\""}`.
+   Chain your own status line with `PLAN_KEEPER_STATUSLINE_NEXT="<command>"`.
+2. Fallback when that is over 5 minutes old: `GET https://api.anthropic.com/api/oauth/usage` (unofficial)
+   with the CLI's token from `~/.claude/.credentials.json`, at most every 5 minutes across sessions,
+   only while the token is unexpired. The token is never refreshed here.
+
+Known limits: the desktop app's Code tab does not run status lines and does not keep that token
+fresh, so desktop-only use has no quota source. Data older than 10 minutes or past its reset is ignored.
+
+Settings (env): `PLAN_KEEPER_QUOTA=0` off, `PLAN_KEEPER_QUOTA_HANDOFF` (90), `PLAN_KEEPER_QUOTA_FINAL`
+(95), `PLAN_KEEPER_QUOTA_BACKSTOP` (15, 0 = never force a stop). Markers: `~/.claude/quota-handoff/`.
