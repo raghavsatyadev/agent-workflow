@@ -10,7 +10,6 @@
   },
   "env": {
     "CLAUDE_CODE_SUBAGENT_MODEL": "haiku",
-    "PLAN_KEEPER_AGY_MODEL": "gemini-3.8-flash-high",
     "PLAN_KEEPER_OLLAMA_MODEL": "nimble:latest"
   },
   "enabledPlugins": {

@@ -18,7 +18,7 @@ $pending = Join-Path $dir '.plan-pending'   # agy run failed or was busy: retry 
 $lastPrompt = Join-Path $dir '.last-prompt' # user's latest prompt, only with the agy plan writer
 $agyLock = Join-Path $dir '.plan-agy-lock'
 $hist    = Join-Path $dir 'HISTORY.md'     # timeline, one line per working turn; never loaded at session start
-$agy     = $env:PLAN_KEEPER_AGY_MODEL       # set -> agy writes PLAN.md in the background, Claude never does
+$agy     = $null                            # agy -p disabled: headless agy use risks an account ban
 $maxLines = 150
 
 $j = $null

@@ -16,7 +16,7 @@ TSTATE="$DIR/.turn-start"                 # git fingerprint when the prompt was 
 PENDING="$DIR/.plan-pending"              # agy run failed or was busy: retry at the next stop
 AGYLOCK="$DIR/.plan-agy-lock"
 HIST="$DIR/HISTORY.md"                    # timeline, one line per working turn; never loaded at session start
-AGY="${PLAN_KEEPER_AGY_MODEL:-}"          # set -> agy writes PLAN.md in the background, Claude never does
+AGY=""                                     # agy -p disabled: headless agy use risks an account ban
 MAX_LINES=150
 
 INPUT=""
