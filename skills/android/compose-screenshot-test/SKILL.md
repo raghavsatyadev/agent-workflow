@@ -14,7 +14,7 @@ description: >-
 ## Testing & Preview Policy
 
 - **No new unit tests:** Verify UI changes with Compose Previews + screenshot tests, user journeys with Maestro/Mobly flows (`.agents/flows/`), and major features with physical/headless-emulator E2E runs (`AndroidWorld` MCP / `android-device-test` / ARTEMIS).
-- **Every screen must be previewable:** Split every screen into a thin stateful entry point (injecting ViewModel/DI/navigation) and a stateless `*Content(state, ...)` composable, then add `@Preview` functions (using realistic fake state and `AppTheme`) beside the screen or in `<Screen>Previews.kt`. Refactor freely so previews need zero ViewModels, DBs, or DI.
+- **Every screen must be previewable (inline below each composable):** Split every screen into a thin stateful entry point (injecting ViewModel/DI/navigation) and a stateless `*Content(state, ...)` composable, then place `@Preview` functions (using realistic fake state and `AppTheme`) **directly below the composable declaration in the same file** — never in a separate `*Previews.kt` file (shared fake fixture objects / `PreviewHost` helpers may live in a small support file so each screen file stays ≤500 lines). Refactor freely so previews need zero ViewModels, DBs, or DI.
 
 ## Ad-hoc preview rendering (Android CLI)
 
@@ -28,8 +28,7 @@ android studio render-compose-preview <path/to/File.kt> <PreviewFunction> --outp
   (`android studio check` lists instances). Pass `--project=.` when several are open, and
   `--print-semantics` for the semantics tree as text.
 - Inspect the rendered PNG (`Read` / `read_file`). Keep ad-hoc renders in gitignored `tmp/`.
-- Place new previews beside the component (or in `*Previews.kt`), wrapped in `AppTheme`, with fake
-  data — never a real ViewModel. A known-good example path is in `.agents/rules/project.md`.
+- Place new `@Preview` functions **directly below the composable in the same file** (never in a separate `*Previews.kt`), wrapped in `AppTheme` / `PreviewHost`, with fake data — never a real ViewModel. A known-good example path is in `.agents/rules/project.md`.
 
 ## Screenshot tests (`com.android.compose.screenshot`)
 

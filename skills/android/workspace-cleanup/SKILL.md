@@ -10,7 +10,7 @@ All agent output folders live at the repo root and are gitignored.
 | Folder | Holds | Lifetime |
 | --- | --- | --- |
 | `tmp/` | **all** generated reports, research notes, audits, handoffs, screenshots, recordings, UI dumps, logcat, PR bodies, scratch scripts, `dev.sh` `artifacts/` | disposable (may be deleted at any time) |
-| `memory/` | `last-serial`, `devices/<serial>/` (`device.env`, `coords.tsv`), ARTEMIS keys (`artemis.env`, `artemis-keys.md`) | project lifetime |
+| `memory/` | `last-serial`, `devices/<serial>/` (`device.env`, `coords.tsv`) — ARTEMIS keys live globally in `~/.agent-local/` | project lifetime |
 | `.agents/` | `PLAN.md`, `DECISIONS.md`, `HISTORY.md`, `plan-archive/` (plus project rules/flows/skills) | shared across agents |
 
 ## Strict rules
@@ -26,7 +26,7 @@ All agent output folders live at the repo root and are gitignored.
 No end-of-task cleanup, no scheduled jobs.
 
 - "Clean tmp": `rm -rf tmp/*` (keep `tmp/.ci-ok` if a PR still needs it).
-- "Reset device memory": delete only `memory/devices/` and `memory/last-serial`. Never wipe all of
-  `memory/` — it may hold the only copy of the ARTEMIS keys
-  ([artemis-key-rotation](../android-device-test/references/artemis-key-rotation.md)). Delete other
-  files there only when the user names them.
+- "Reset device memory": delete `memory/devices/` and `memory/last-serial`. (ARTEMIS keys live
+  globally in `~/.agent-local/` — see
+  [artemis-key-rotation](../android-device-test/references/artemis-key-rotation.md).) Delete other
+  files in `memory/` only when the user names them.

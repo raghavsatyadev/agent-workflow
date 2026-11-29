@@ -31,7 +31,7 @@ Logic goes in `commonMain`; platform source sets only bridge to OS APIs.
 - **expect/actual:** small, primitive bridges at the system boundary; no platform types in
   `commonMain` signatures.
 - **Colours:** scheme tokens only — see [material3-expressive](../material3-expressive/SKILL.md).
-- **Previews (every screen):** expose a stateless `*Content(state, ...)` composable (hoist ViewModels, DI, and platform APIs into a thin stateful shell) and add working `@Preview` functions (light/dark & key states with realistic fake data) — see [compose-screenshot-test](../compose-screenshot-test/SKILL.md).
+- **Previews (inline below every screen composable):** expose a stateless `*Content(state, ...)` composable (hoist ViewModels, DI, and platform APIs into a thin stateful shell) and place working `@Preview` functions (light/dark & key states with realistic fake data) **directly below the composable in the same file** — never in a separate `*Previews.kt` file (keep shared fake fixtures / `PreviewHost` in a helper file if needed) — see [compose-screenshot-test](../compose-screenshot-test/SKILL.md).
 
 ## Recomposition
 
