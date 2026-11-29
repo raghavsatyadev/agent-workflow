@@ -175,12 +175,12 @@ EOF
   done
 fi
 
-# Managed .gitignore block: ignore whole agent folders (already-tracked project rules/flows stay tracked).
+# Managed .gitignore block: ignore whole agent folders + /tmp/ (already-tracked project rules/flows stay tracked).
 gi="$P/.gitignore" begin="# >>> agent-workflow project kit (scripts/link-project.sh) >>>"
 end="# <<< agent-workflow project kit <<<"
 if [ "$CHECK" = 1 ]; then
-  if [ ! -f "$gi" ] || ! grep -qE '^/\.agents/\r?$' "$gi" || ! grep -qE '^/\.claude/\r?$' "$gi" || ! grep -qE '^/\.gemini/\r?$' "$gi"; then
-    echo "  needs .gitignore block (/.agents/, /.claude/, /.gemini/)"
+  if [ ! -f "$gi" ] || ! grep -qE '^/\.agents/\r?$' "$gi" || ! grep -qE '^/\.claude/\r?$' "$gi" || ! grep -qE '^/\.gemini/\r?$' "$gi" || ! grep -qE '^/?tmp/\r?$' "$gi"; then
+    echo "  needs .gitignore block (/.agents/, /.claude/, /.gemini/, /tmp/)"
     missing=$((missing + 1))
   fi
 else
@@ -188,7 +188,7 @@ else
   tmp="$(mktemp)"
   awk -v b="$begin" -v e="$end" '{s=$0; sub(/\r$/,"",s)} s==b{skip=1;next} s==e{skip=0;next} !skip' "$gi" > "$tmp"
   [ -s "$tmp" ] && [ -n "$(tail -c1 "$tmp")" ] && echo >> "$tmp"
-  printf '%s\n' "$begin" "/.agents/" "/.claude/" "/.gemini/" "/tmp/agents-replaced/" "$end" >> "$tmp"
+  printf '%s\n' "$begin" "/.agents/" "/.claude/" "/.gemini/" "/tmp/" "$end" >> "$tmp"
   mv "$tmp" "$gi"
 fi
 

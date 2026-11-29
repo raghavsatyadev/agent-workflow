@@ -20,10 +20,11 @@ credentials*.json
 .credentials.json
 secrets*
 *token*.txt
-# agent folders (working plans, hooks, local config)
+# agent folders and disposable scratch
 /.agents/
 /.claude/
 /.gemini/
+/tmp/
 # local code graph
 graphify-out/
 # OS / editor noise
