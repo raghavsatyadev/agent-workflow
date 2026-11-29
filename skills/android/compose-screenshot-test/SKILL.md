@@ -11,6 +11,11 @@ description: >-
 
 `<app>` is `APP_MODULE`, `<Variant>` is `APP_VARIANT` (both in `agent-kit.env`).
 
+## Testing & Preview Policy
+
+- **No new unit tests:** Verify UI changes with Compose Previews + screenshot tests, user journeys with Maestro/Mobly flows (`.agents/flows/`), and major features with physical/headless-emulator E2E runs (`AndroidWorld` MCP / `android-device-test` / ARTEMIS).
+- **Every screen must be previewable:** Split every screen into a thin stateful entry point (injecting ViewModel/DI/navigation) and a stateless `*Content(state, ...)` composable, then add `@Preview` functions (using realistic fake state and `AppTheme`) beside the screen or in `<Screen>Previews.kt`. Refactor freely so previews need zero ViewModels, DBs, or DI.
+
 ## Ad-hoc preview rendering (Android CLI)
 
 Render any `@Preview` to a PNG without driving the IDE by hand:
