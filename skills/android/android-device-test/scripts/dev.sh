@@ -39,6 +39,7 @@ PY="${DT_PYTHON:-python}"
 command -v "$PY" >/dev/null 2>&1 || PY=python3
 # Windows Python cannot read MSYS-style paths, so hand it native ones.
 UIQUERY="$(dt_winpath "$HERE/uiquery.py")"
+UIAGENT="$(dt_winpath "$HERE/ui_agent.py")"
 
 dt_init
 
@@ -73,8 +74,13 @@ dt_coord_cache_put() {
 
 dt_dump() {
   local dest="${1:-$DUMP_FILE}" tries=0
+  # Fast TalkBack-safe path: AndroidWorld's app_process UiAgentMain helper (no uiautomator stall).
+  if [ -f "$HERE/ui_agent.py" ] && "$PY" "$UIAGENT" dump "$DT_SERIAL" "$(dt_winpath "$dest")" >/dev/null 2>&1 \
+     && grep -q "<hierarchy" "$dest" 2>/dev/null; then
+    printf '%s' "$dest"; return 0
+  fi
   while [ "$tries" -lt 3 ]; do
-    # Dump to the device, then pull via exec-out to avoid shell mangling.
+    # Fallback: dump to the device, then pull via exec-out to avoid shell mangling.
     if dt_adb shell uiautomator dump /sdcard/dt-dump.xml >/dev/null 2>&1; then
       if dt_adb exec-out cat /sdcard/dt-dump.xml > "$dest" 2>/dev/null \
          && grep -q "<hierarchy" "$dest" 2>/dev/null; then
@@ -83,7 +89,7 @@ dt_dump() {
     fi
     tries=$((tries+1)); sleep 1
   done
-  dt_die "uiautomator dump failed after 3 attempts (is the screen on and unlocked?)"
+  dt_die "UI dump failed after 3 attempts (is the screen on and unlocked?)"
 }
 
 dt_find() {
@@ -234,7 +240,11 @@ case "$cmd" in
 
   text)
     s="${1:?usage: dev.sh text <string>}"
-    # input text needs spaces escaped; %s is safest for punctuation-free strings.
+    # Fast UTF-8/Unicode path via AndroidWorld's UiAgentMain clipboard paste.
+    if [ -f "$HERE/ui_agent.py" ] && "$PY" "$UIAGENT" type "$DT_SERIAL" "$s" >/dev/null 2>&1; then
+      exit 0
+    fi
+    # Fallback: input text needs spaces escaped; %s is safest for punctuation-free ASCII strings.
     esc=$(printf '%s' "$s" | sed 's/ /%s/g')
     dt_adb shell input text "$esc"
     ;;

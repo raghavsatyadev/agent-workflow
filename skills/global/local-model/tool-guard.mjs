@@ -156,7 +156,43 @@ const FIX = {
     `\`${ex}\` prints every match in a log into your context. Count first (\`rg -c PATTERN FILE\`), then ` +
     `print a few (\`rg -m 20 PATTERN FILE\`, or pipe to \`head -n ${LINES}\`), or ask the local model: ` +
     `\`${LM} choice "<question>" a="..." other="other" < FILE\`.`,
+  uiautomator: (ex) =>
+    `\`${ex}\` takes 1.5–3 s, breaks during animations, and unbinds TalkBack.\n` +
+    `Use AndroidWorld MCP \`get_ui\` (~20 ms warm UiAutomation, TalkBack-safe; start headlessly with \`--mcp\` if not open), ` +
+    `or \`dev.sh dump/find/tap\` (android-device-test, backed by UiAgentMain). Bypass once: \`LM_ENFORCE=0 ${ex}\`.`,
+  "adb-input-unicode": (ex) =>
+    `\`${ex}\` fails on non-ASCII or multiline text (adb input text is single-line ASCII only).\n` +
+    `Use AndroidWorld MCP \`type_text\` or \`dev.sh text\` (clipboard-backed UTF-8 injection). Bypass once: \`LM_ENFORCE=0 ...\`.`,
 };
+
+// Slow / brittle raw Android UI commands that should go through AndroidWorld MCP or dev.sh.
+function slowAndroidUi(st) {
+  const { cmd, args } = st;
+  if (cmd !== "adb" && cmd !== "emu") return null;
+  const words = args.join(" ").split(/\s+/);
+  const uiIdx = words.indexOf("uiautomator");
+  if (uiIdx >= 0 && words[uiIdx + 1] === "dump") return "uiautomator";
+  const inIdx = words.indexOf("input");
+  if (inIdx >= 0 && words[inIdx + 1] === "text") {
+    const rest = args.slice(args.findIndex((a) => a.includes("text")) + 1).join(" ");
+    const full = words.slice(inIdx + 2).join(" ");
+    if (/[^\x20-\x7e]/.test(rest) || /[^\x20-\x7e]/.test(full)) return "adb-input-unicode";
+  }
+  return null;
+}
+
+function findSlowAndroidUi(pipelines) {
+  for (const pipe of pipelines)
+    for (const st of pipe) {
+      if (st.inner.length) {
+        const hit = findSlowAndroidUi(st.inner);
+        if (hit) return hit;
+      }
+      const kind = slowAndroidUi(st);
+      if (kind) return { kind, st };
+    }
+  return null;
+}
 
 // first dump that nothing after it cuts down; a wrapper or $(...) body counts unless its own
 // stage or a later one cuts it (`bash -c "cat a.log" | head -5`, `lm-ask q <<< "$(cat a.log)"`)
@@ -253,6 +289,8 @@ const searchPattern =
 if (event === "PreToolUse") {
   if (tool === "Bash") {
     if (!command || bypass) process.exit(0);
+    const uiHit = findSlowAndroidUi(pipelines);
+    if (uiHit) await deny(uiHit.kind, command, FIX[uiHit.kind](short([uiHit.st.cmd, ...uiHit.st.args].join(" "))), false);
     const hit = findDump(pipelines);
     if (hit) await deny(hit.kind, command, FIX[hit.kind](short([hit.st.cmd, ...hit.st.args].join(" "))));
   } else if (tool === "Read" && isLog(ti.file_path)) {

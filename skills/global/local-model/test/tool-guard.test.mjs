@@ -185,9 +185,18 @@ const kinds = { [String.raw`\bUserRepo\b`]: "name", "class MainActivity": "name"
 for (const [p, k] of Object.entries(kinds)) check(classify(p).kind === k, `classify ${p}: ${k}`);
 check(findGraph(at("wt")).graph && !findGraph(at("n")).graph, "findGraph: worktree yes, plain no");
 
+// ---- Android UI automation enforcement (always active, no local model needed) ------------------
+const uiEnv = { LOCAL_MODEL_URL: "http://127.0.0.1:9", JEV_API_KEY: "" };
+const uiDeny = (cmd) => run({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: cmd } }, uiEnv).includes('"deny"');
+check(uiDeny("adb -s emulator-5554 shell uiautomator dump /sdcard/ui.xml"), "uiautomator dump: deny");
+check(uiDeny("emu adb emulator-5554 exec-out uiautomator dump /dev/tty"), "emu uiautomator dump: deny");
+check(!uiDeny("LM_ENFORCE=0 adb shell uiautomator dump /sdcard/ui.xml"), "uiautomator dump LM_ENFORCE=0: allow");
+check(uiDeny("adb shell input text 'żółw'"), "non-ASCII adb input text: deny");
+check(!uiDeny("adb shell input text hello%sworld"), "ASCII adb input text: allow");
+
 fs.rmSync(tmp, { recursive: true, force: true });
 fs.rmSync(state, { force: true });
-const total = DENY.length + ALLOW.length + 17 + 17 + Object.keys(kinds).length;
+const total = DENY.length + ALLOW.length + 17 + 17 + Object.keys(kinds).length + 5;
 if (fails.length) {
   console.log(fails.join("\n"));
   console.log(`${fails.length} of ${total} FAILED`);
