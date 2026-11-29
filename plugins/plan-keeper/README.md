@@ -3,8 +3,10 @@
 `plan-keeper` keeps a short, shared **`PLAN.md`** in each project — working seamlessly across
 **both Claude Code and Antigravity** (switching agents in the same repo resumes the exact same plan):
 
-- **Shared location:** uses `.agents/PLAN.md` by default, or an existing `.claude/PLAN.md` if the
-  project already has one (same for `DECISIONS.md` and `HISTORY.md`).
+- **Shared location (1.9.0):** always uses `.agents/PLAN.md` (with `.agents/DECISIONS.md`,
+  `.agents/HISTORY.md`, and `.agents/plan-archive/` beside it) so every coding agent (Claude Code,
+  Gemini / Antigravity, Codex, Cursor) shares the exact same files. Legacy `.claude/` plan files
+  are auto-migrated into `.agents/` on first hook run without overwriting existing `.agents/` files.
 - **Before work:** prompts the agent to add or merge multi-step requests into `PLAN.md`.
 - **After a turn that changed files:** if `PLAN.md` wasn't updated, the `Stop` hook triggers one
   short edit to delete finished items, merge related ones, and keep `Log` trimmed to the latest 5 lines.
@@ -63,7 +65,7 @@ plugins/plan-keeper/
 ```
 
 `config/git/ignore` (installed as git's global `core.excludesFile`) ignores `PLAN.md`, `DECISIONS.md`,
-`HISTORY.md`, `.PLAN.md.bak`, `.last-ask`, `.turn`, and `.turn-start` across all repos.
+`HISTORY.md`, `.history-archive.md`, `plan-archive/`, `.PLAN.md.bak`, `.last-ask`, `.turn`, and `.turn-start` across all repos.
 
 ## Quota handoff (Claude Code only)
 

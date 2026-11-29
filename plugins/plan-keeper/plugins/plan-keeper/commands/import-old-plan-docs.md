@@ -4,9 +4,9 @@ argument-hint: "[optional: extra file or folder to include]"
 disable-model-invocation: true
 ---
 
-Migrate this project's existing plan and progress docs into `.agents/PLAN.md` (or existing `.claude/PLAN.md`), following the `plan-writing-rules` skill.
+Migrate this project's existing plan and progress docs into `.agents/PLAN.md`, following the `plan-writing-rules` skill.
 
-1. **Find sources.** Look in the project root and its top two levels for: `task_plan.md`, `progress.md`, `findings.md`, `PLAN.md`, `PROGRESS.md`, `TODO.md`, `TASKS.md`, `HANDOFF.md`, `NEXT_STEPS.md`, `.planning/`, `memory/PLAN.md`, `memory/PROGRESS.md`, `docs/*plan*.md`, `docs/*progress*.md`, plus anything given in $ARGUMENTS. Ignore `node_modules`, `build`, `.git`, `.gradle` and the active `.agents/PLAN.md` / `.claude/PLAN.md`. List what you found and stop if nothing is found.
+1. **Find sources.** Look in the project root and its top two levels for: `.claude/PLAN.md`, `task_plan.md`, `progress.md`, `findings.md`, `PLAN.md`, `PROGRESS.md`, `TODO.md`, `TASKS.md`, `HANDOFF.md`, `NEXT_STEPS.md`, `.planning/`, `memory/PLAN.md`, `memory/PROGRESS.md`, `docs/*plan*.md`, `docs/*progress*.md`, plus anything given in $ARGUMENTS. Ignore `node_modules`, `build`, `.git`, `.gradle` and the active `.agents/PLAN.md`. List what you found and stop if nothing is found.
 2. **Merge into the new format.** If the active `PLAN.md` already exists, merge into it.
    - Unfinished items go to **Now** (at most 3) or **Next**.
    - Finished items are dropped (only the latest 5 go into **Log** as one line each).

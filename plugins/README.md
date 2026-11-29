@@ -6,7 +6,7 @@ Cross-agent plugins kept in this repo, supporting **both Claude Code and Antigra
 
 | Plugin | What it does | Claude Code | Antigravity |
 | --- | --- | --- | --- |
-| [plan-keeper](plan-keeper/README.md) | Keeps a shared `PLAN.md` (`.agents/PLAN.md` or existing `.claude/PLAN.md`), `DECISIONS.md`, and `HISTORY.md` per project | Marketplace `raghav-plugins` (includes Claude 5h quota handoff) | Symlinked `~/.gemini/config/plugins/plan-keeper` (`plugin.json` + root `hooks.json` + `agy-plan-hook.mjs`) |
+| [plan-keeper](plan-keeper/README.md) | Keeps a shared `.agents/PLAN.md`, `.agents/DECISIONS.md`, and `.agents/HISTORY.md` per project across all agents (auto-migrates legacy `.claude/` plans) | Marketplace `raghav-plugins` (includes Claude 5h quota handoff) | Symlinked `~/.gemini/config/plugins/plan-keeper` (`plugin.json` + root `hooks.json` + `agy-plan-hook.mjs`) |
 | `token-saver` | Local-model hooks (`lm-on`, `tool-guard`, `lm-loop`) and savings reports. Lives in [`skills/global/local-model`](../skills/global/local-model/README.md) | Marketplace `token-saver` (also `lm-gate`, `lm-route`, `session-size`, `/tool-savings`) | Symlinked `~/.gemini/config/plugins/token-saver` (`plugin.json` + root `hooks.json` + `agy-hook.mjs`, CLI `lm-savings`) |
 
 `plan-keeper/plugins/plan-keeper/` is nested so the outer folder acts as Claude's marketplace

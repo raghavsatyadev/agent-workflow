@@ -12,10 +12,14 @@
 
 HOOK="$1"
 ROOT="${CLAUDE_PROJECT_DIR:-$PWD}"; ROOT="${ROOT//\\//}"
-if [ -f "$ROOT/.agents/PLAN.md" ]; then PLAN="$ROOT/.agents/PLAN.md"
-elif [ -f "$ROOT/.claude/PLAN.md" ]; then PLAN="$ROOT/.claude/PLAN.md"
-elif [ -d "$ROOT/.agents" ]; then PLAN="$ROOT/.agents/PLAN.md"
-else PLAN="$ROOT/.claude/PLAN.md"; fi
+DIR="$ROOT/.agents"
+if [ -e "$ROOT/.claude/PLAN.md" ] && [ ! -e "$DIR/PLAN.md" ]; then
+  mkdir -p "$DIR" 2>/dev/null
+  for _f in PLAN.md DECISIONS.md HISTORY.md .history-archive.md plan-archive .PLAN.md.bak .last-ask .last-prompt .turn .turn-start .plan-pending .plan-agy.log; do
+    [ -e "$ROOT/.claude/$_f" ] && [ ! -e "$DIR/$_f" ] && mv "$ROOT/.claude/$_f" "$DIR/$_f" 2>/dev/null || true
+  done
+fi
+PLAN="$DIR/PLAN.md"
 CACHE="${PLAN_KEEPER_QUOTA_FILE:-$HOME/.claude/quota.env}"
 STATE="$HOME/.claude/quota-handoff"
 CREDS="$HOME/.claude/.credentials.json"

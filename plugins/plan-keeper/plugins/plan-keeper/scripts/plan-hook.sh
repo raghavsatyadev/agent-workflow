@@ -2,22 +2,22 @@
 # plan-keeper hook dispatcher for Claude Code (macOS, Linux, Windows Git Bash).
 # Usage: plan-hook.sh <session-start|prompt|stop|stop-llm>
 # Needs only bash + sed/awk/grep. No jq/python/node.
-# Shares the same plan location with Antigravity: .agents/PLAN.md (or existing .claude/PLAN.md).
+# Shares one canonical plan location across all agents (Claude Code, Antigravity, Codex, Cursor): .agents/PLAN.md.
 
 HOOK="$1"
 ROOT="${CLAUDE_PROJECT_DIR:-$PWD}"
 ROOT="${ROOT//\\//}"                      # Windows backslashes -> forward slashes
 
-# Resolve shared plan dir: prefer .agents/PLAN.md, fall back to existing .claude/PLAN.md,
-# otherwise use .agents if it exists, else .claude.
-if [ -f "$ROOT/.agents/PLAN.md" ]; then
-  DIR="$ROOT/.agents"; REL=".agents"
-elif [ -f "$ROOT/.claude/PLAN.md" ]; then
-  DIR="$ROOT/.claude"; REL=".claude"
-elif [ -d "$ROOT/.agents" ]; then
-  DIR="$ROOT/.agents"; REL=".agents"
-else
-  DIR="$ROOT/.claude"; REL=".claude"
+# Always use shared .agents/; auto-migrate legacy .claude/ plan files if present (never overwrite).
+DIR="$ROOT/.agents"; REL=".agents"
+LEGACY_DIR="$ROOT/.claude"
+if [ -e "$LEGACY_DIR/PLAN.md" ] || [ -e "$LEGACY_DIR/DECISIONS.md" ] || [ -e "$LEGACY_DIR/HISTORY.md" ]; then
+  mkdir -p "$DIR"
+  for _f in PLAN.md DECISIONS.md HISTORY.md .history-archive.md plan-archive .PLAN.md.bak .last-ask .last-prompt .turn .turn-start .plan-pending .plan-agy.log; do
+    if [ -e "$LEGACY_DIR/$_f" ] && [ ! -e "$DIR/$_f" ]; then
+      mv "$LEGACY_DIR/$_f" "$DIR/$_f" 2>/dev/null || true
+    fi
+  done
 fi
 
 PLAN="$DIR/PLAN.md"
@@ -39,8 +39,8 @@ in_git() { git -C "$WT" rev-parse --is-inside-work-tree >/dev/null 2>&1; }
 fingerprint() {
   {
     git -C "$WT" rev-parse HEAD
-    git -C "$WT" status --porcelain -- . ':!.claude' ':!.agents/PLAN.md' ':!.agents/DECISIONS.md' ':!.agents/HISTORY.md' ':!.agents/.*'
-    git -C "$WT" diff -- . ':!.claude' ':!.agents/PLAN.md' ':!.agents/DECISIONS.md' ':!.agents/HISTORY.md' ':!.agents/.*'
+    git -C "$WT" status --porcelain -- . ':!.claude' ':!.agents/PLAN.md' ':!.agents/DECISIONS.md' ':!.agents/HISTORY.md' ':!.agents/plan-archive' ':!.agents/.*'
+    git -C "$WT" diff -- . ':!.claude' ':!.agents/PLAN.md' ':!.agents/DECISIONS.md' ':!.agents/HISTORY.md' ':!.agents/plan-archive' ':!.agents/.*'
   } 2>/dev/null | cksum
 }
 work_done() { [ -f "$TSTATE" ] && in_git && [ "$(fingerprint)" != "$(cat "$TSTATE")" ]; }
@@ -103,6 +103,7 @@ case "$HOOK" in
       head -n "$MAX_LINES" "$PLAN"
       N="$(wc -l < "$PLAN" | tr -d ' ')"
       [ "$N" -gt "$PLAN_LIMIT" ] && echo "[plan-keeper] PLAN.md is $N lines (limit $PLAN_LIMIT). Before other work, compact it in one edit per the plan-writing-rules skill: delete finished items, merge related ones, Log = last 5 lines, Notes = durable facts only."
+      [ -f "$LEGACY_DIR/PLAN.md" ] && echo "[plan-keeper] Legacy .claude/PLAN.md also exists alongside $REL/PLAN.md — merge any unique items into $REL/PLAN.md and delete .claude/PLAN.md."
     else
       for f in task_plan.md progress.md findings.md PLAN.md PROGRESS.md TODO.md TASKS.md HANDOFF.md .planning memory/PLAN.md "$ROOT"/docs/*[Pp]lan*.md; do
         f="${f#"$ROOT/"}"

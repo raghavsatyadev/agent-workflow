@@ -3,7 +3,7 @@ description: Compact PLAN.md by deleting done items, merging related ones and tr
 disable-model-invocation: true
 ---
 
-Rewrite `PLAN.md` (`.agents/PLAN.md`, else `.claude/PLAN.md`) per the `plan-writing-rules` skill:
+Rewrite `.agents/PLAN.md` per the `plan-writing-rules` skill:
 
 1. Delete finished items. Check the code or git status if unsure, and log each as one line.
 2. Merge duplicate and related items, using tags for separate workstreams.

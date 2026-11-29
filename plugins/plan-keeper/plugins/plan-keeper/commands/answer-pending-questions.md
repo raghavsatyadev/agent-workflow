@@ -4,7 +4,7 @@ argument-hint: "[optional: your answers, e.g. '1 yes, 2 use Room']"
 disable-model-invocation: true
 ---
 
-Read `DECISIONS.md` in the active plan folder (`.agents/DECISIONS.md`, else `.claude/DECISIONS.md`).
+Read `.agents/DECISIONS.md`.
 
 - If it has no `- ` items, reply "No pending decisions." and stop.
 - If $ARGUMENTS gives answers, apply each one. Act on the decision, or record it in `PLAN.md` Notes if it affects later work. Then delete the settled lines in one edit.

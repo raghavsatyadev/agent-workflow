@@ -1,6 +1,6 @@
-# plan-keeper hook dispatcher for Claude Code (Windows PowerShell 5.1+ / PowerShell 7).
+﻿# plan-keeper hook dispatcher for Claude Code (Windows PowerShell 5.1+ / PowerShell 7).
 # Usage: plan-hook.ps1 <session-start|prompt|stop|stop-llm>
-# Shares the same plan location with Antigravity: .agents/PLAN.md (or existing .claude/PLAN.md).
+# Shares one canonical plan location across all agents (Claude Code, Antigravity, Codex, Cursor): .agents/PLAN.md.
 param([string]$Hook)
 
 $ErrorActionPreference = 'SilentlyContinue'
@@ -9,16 +9,20 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding = $utf8   # no BOM on stdout
 
 $root = if ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).Path }
-$agentsDir = Join-Path $root '.agents'
-$claudeDir = Join-Path $root '.claude'
-if (Test-Path -LiteralPath (Join-Path $agentsDir 'PLAN.md')) {
-  $dir = $agentsDir; $rel = '.agents'
-} elseif (Test-Path -LiteralPath (Join-Path $claudeDir 'PLAN.md')) {
-  $dir = $claudeDir; $rel = '.claude'
-} elseif (Test-Path -LiteralPath $agentsDir) {
-  $dir = $agentsDir; $rel = '.agents'
-} else {
-  $dir = $claudeDir; $rel = '.claude'
+$dir = Join-Path $root '.agents'
+$rel = '.agents'
+$legacyDir = Join-Path $root '.claude'
+if ((Test-Path -LiteralPath (Join-Path $legacyDir 'PLAN.md')) -or
+    (Test-Path -LiteralPath (Join-Path $legacyDir 'DECISIONS.md')) -or
+    (Test-Path -LiteralPath (Join-Path $legacyDir 'HISTORY.md'))) {
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  foreach ($f in @('PLAN.md','DECISIONS.md','HISTORY.md','.history-archive.md','plan-archive','.PLAN.md.bak','.last-ask','.last-prompt','.turn','.turn-start','.plan-pending','.plan-agy.log')) {
+    $src = Join-Path $legacyDir $f
+    $dst = Join-Path $dir $f
+    if ((Test-Path -LiteralPath $src) -and -not (Test-Path -LiteralPath $dst)) {
+      try { Move-Item -LiteralPath $src -Destination $dst -ErrorAction Stop } catch {}
+    }
+  }
 }
 
 $plan    = Join-Path $dir 'PLAN.md'
@@ -70,8 +74,8 @@ function Get-Asks([string]$msg) {
 function In-Git { & git -C $wt rev-parse --is-inside-work-tree 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 function Get-Fingerprint {
   $t = (@(& git -C $wt rev-parse HEAD 2>$null) +
-        @(& git -C $wt status --porcelain -- . ':!.claude' ':!.agents/PLAN.md' ':!.agents/DECISIONS.md' ':!.agents/HISTORY.md' ':!.agents/.*' 2>$null) +
-        @(& git -C $wt diff -- . ':!.claude' ':!.agents/PLAN.md' ':!.agents/DECISIONS.md' ':!.agents/HISTORY.md' ':!.agents/.*' 2>$null)) -join "`n"
+        @(& git -C $wt status --porcelain -- . ':!.claude' ':!.agents/PLAN.md' ':!.agents/DECISIONS.md' ':!.agents/HISTORY.md' ':!.agents/plan-archive' ':!.agents/.*' 2>$null) +
+        @(& git -C $wt diff -- . ':!.claude' ':!.agents/PLAN.md' ':!.agents/DECISIONS.md' ':!.agents/HISTORY.md' ':!.agents/plan-archive' ':!.agents/.*' 2>$null)) -join "`n"
   $sha = [Security.Cryptography.SHA1]::Create()
   [BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes($t)))
 }
@@ -104,6 +108,7 @@ switch ($Hook) {
       Get-Content -LiteralPath $plan -TotalCount $maxLines -Encoding UTF8
       $n = @([IO.File]::ReadAllLines($plan)).Count
       if ($n -gt $planLimit) { Write-Output "[plan-keeper] PLAN.md is $n lines (limit $planLimit). Before other work, compact it in one edit per the plan-writing-rules skill: delete finished items, merge related ones, Log = last 5 lines, Notes = durable facts only." }
+      if (Test-Path -LiteralPath (Join-Path $legacyDir 'PLAN.md')) { Write-Output "[plan-keeper] Legacy .claude/PLAN.md also exists alongside $rel/PLAN.md — merge any unique items into $rel/PLAN.md and delete .claude/PLAN.md." }
     } else {
       $docs = @(Get-ChildItem -Path (Join-Path $root 'docs') -Filter '*plan*.md' | ForEach-Object { "docs/$($_.Name)" })
       foreach ($f in @('task_plan.md','progress.md','findings.md','PLAN.md','PROGRESS.md','TODO.md','TASKS.md','HANDOFF.md','.planning','memory/PLAN.md') + $docs) {
@@ -189,7 +194,7 @@ switch ($Hook) {
     }
     if ($active -or -not (Test-Path -LiteralPath $plan)) { exit 0 }
     if (-not (Work-Done) -or (Plan-Touched)) { exit 0 }
-    Write-Output ('{"decision":"block","reason":"plan-keeper: files changed this turn but ' + ($plan -replace '\\', '/') + ' was not updated. Update it now in ONE edit: delete finished items (add a one-line summary to Log, keep the last 5; append each finished item as one line to ' + ($hist -replace '\', '/') + ' with a shell append, without reading it), set Now/Next to what remains, merge duplicates. Then stop without further work."}')
+    Write-Output ('{"decision":"block","reason":"plan-keeper: files changed this turn but ' + ($plan -replace '\\', '/') + ' was not updated. Update it now in ONE edit: delete finished items (add a one-line summary to Log, keep the last 5; append each finished item as one line to ' + ($hist -replace '\\', '/') + ' with a shell append, without reading it), set Now/Next to what remains, merge duplicates. Then stop without further work."}')
   }
 }
 exit 0

@@ -4,7 +4,7 @@ argument-hint: "[optional: what to add or change]"
 disable-model-invocation: true
 ---
 
-Use the `plan-writing-rules` skill. Target `.agents/PLAN.md` (or `.claude/PLAN.md` if it already exists).
+Use the `plan-writing-rules` skill. Target `.agents/PLAN.md`.
 
 - If `PLAN.md` doesn't exist, create it from the skill's template. Base it on $ARGUMENTS, or on the current conversation if no arguments were given.
 - If $ARGUMENTS is given, merge it into the plan: add, change or remove items as described.

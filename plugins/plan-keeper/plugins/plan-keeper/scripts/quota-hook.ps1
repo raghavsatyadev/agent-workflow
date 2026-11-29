@@ -7,10 +7,16 @@ if ($env:PLAN_KEEPER_QUOTA -eq '0') { exit 0 }
 
 $root = if ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).Path }
 $root = $root -replace '\\', '/'
-$plan = if (Test-Path "$root/.agents/PLAN.md") { "$root/.agents/PLAN.md" }
-        elseif (Test-Path "$root/.claude/PLAN.md") { "$root/.claude/PLAN.md" }
-        elseif (Test-Path "$root/.agents") { "$root/.agents/PLAN.md" }
-        else { "$root/.claude/PLAN.md" }
+$dir = "$root/.agents"
+if ((Test-Path "$root/.claude/PLAN.md") -and -not (Test-Path "$dir/PLAN.md")) {
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  foreach ($f in @('PLAN.md','DECISIONS.md','HISTORY.md','.history-archive.md','plan-archive','.PLAN.md.bak','.last-ask','.last-prompt','.turn','.turn-start','.plan-pending','.plan-agy.log')) {
+    if ((Test-Path "$root/.claude/$f") -and -not (Test-Path "$dir/$f")) {
+      try { Move-Item -LiteralPath "$root/.claude/$f" -Destination "$dir/$f" -ErrorAction Stop } catch {}
+    }
+  }
+}
+$plan = "$dir/PLAN.md"
 $home_ = $env:USERPROFILE
 $cache = if ($env:PLAN_KEEPER_QUOTA_FILE) { $env:PLAN_KEEPER_QUOTA_FILE } else { "$home_/.claude/quota.env" }
 $state = "$home_/.claude/quota-handoff"

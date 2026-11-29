@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // plan-keeper native Antigravity hook adapter (cross-platform: Windows cmd /c, macOS/Linux sh -c).
 // Usage: node scripts/agy-plan-hook.mjs <session-start|pre-invocation|stop>
-// Shares the exact same plan file as Claude Code: .agents/PLAN.md (or existing .claude/PLAN.md).
+// Shares one canonical plan location across all agents (Claude Code, Antigravity, Codex, Cursor): .agents/PLAN.md.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -46,18 +46,25 @@ if (commonDir) {
   if (path.basename(resolvedCommon) === ".git") mainRoot = path.dirname(resolvedCommon);
 }
 
-// Match plan-hook.sh/.ps1 resolution order so Claude and Antigravity share one PLAN.md.
-const agentsDir = path.join(mainRoot, ".agents");
-const claudeDir = path.join(mainRoot, ".claude");
-let dir, rel;
-if (fs.existsSync(path.join(agentsDir, "PLAN.md"))) {
-  dir = agentsDir; rel = ".agents";
-} else if (fs.existsSync(path.join(claudeDir, "PLAN.md"))) {
-  dir = claudeDir; rel = ".claude";
-} else if (fs.existsSync(agentsDir)) {
-  dir = agentsDir; rel = ".agents";
-} else {
-  dir = claudeDir; rel = ".claude";
+// Always use shared .agents/; auto-migrate legacy .claude/ plan files if present (never overwrite).
+const dir = path.join(mainRoot, ".agents");
+const rel = ".agents";
+const legacyDir = path.join(mainRoot, ".claude");
+const LEGACY_ENTRIES = [
+  "PLAN.md", "DECISIONS.md", "HISTORY.md", ".history-archive.md", "plan-archive",
+  ".PLAN.md.bak", ".last-ask", ".last-prompt", ".turn", ".turn-start", ".plan-pending", ".plan-agy.log",
+];
+if (["PLAN.md", "DECISIONS.md", "HISTORY.md"].some((f) => fs.existsSync(path.join(legacyDir, f)))) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of LEGACY_ENTRIES) {
+      const src = path.join(legacyDir, f);
+      const dst = path.join(dir, f);
+      if (fs.existsSync(src) && !fs.existsSync(dst)) {
+        try { fs.renameSync(src, dst); } catch {}
+      }
+    }
+  } catch {}
 }
 
 const planPath = path.join(dir, "PLAN.md");
@@ -67,7 +74,7 @@ const tstatePath = path.join(dir, ".turn-start");
 
 const inGit = () => Boolean(git(wtRoot, "rev-parse", "--is-inside-work-tree"));
 const fingerprint = () => {
-  const excl = [":!.claude", ":!.agents/PLAN.md", ":!.agents/DECISIONS.md", ":!.agents/HISTORY.md", ":!.agents/.*"];
+  const excl = [":!.claude", ":!.agents/PLAN.md", ":!.agents/DECISIONS.md", ":!.agents/HISTORY.md", ":!.agents/plan-archive", ":!.agents/.*"];
   const text = [
     git(wtRoot, "rev-parse", "HEAD"),
     git(wtRoot, "status", "--porcelain", "--", ".", ...excl),
@@ -99,6 +106,9 @@ if (hook === "session-start") {
     const lines = all.slice(0, MAX_LINES).join("\n");
     parts.push(`[plan-keeper] Saved plan from ${rel}/PLAN.md. Resume from 'Now' unless the user asks for something else.\n${lines}`);
     if (all.length > PLAN_LIMIT) parts.push(`[plan-keeper] PLAN.md is ${all.length} lines (limit ${PLAN_LIMIT}). Before other work, compact it in one edit per the plan-writing-rules skill: delete finished items, merge related ones, Log = last 5 lines, Notes = durable facts only.`);
+    if (fs.existsSync(path.join(legacyDir, "PLAN.md"))) {
+      parts.push(`[plan-keeper] Legacy .claude/PLAN.md also exists alongside ${rel}/PLAN.md — merge any unique items into ${rel}/PLAN.md and delete .claude/PLAN.md.`);
+    }
   } else {
     const legacy = ["task_plan.md", "progress.md", "findings.md", "PLAN.md", "PROGRESS.md", "TODO.md", "TASKS.md", "HANDOFF.md", ".planning", "memory/PLAN.md"];
     const found = legacy.find((f) => fs.existsSync(path.join(mainRoot, f)));

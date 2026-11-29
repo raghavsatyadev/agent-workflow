@@ -1,15 +1,15 @@
 ---
 name: plan-writing-rules
-description: Rules for PLAN.md (.agents/PLAN.md or existing .claude/PLAN.md) in plan-keeper. Use when creating, updating, pruning or merging plan items, or when a plan-keeper hook asks.
+description: Rules for .agents/PLAN.md (shared across Claude Code, Antigravity, Codex, Cursor) in plan-keeper. Use when creating, updating, pruning or merging plan items, or when a plan-keeper hook asks.
 user-invocable: false
 ---
 
 # plan-writing-rules
 
-`PLAN.md` in the project's plan folder (`.agents/PLAN.md`, or `.claude/PLAN.md` if already present)
-is the single source of truth for what's in flight across Claude Code and Antigravity. It survives
-`/clear`, compaction, and new sessions. Hooks re-inject it at session start, so **keep it short** —
-every line costs tokens in every future session.
+`.agents/PLAN.md` (with `.agents/DECISIONS.md` and `.agents/HISTORY.md` beside it — never in `.claude/`)
+is the single source of truth for what's in flight across all coding agents (Claude Code, Gemini /
+Antigravity, Codex, Cursor). It survives `/clear`, compaction, and new sessions. Hooks re-inject it
+at session start, so **keep it short** — every line costs tokens in every future session.
 
 ## When to write
 
@@ -36,8 +36,7 @@ Make each update a **single edit**. Don't re-read the file if it's already in co
 ## History (`HISTORY.md`)
 
 - One line per finished item or working session: `- YYYY-MM-DD <what changed> (<commit>)`, at most ~200 characters. Newest at the bottom.
-- Append with a shell append (`printf '%s
-' '- ...' >> HISTORY.md`). **Never read it** to add a line, and never during a handoff: it is never loaded at session start and only costs tokens when read.
+- Append with a shell append (`printf '%s\n' '- ...' >> .agents/HISTORY.md`). **Never read it** to add a line, and never during a handoff: it is never loaded at session start and only costs tokens when read.
 - No narration, plans or next steps (those belong in `PLAN.md`). The session-start hook keeps the newest 100 lines and moves older ones to `.history-archive.md` once it passes 150.
 
 ## Decisions waiting on the user (`DECISIONS.md`)
