@@ -7,8 +7,9 @@
 # For every shared skill/rule it makes a RELATIVE symlink in <project>/.agents/{skills,rules}/,
 # links each .agents/skills/<name> into .claude/skills/ (Claude Code reads that folder; Antigravity
 # reads .agents/ natively), prunes dead/obsolete links from prior kit versions, and maintains a
-# managed block in <project>/.gitignore listing those links. Project-only files in .agents/
-# (rules/project.md, flows/, project-only rules or skills) are never touched.
+# managed block in <project>/.gitignore ignoring /.agents/, /.claude/, /.gemini/, and
+# /tmp/agents-replaced/. Already-tracked project-only files in .agents/ (rules/project.md, flows/)
+# stay tracked in git; use `git add -f` when adding a new tracked project rule or flow.
 #
 # Options:
 #   --replace     untrack (git rm --cached) and move existing real copies (and retired kit files)
@@ -47,12 +48,10 @@ unlink_entry() {
 }
 
 made=0 kept=0 missing=0 fallback=0 pruned=0
-declare -a IGNORED=()
 
 # link <target-abs> <link-path-relative-to-P>
 link() {
   local target="$1" l="$2" abs="$P/$2"
-  IGNORED+=("/$l")
   # Keep only a correct RELATIVE symlink; junctions, absolute links, and copies are redone.
   if [ -L "$abs" ] && [ "$(realpath "$abs" 2>/dev/null || true)" = "$(realpath "$target")" ] \
     && case "$(readlink "$abs")" in /* | [A-Za-z]:*) false ;; *) true ;; esac; then
@@ -176,15 +175,20 @@ EOF
   done
 fi
 
-# Managed .gitignore block: exactly the links above.
-if [ "$CHECK" = 0 ]; then
-  gi="$P/.gitignore" begin="# >>> agent-workflow project kit (scripts/link-project.sh) >>>"
-  end="# <<< agent-workflow project kit <<<"
+# Managed .gitignore block: ignore whole agent folders (already-tracked project rules/flows stay tracked).
+gi="$P/.gitignore" begin="# >>> agent-workflow project kit (scripts/link-project.sh) >>>"
+end="# <<< agent-workflow project kit <<<"
+if [ "$CHECK" = 1 ]; then
+  if [ ! -f "$gi" ] || ! grep -qE '^/\.agents/\r?$' "$gi" || ! grep -qE '^/\.claude/\r?$' "$gi" || ! grep -qE '^/\.gemini/\r?$' "$gi"; then
+    echo "  needs .gitignore block (/.agents/, /.claude/, /.gemini/)"
+    missing=$((missing + 1))
+  fi
+else
   touch "$gi"
   tmp="$(mktemp)"
-  awk -v b="$begin" -v e="$end" '$0==b{skip=1;next} $0==e{skip=0;next} !skip' "$gi" > "$tmp"
+  awk -v b="$begin" -v e="$end" '{s=$0; sub(/\r$/,"",s)} s==b{skip=1;next} s==e{skip=0;next} !skip' "$gi" > "$tmp"
   [ -s "$tmp" ] && [ -n "$(tail -c1 "$tmp")" ] && echo >> "$tmp"
-  { echo "$begin"; printf '%s\n' "${IGNORED[@]}" /tmp/agents-replaced/ | sort -u; echo "$end"; } >> "$tmp"
+  printf '%s\n' "$begin" "/.agents/" "/.claude/" "/.gemini/" "/tmp/agents-replaced/" "$end" >> "$tmp"
   mv "$tmp" "$gi"
 fi
 
