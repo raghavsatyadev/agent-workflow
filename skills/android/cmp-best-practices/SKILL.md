@@ -31,7 +31,7 @@ Logic goes in `commonMain`; platform source sets only bridge to OS APIs.
 - **expect/actual:** small, primitive bridges at the system boundary; no platform types in
   `commonMain` signatures.
 - **Colours:** scheme tokens only — see [material3-expressive](../material3-expressive/SKILL.md).
-  UI states get golden images — see [compose-screenshot-test](../compose-screenshot-test/SKILL.md).
+- **Previews (every screen):** expose a stateless `*Content(state, ...)` composable (hoist ViewModels, DI, and platform APIs into a thin stateful shell) and add working `@Preview` functions (light/dark & key states with realistic fake data) — see [compose-screenshot-test](../compose-screenshot-test/SKILL.md).
 
 ## Recomposition
 
