@@ -17,15 +17,13 @@
 //     Nothing is denied when neither the local model nor a Jev key could answer lm-ask.
 //   PostToolUse  Bash|Grep|Read|Edit|Write|MultiEdit|NotebookEdit   adds a note to the agent's context:
 //     - LOCAL_MODEL_ENFORCE_SEARCHES (default 3) code searches in a row -> names the better tool for
-//       that search (search-steer.mjs): gq for a code name in a repo with a code graph, jgl for free
-//       text, else the jgl / lm-rank hint. A code search is rg/grep over a folder, a glob or the
-//       working folder as the first pipeline stage, or the Grep tool on a folder outside count mode;
-//       `cmd | grep x` and a look inside a named file do not count.
-//     - LOCAL_MODEL_ENFORCE_READS (default 6) different source files Read in a repo with a code
-//       graph -> "ask gq query".
-//     gq, jgl, jg, lm-rank or a file edit resets the counts.
-//   Forcing: after the second search note, PreToolUse refuses the next code search that gq or jgl
-//     answers better, once, and says how to run it anyway. Exact strings are never refused.
+//       that search (search-steer.mjs): jgl for free text, else the jgl / lm-rank hint. A code search
+//       is rg/grep over a folder, a glob or the working folder as the first pipeline stage, or the
+//       Grep tool on a folder outside count mode; `cmd | grep x` and a look inside a named file do
+//       not count.
+//     jgl, jg, lm-rank or a file edit resets the counts.
+//   Forcing: after the second search note, PreToolUse refuses the next code search that jgl answers
+//     better, once, and says how to run it anyway. Exact strings and symbols are never refused.
 //
 // Hooks also run inside subagents, so this covers them. Off: LOCAL_MODEL_HOOKS=0 or
 // LOCAL_MODEL_ENFORCE=0 in the environment, or LM_ENFORCE=0 in one command.
@@ -35,13 +33,12 @@ import os from "node:os";
 import path from "node:path";
 import { canAnswer, usage } from "./lm-client.mjs";
 import { GREPS, grepInfo, num, parse } from "./shell-parse.mjs";
-import { findGraph, pick } from "./search-steer.mjs";
+import { pick } from "./search-steer.mjs";
 
 const env = process.env;
 if (env.LOCAL_MODEL_HOOKS === "0" || env.LOCAL_MODEL_ENFORCE === "0") process.exit(0);
 const LINES = Number(env.LOCAL_MODEL_ENFORCE_LINES || 30);
 const SEARCHES = Number(env.LOCAL_MODEL_ENFORCE_SEARCHES || 3);
-const READS = Number(env.LOCAL_MODEL_ENFORCE_READS || 6);
 const LOG_RE = new RegExp(
   env.LOCAL_MODEL_ENFORCE_LOGS ||
     String.raw`(\.log(\.\d+)?|\.trace)$|(^|/)tmp/gradle-agent-[^/]*$|(^|/)(tombstone[^/]*|hs_err_pid[^/]*|[^/]*crash[^/]*\.txt|anr[^/]*\.txt|logcat[^/]*\.txt|bugreport[^/]*\.txt)$`,
@@ -232,8 +229,8 @@ const short = (s) => (s.length > 100 ? s.slice(0, 97) + "..." : s);
 const bypass = /\bLM_ENFORCE=0\b/.test(command);
 const cwd = input.cwd || process.cwd();
 
-// Per-session counters: searches since the last nudge, nudges and source files read since the last
-// gq/jgl/jg/lm-rank or edit, and `force` (deny the next steerable search once).
+// Per-session counters: searches since the last nudge, nudges since the last jgl/jg/lm-rank
+// or edit, and `force` (deny the next steerable search once).
 const sid = String(input.session_id || "").replace(/[^\w-]/g, "");
 const dir = path.join(os.homedir(), ".local-model", "state");
 const file = path.join(dir, `enforce-${sid}.json`);
@@ -253,7 +250,7 @@ const save = () => {
   } catch {}
 };
 const reset = () => {
-  const had = state.searches || state.nudges || state.force || state.reads?.length;
+  const had = state.searches || state.nudges || state.force;
   state = {};
   if (had) save();
 };
@@ -274,7 +271,7 @@ function codeSearch(st) {
   const plainGrep = ["grep", "egrep", "fgrep", "zgrep"].includes(st.cmd);
   return !plainGrep || st.args.some((x) => x === "--recursive" || /^-[a-zA-Z]*[rR]/.test(x));
 }
-const GOOD = ["gq", "jgl", "jg", "lm-rank"];
+const GOOD = ["jgl", "jg", "lm-rank"];
 const pipelines = tool === "Bash" && command && !bypass ? parse(command) : [];
 const usedGood = pipelines.flat().some((st) => GOOD.includes(st.cmd));
 const searchStage = pipelines.map((p) => p[0]).find(codeSearch);
@@ -312,9 +309,9 @@ if (event === "PreToolUse") {
         `or ask the local model: \`${LM} choice "<question>" a="..." other="other" < FILE\`.`,
     );
   }
-  // Forced: after repeated nudges, the next search that gq or jgl answers better is refused once.
+  // Forced: after repeated nudges, the next search that jgl answers better is refused once.
   if (state.force && searchPattern !== null) {
-    const better = await pick(searchPattern, cwd);
+    const better = await pick(searchPattern);
     if (better) {
       state.force = false;
       state.nudges = 0;
@@ -341,7 +338,7 @@ const notes = [];
 if (searchPattern !== null) {
   state.searches = (state.searches || 0) + 1;
   if (state.searches >= SEARCHES) {
-    const better = await pick(searchPattern, cwd);
+    const better = await pick(searchPattern);
     notes.push(
       `[tool-guard] ${state.searches} text searches in a row. ` +
         (better
@@ -354,22 +351,6 @@ if (searchPattern !== null) {
     state.searches = 0;
     state.nudges = (state.nudges || 0) + 1;
     if (state.nudges >= 2) state.force = true;
-  }
-} else if (tool === "Read" && ti.file_path && !isLog(ti.file_path)) {
-  // Opening file after file to learn how code fits together: the graph answers that in one call.
-  const f = path.resolve(cwd, ti.file_path);
-  const reads = new Set(state.reads || []);
-  reads.add(f);
-  state.reads = [...reads];
-  if (reads.size >= READS) {
-    if (findGraph(cwd).graph) {
-      notes.push(
-        `[tool-guard] ${reads.size} files opened with no edit. To learn how code fits together, ask the code graph: ` +
-          `\`bash ~/.code-graph/gq query "<question>"\` or \`gq explain "<Name>"\` (file:line, callers, callees).`,
-      );
-      await usage("tool-guard", 0, 0, "read-nudge-gq", f);
-    }
-    state.reads = [];
   }
 }
 save();

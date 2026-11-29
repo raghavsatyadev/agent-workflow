@@ -13,7 +13,6 @@ Each skill is a folder with a `SKILL.md`. Skills are symlinks, so an edit here i
 | --- | --- | --- | --- |
 | [agent-routing](global/agent-routing/SKILL.md) | Routes subtasks to local Ollama first, then cheaper models strictly within each agent's own family (no cross-provider routing) | — | — |
 | [ats](global/ats/SKILL.md) | Scripted 0–100 ATS resume score + optional recruiter-grade review, verdict, and before/after rewrite plan | `/ats` or natural prompt | — |
-| [code-graph](global/code-graph/SKILL.md) | Graphify code graph: ask how code fits together instead of grep-and-read chains | `gq query/explain/affected/path` | Graphify, `~/.code-graph/gq` |
 | [headless-emulator](global/headless-emulator/SKILL.md) | Android emulators with no window, viewed in a browser tab | `emu up/shot/web/down/idle` | `~/.headless-emu/emu` |
 | [local-model](global/local-model/SKILL.md) | Local Ollama model for verdicts on long output, search by meaning, file ranking, diff checks. Also ships the `token-saver` plugin for Claude Code + Antigravity ([README](global/local-model/README.md)) | `lm-ask`, `jgl`, `lm-rank`, `lm-diffcheck`, `lm-savings` | `~/.local-model/`, `token-saver` plugin |
 

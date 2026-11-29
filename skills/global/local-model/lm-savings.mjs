@@ -14,7 +14,7 @@ const day = (t) => {
 };
 
 const saved = (tool, bytesIn, result) => {
-  if (tool === "lm-gate" || tool === "graphify") return Math.max(0, bytesIn - (Number(result.split(" ").pop()) || 0));
+  if (tool === "lm-gate") return Math.max(0, bytesIn - (Number(result.split(" ").pop()) || 0));
   if (tool === "lm-ask") return bytesIn;
   return 0;
 };
@@ -53,7 +53,7 @@ for (const line of fs.readFileSync(file, "utf8").split("\n")) {
   r.ms += Number(f[2]) || 0;
   r.saved += saved(tool, bytesIn, f[4]);
   const word = f[4].split(" ")[0];
-  if (["lm-route", "lm-loop", "tool-guard", "lm-gate", "graphify"].includes(tool)) r.notes[word] = (r.notes[word] || 0) + 1;
+  if (["lm-route", "lm-loop", "tool-guard", "lm-gate"].includes(tool)) r.notes[word] = (r.notes[word] || 0) + 1;
   if (tool === "lm-diffcheck") r.notes.flags = (r.notes.flags || 0) + (Number(word) || 0);
 }
 

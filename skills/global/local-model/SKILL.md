@@ -12,7 +12,6 @@ Commands live in `~/.local-model/` and work identically in Claude Code, Antigrav
 
 1. **Startup:** The `token-saver` plugin runs `lm-on` automatically at `SessionStart` in both Claude Code and Antigravity. In environments without hooks (e.g. plain Gemini CLI), run `bash ~/.local-model/lm-on` first (returns immediately; warms Ollama + `jgl` proxy in the background).
 2. **Use these before raw shell/grep reads:**
-   - How a named class/function fits in (repos with `graphify-out/`) → `bash ~/.code-graph/gq explain "Name"` (`code-graph` skill).
    - Code whose exact name you don't know → `jgl`, then `rg` to confirm. Exact names and error strings → `rg` directly.
    - A log, test output, or file over ~200 lines when you only need a verdict → `lm-ask`.
    - `rg` hits across more than ~5 files → pipe to `lm-rank "<task>"` and open only its top 2–3.
@@ -42,7 +41,7 @@ rg -n "Prompt" app/src | ~/.local-model/lm-rank "where is the tone prompt built"
 
 - `[lm-gate]` *(Claude Code)*: long Bash output was compressed or got a pass/fail verdict. Full output is saved at the path shown; raw output: `LM_GATE=0 <command>`.
 - `[lm-loop]` *(Claude Code + Antigravity)*: the same command keeps failing the same way. Stop retrying; change approach or ask.
-- `[tool-guard]` *(Claude Code + Antigravity)*: a log dump was refused, or repeated text searches triggered a steer to `gq` / `jgl` / `lm-rank`. Bypass once for an exact string: `LM_ENFORCE=0 rg ...`.
+- `[tool-guard]` *(Claude Code + Antigravity)*: a log dump was refused, or repeated text searches triggered a steer to `jgl` / `lm-rank`. Bypass once for an exact string: `LM_ENFORCE=0 rg ...`.
 - `[session-size]` *(Claude Code)*: the session is long; start a new session for unrelated work.
 
 ## Backend

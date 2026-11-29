@@ -128,62 +128,23 @@ post("Edit", {});
 post("Bash", { command: "rg b" });
 check(!post("Bash", { command: "rg c" }).includes(SEARCH), "edit resets the count");
 
-// ---- steering to gq / jgl, and the one-time deny ----------------------------------------------
-// Temp repos, so the result does not depend on graphs on this machine. The local model is made
-// unreachable, so jgl is never the pick here (classify covers "meaning").
+// ---- search classification (jgl steering for meaning queries) -----------------------------------
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tool-guard-"));
 const mk = (...p) => fs.mkdirSync(path.join(tmp, ...p), { recursive: true });
-mk("g", ".git"); mk("g", "graphify-out"); mk("g", "src");
-fs.writeFileSync(path.join(tmp, "g", "graphify-out", "graph.json"), "{}");
 mk("n", ".git"); mk("n", "src");
-mk("wt"); fs.writeFileSync(path.join(tmp, "wt", ".git"), `gitdir: ${path.join(tmp, "g", ".git", "worktrees", "wt")}
-`);
-const gqFile = path.join(tmp, "gq");
-fs.writeFileSync(gqFile, "");
-const senv = { LOCAL_MODEL_GQ: gqFile, LOCAL_MODEL_URL: "http://127.0.0.1:9", JEV_API_KEY: "" };
+const senv = { LOCAL_MODEL_URL: "http://127.0.0.1:9", JEV_API_KEY: "" };
 const at = (dirName) => path.join(tmp, dirName);
 const spost = (d, tool_name, tool_input) => run({ hook_event_name: "PostToolUse", cwd: at(d), tool_name, tool_input }, senv);
-const spre = (d, tool_name, tool_input) => run({ hook_event_name: "PreToolUse", cwd: at(d), tool_name, tool_input }, senv).includes('"deny"');
 const three = (d, cmd) => (spost(d, "Bash", { command: cmd }), spost(d, "Bash", { command: cmd }), spost(d, "Bash", { command: cmd }));
 
 fs.rmSync(state, { force: true });
-let out = three("g", "rg -n MainActivity");
-check(out.includes('gq explain \\"MainActivity\\"') && !out.includes("refused"), "name search, graph: steer to gq");
-check(!spre("g", "Bash", { command: "rg -n MainActivity" }), "one nudge: no deny yet");
-out = three("g", "rg -n MainActivity");
-check(out.includes("refused once"), "second nudge warns of the deny");
-check(!spre("g", "Bash", { command: 'rg -n "error: cannot find"' }), "forced, exact string: allow");
-check(spre("g", "Bash", { command: "rg -n MainActivity src" }), "forced, name: deny");
-check(!spre("g", "Bash", { command: "rg -n MainActivity src" }), "deny happens once");
-three("g", "rg UserRepo"); three("g", "rg UserRepo");
-check(!spre("g", "Bash", { command: "LM_ENFORCE=0 rg UserRepo" }), "forced, LM_ENFORCE=0: allow");
-const gdeny = run({ hook_event_name: "PreToolUse", cwd: at("g"), tool_name: "Grep", tool_input: { pattern: "UserRepo" } }, senv);
-check(gdeny.includes('"deny"') && gdeny.includes("repeat the same Grep"), "forced Grep: deny, says retry runs");
-for (const gq of ["bash ~/.code-graph/gq explain X", "~/.code-graph/gq query x"]) {
-  fs.rmSync(state, { force: true });
-  spost("g", "Bash", { command: "rg A1" }); spost("g", "Bash", { command: "rg A2" });
-  spost("g", "Bash", { command: gq });
-  check(!spost("g", "Bash", { command: "rg A3" }).includes(SEARCH), `${gq.split(" ").slice(-2, -1)} via ${gq.split(" ")[0]}: resets`);
-}
-fs.rmSync(state, { force: true });
-out = three("n", "rg -n MainActivity");
-check(out.includes(SEARCH) && !out.includes("gq"), "no graph: generic note, no gq");
-check(three("wt", "rg -n MainActivity").includes("gq explain"), "worktree of a repo with a graph: gq");
-for (const d of ["g", "n"]) {
-  fs.rmSync(state, { force: true });
-  out = "";
-  for (let i = 0; i < 6; i++) out = spost(d, "Read", { file_path: path.join(at(d), "src", `f${i}.kt`) });
-  check(out.includes("gq query") === (d === "g"), `6 reads: ${d === "g" ? "gq note" : "no note without a graph"}`);
-}
-fs.rmSync(state, { force: true });
-for (let i = 0; i < 6; i++) out = spost("g", "Read", { file_path: path.join(at("g"), "src", "same.kt") });
-check(!out.includes("gq query"), "same file read 6 times: no note");
+let out = three("n", "rg -n MainActivity");
+check(out.includes(SEARCH) && !out.includes("gq"), "3 text searches: generic jgl/lm-rank note");
 
-const { classify, findGraph } = await import(new URL("../search-steer.mjs", import.meta.url));
+const { classify } = await import(new URL("../search-steer.mjs", import.meta.url));
 const kinds = { [String.raw`\bUserRepo\b`]: "name", "class MainActivity": "name", [String.raw`fun onCreate\(`]: "name", "grepInfo|parse": "name",
   user_id: "name", "where is the token refreshed": "meaning", "error: cannot find": "exact", foo: "exact", TODO: "exact" };
 for (const [p, k] of Object.entries(kinds)) check(classify(p).kind === k, `classify ${p}: ${k}`);
-check(findGraph(at("wt")).graph && !findGraph(at("n")).graph, "findGraph: worktree yes, plain no");
 
 // ---- Android UI automation enforcement (always active, no local model needed) ------------------
 const uiEnv = { LOCAL_MODEL_URL: "http://127.0.0.1:9", JEV_API_KEY: "" };
@@ -196,7 +157,7 @@ check(!uiDeny("adb shell input text hello%sworld"), "ASCII adb input text: allow
 
 fs.rmSync(tmp, { recursive: true, force: true });
 fs.rmSync(state, { force: true });
-const total = DENY.length + ALLOW.length + 17 + 17 + Object.keys(kinds).length + 5;
+const total = DENY.length + ALLOW.length + 17 + 1 + Object.keys(kinds).length + 5;
 if (fails.length) {
   console.log(fails.join("\n"));
   console.log(`${fails.length} of ${total} FAILED`);

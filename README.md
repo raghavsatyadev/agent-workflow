@@ -23,7 +23,7 @@ afterwards.
 
 | Folder | What's in it | Installed (symlinks) |
 | --- | --- | --- |
-| [`skills/`](skills/README.md) | `global/` (`local-model`, `code-graph`, `headless-emulator`, `agent-routing`, `ats`) and `android/` (Android/CMP project kit) | `global/` → `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, `~/.gemini/config/skills`. `android/` → per project via `scripts/link-project.sh` |
+| [`skills/`](skills/README.md) | `global/` (`local-model`, `headless-emulator`, `agent-routing`, `ats`) and `android/` (Android/CMP project kit) | `global/` → `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, `~/.gemini/config/skills`. `android/` → per project via `scripts/link-project.sh` |
 | [`rules/`](rules/README.md) | Shared Android/CMP project rules (`build-and-format`, `branch-pr-policy`, `artemis-mobile-testing`, `parallel-agents`), `agent-kit.env` keys | Per project, alongside `skills/android` |
 | [`plugins/`](plugins/README.md) | Cross-agent plugins: `plan-keeper` (and `token-saver` in `skills/global/local-model`) | Claude Code local marketplaces + Antigravity symlinks in `~/.gemini/config/plugins/` |
 | [`config/`](config/README.md) | Shared `global-rules.md`, Claude addendum/settings, global git ignore | `~/.gemini/GEMINI.md` (symlink), `~/.claude/CLAUDE.md` (`@import`), `~/.claude/settings.json`, git `core.excludesFile` |
@@ -56,7 +56,7 @@ Each agent routes **only within its own model family plus local Ollama models** 
 ## Changing things
 
 - **Edit a skill or rule:** edit it under `skills/` or `rules/`, commit. Live at once everywhere via symlinks.
-- **Edit a tool** (`lm-*`, `gq`, `emu`): edit it under `skills/global/<skill>/`. Live at once through the one-line shims in `~/.<tool>`. Re-run `bash install.sh` only when adding or renaming a tool file.
+- **Edit a tool** (`lm-*`, `emu`): edit it under `skills/global/<skill>/`. Live at once through the one-line shims in `~/.<tool>`. Re-run `bash install.sh` only when adding or renaming a tool file.
 - **Add a global skill:** create `skills/global/<name>/SKILL.md` (plus optional `install.sh`), then run `bash install.sh`.
 - **Project kit:** edit `skills/android` or `rules/android`; linked projects see edits immediately. After adding/renaming a shared skill or rule, re-run `scripts/link-project.sh <project>` per project. App-specific facts go in `<project>/.agents/rules/project.md`, never here (this repo is public).
 - **Update plugins (`plan-keeper`, `token-saver`):** Antigravity sees edits immediately (symlinked into `~/.gemini/config/plugins/`). For Claude Code, bump `version` in `.claude-plugin/{plugin,marketplace}.json` and re-run `bash install.sh`.

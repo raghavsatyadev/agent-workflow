@@ -5,12 +5,12 @@
 #   skills/global/*                 symlinked into ~/.agents/skills, ~/.claude/skills (non-plugin),
 #                                   ~/.gemini/skills (Gemini CLI) and ~/.gemini/config/skills (Antigravity)
 #   third-party/prompt-cache-control symlinked into ~/.claude/skills (Claude Code mod)
-#   skills/global/*/install.sh      tool shims in ~/.local-model, ~/.code-graph, ~/.headless-emu; Claude token-saver plugin
+#   skills/global/*/install.sh      tool shims in ~/.local-model, ~/.headless-emu; Claude token-saver plugin
 #   plugins/plan-keeper             Claude Code marketplace "raghav-plugins" + Antigravity symlink ~/.gemini/config/plugins/plan-keeper
 #   skills/global/local-model       Claude Code plugin "token-saver" + Antigravity symlink ~/.gemini/config/plugins/token-saver
 #   config/global-rules.md          symlinked to ~/.gemini/GEMINI.md; @imported by ~/.claude/CLAUDE.md (+ config/claude/CLAUDE.md)
 #   config/claude/settings.base.json merged into ~/.claude/settings.json (your values win)
-#   config/git/ignore               git core.excludesFile (plans, hook state, graphify-out/)
+#   config/git/ignore               git core.excludesFile (plans, hook state)
 #
 # Android project kit (skills/android, rules/android) is linked per project with:
 #   bash scripts/link-project.sh <project-dir> [--replace] [--check]

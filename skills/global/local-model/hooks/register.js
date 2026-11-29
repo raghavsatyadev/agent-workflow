@@ -15,9 +15,8 @@ function day(t) {
 // Bytes Claude did not read because the local model read them instead.
 // lm-gate: the output shrank from `bytes in` to the byte count at the end of its result.
 // lm-ask: Claude got a verdict instead of the input.
-// graphify (gq, code-graph skill): the files the answer points at, minus the answer (an estimate).
 function saved(tool, bytesIn, result) {
-  if (tool === 'lm-gate' || tool === 'graphify') return Math.max(0, bytesIn - (Number(result.split(' ').pop()) || 0))
+  if (tool === 'lm-gate') return Math.max(0, bytesIn - (Number(result.split(' ').pop()) || 0))
   if (tool === 'lm-ask') return bytesIn
   return 0
 }
@@ -52,9 +51,9 @@ function summarize(text, arg, now) {
     r.ms += Number(f[2]) || 0
     r.bytes += bytesIn
     r.saved += saved(tool, bytesIn, f[4])
-    // lm-gate compressed/passed/failed, graphify query/explain/affected, lm-route easy/hard, lm-loop denied/warned/same, tool-guard denied/nudged/search-nudge, diffcheck flags
+    // lm-gate compressed/passed/failed, lm-route easy/hard, lm-loop denied/warned/same, tool-guard denied/nudged/search-nudge, diffcheck flags
     const word = f[4].split(' ')[0]
-    if (tool === 'lm-route' || tool === 'lm-loop' || tool === 'tool-guard' || tool === 'lm-gate' || tool === 'graphify') r.notes[word] = (r.notes[word] || 0) + 1
+    if (tool === 'lm-route' || tool === 'lm-loop' || tool === 'tool-guard' || tool === 'lm-gate') r.notes[word] = (r.notes[word] || 0) + 1
     if (tool === 'lm-diffcheck') r.notes.flags = (r.notes.flags || 0) + (Number(word) || 0)
   }
   const tools = Object.keys(rows).sort((a, b) => rows[b].saved - rows[a].saved || rows[b].calls - rows[a].calls)
@@ -95,7 +94,7 @@ export function register(on) {
     try {
       await $.command.register({
         name: 'tool-savings',
-        description: 'Tokens saved by lm-ask, lm-gate, gq and the other tools (from ~/.local-model/usage.log)',
+        description: 'Tokens saved by lm-ask, lm-gate, jgl and the other tools (from ~/.local-model/usage.log)',
         argumentHint: '[days|today|all]',
         immediate: true,
       })

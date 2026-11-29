@@ -12,7 +12,7 @@
       "name": "token-saver",
       "source": "./",
       "description": "Local-model hooks and tools that keep Claude's context small; /tool-savings shows the savings.",
-      "version": "1.1.0"
+      "version": "1.2.0"
     }
   ]
 }

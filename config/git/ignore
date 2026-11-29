@@ -11,6 +11,3 @@ plan-archive/
 .turn-start
 .plan-pending
 .plan-agy*
-
-# Local code graphs (code-graph skill) — never commit
-graphify-out/
