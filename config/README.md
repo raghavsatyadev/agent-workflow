@@ -1,15 +1,15 @@
 # Global config (`config/`)
 
-Agent-wide settings and rules. `install.sh` installs them; `--config` overwrites existing copies
-(keeping a `.bak`).
+Agent-wide rules and settings shared by Claude Code and Gemini / Antigravity. `install.sh` links
+everything back to this folder (zero copies); `--config` replaces differing local files after
+backing them up to `~/.agents/backup-<date>/`.
 
 | File | Installed to | How |
 | --- | --- | --- |
-| [claude/CLAUDE.md](claude/CLAUDE.md) | `~/.claude/CLAUDE.md` | One-line `@import` of this file, so edits here are live |
-| [claude/settings.base.json](claude/settings.base.json) | `~/.claude/settings.json` | Merged: model, effort, output style, env, plugins, marketplaces. Your existing keys win |
-| [gemini/GEMINI.md](gemini/GEMINI.md) | `~/.gemini/GEMINI.md` | Copied when missing (agy ignores imports) |
-| [gemini/rules/](gemini/rules/) | `~/.gemini/rules` | Linked folder (agy global rules, e.g. ARTEMIS testing) |
-| [git/ignore](git/ignore) | `~/.config/git/ignore` | Set as git `core.excludesFile`: keeps plan files and `graphify-out/` out of every repo |
+| [global-rules.md](global-rules.md) | `~/.gemini/GEMINI.md` and `~/.claude/CLAUDE.md` | Symlinked directly to `~/.gemini/GEMINI.md`; `@import`ed by `~/.claude/CLAUDE.md` |
+| [claude/CLAUDE.md](claude/CLAUDE.md) | `~/.claude/CLAUDE.md` | Second `@import` line for Claude-only notes (Haiku advisor rule) |
+| [claude/settings.base.json](claude/settings.base.json) | `~/.claude/settings.json` | Merged (model, effort, output style, env, plugins, marketplaces; existing local keys win) |
+| [git/ignore](git/ignore) | Git `core.excludesFile` | Keeps `PLAN.md`, `DECISIONS.md`, `HISTORY.md`, hook state files, and `graphify-out/` out of every repo |
 
-Machine-specific notes (no local model, which phone to test on) belong in your own
-`~/.claude/CLAUDE.md` below the `@import` line, not here.
+Machine-specific notes (preferred phone model, local paths) belong below the `@import` lines in
+`~/.claude/CLAUDE.md` or in `~/.agent-local/`, never here.

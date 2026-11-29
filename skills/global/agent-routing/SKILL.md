@@ -1,64 +1,56 @@
 ---
 name: agent-routing
-description: Pick the cheapest model for each subtask before delegating. Claude plans, implements and reviews (Opus as lead and advisor, Haiku for small Claude subagents that never call the advisor, Sonnet for implementation that needs judgment); yes/no verdicts and tiny jobs go to local models (lm-ask, Ollama qwen3.6:35b-a3b) first. Never delegate to agy. Use before spawning any subagent or delegating work.
+description: >-
+  Pick the cheapest model within your own model family (plus local Ollama models)
+  before delegating subtasks. Never cross-route between Claude and Gemini/Antigravity.
+  Use before spawning any subagent or delegating work.
 ---
 
-# Agent routing: local models first, then Claude
+# Agent routing: local models first, then own model family
 
-Lives in `~/.agents/skills/agent-routing`. Goal: as little Claude usage as possible. Local models
-answer small questions; Claude does the rest. Escalate only when the lower tier fails or the task
-clearly needs more. Record a routing that worked well (or failed) in the Log at the end.
+Goal: minimize frontier model usage by sending tiny jobs to local Ollama models first, then cheaper
+subagents inside **your own provider's model family**, escalating only when the lower tier fails or
+the task clearly needs deeper judgment.
 
-**Never run agy (`agy -p` or any headless agy call) from Claude, hooks or scripts.** Automated,
-headless use of agy risks a ban on the user's account. Do not use it to delegate, write plans or test.
+**Strict ToS rule — never cross-route providers:**
+- Claude routes **only** to local Ollama + Claude models (Haiku / Sonnet / Opus).
+- Gemini / Antigravity routes **only** to local Ollama + Gemini models (`flash_lite` / `flash` / `pro` / `inherit`).
+- **Never invoke `agy -p`, `claude -p`, or any headless cross-provider CLI call** from another agent, hook, or script (violates ToS / risks an account ban).
 
-| Work | Goes to |
-| - | - |
-| yes/no, pick-one, "did it pass", short rewording, small commit message | Tier 0, local |
-| search, reading docs or long files, small edits to named files | Tier 1, Haiku subagent or the lead |
-| plan, design, implementation that needs judgment, review, tricky debugging | Tier 2, Claude lead / Sonnet |
+| Work | Tier 0 (Local Ollama) | Tier 1 (Cheap subagent) | Tier 2 (Lead / heavy subagent) |
+| --- | --- | --- | --- |
+| yes/no, pick-one, "did it pass", short rewording, small commit message | `lm-ask` (`nimble`) or `qwen3.6:35b-a3b` | — | — |
+| search, reading docs or long files, small edits to named files | — | Claude: `haiku` · Gemini: `flash_lite` / `flash` | — |
+| plan, design, implementation needing judgment, review, tricky debugging | — | — | Claude: `sonnet` / `opus` · Gemini: `pro` / `inherit` |
 
-## Tier 0 — local, free (this PC, Ollama). Try first.
+## Tier 0 — Local Ollama (shared by both agents, free)
 
 For: yes/no and pick-one verdicts, classifying, "did this pass", short summaries or rewording,
-commit message from a small diff, filling a template, simple regex/shell one-liners.
+commit messages from small diffs, template filling, simple regex/shell one-liners.
 
-- Verdicts on logs/files: `~/.local-model/lm-ask yesno|choice ...` (skill `local-model`; decision model
-  `nimble`). Decision 2.0 models (vllm-sr) only as a second opinion until evaluated against nimble.
-- Short generation: Qwen 3.6 35B-A3B (22 GB, ~15 s cold, faster warm). Python, not jq (not installed);
-  the prompt is a normal argument, so quotes in it are safe. `num_ctx` 8192 keeps more of it on the
-  GPU (Ollama's default here is 262k, which put 66% on the CPU):
+- **Verdicts on logs/files:** `~/.local-model/lm-ask yesno|choice ...` (skill `local-model`, decision model `nimble`).
+- **Short generation:** Qwen 3.6 35B-A3B (`num_ctx` 8192 keeps it mostly on GPU):
   ```bash
   python -c "import json,sys,urllib.request as u;r=u.urlopen(u.Request('http://127.0.0.1:11434/api/generate',json.dumps({'model':'qwen3.6:35b-a3b','prompt':sys.argv[1],'stream':False,'think':False,'keep_alive':'5m','options':{'num_ctx':8192}}).encode()));print(json.load(r)['response'])" "..."
   ```
-- Check the output yourself before using it; never send secrets. Unload when done
-  (`ollama stop qwen3.6:35b-a3b`) so the GPU is free for nimble.
+- Verify output before using it; never send secrets. Unload when done (`ollama stop qwen3.6:35b-a3b`) so GPU VRAM stays free for `nimble`.
 
-## Tier 1 — Haiku subagents: search, reading, small edits
+## Tier 1 — Cheap subagents (within your own family)
 
-- **Claude subagents: Haiku** by default (`CLAUDE_CODE_SUBAGENT_MODEL=haiku`) for codebase search,
-  reading docs or long files and reporting back, and small edits to named files from a clear spec.
-- **Haiku subagents never call the advisor.** Subagents inherit `advisorModel`, Haiku accepts Opus,
-  and no setting turns it off per subagent (hooks can't block it: it's a server-side tool). So end
-  every Haiku subagent prompt with: "Do not call the advisor tool." If a subtask needs Opus-level
-  judgment, give it a Sonnet subagent or do it in the lead.
-- Its claims are leads, not proof: the lead reviews the diff and runs the tests before calling it done.
+For codebase search, reading docs or long files and summarizing back, and small edits to named files from a clear spec. Treat claims as leads, not proof — the lead reviews the diff and runs checks.
 
-## Tier 2 — Claude: plan, implement, review, decide
+- **Claude Code:** Haiku (`CLAUDE_CODE_SUBAGENT_MODEL=haiku`). **Always end every Haiku subagent prompt with:** `"Do not call the advisor tool."` (subagents inherit `advisorModel`, and hooks cannot block server-side advisor calls).
+- **Gemini / Antigravity:** `invoke_subagent` with `Model: "flash_lite"` (trivial/high-volume lookups) or `Model: "flash"` (standard search/reading/simple edits).
 
-- **Lead (main session): Opus** (`model: "opus"`, also for scheduled tasks). Plans, reviews diffs,
-  runs tests.
-- **Advisor: Opus** (`advisorModel: "opus"`). Called by the lead at decision points: before choosing
-  an approach, when stuck, before declaring done.
-- **Sonnet subagent** (Agent tool `model: "sonnet"`) for implementation that needs a shell or design
-  judgment, or where a wrong answer is costly.
+## Tier 2 — Lead & capable subagents (within your own family)
 
-Use `model: "opus"` only for the hardest parts, after Sonnet and the advisor are not enough.
+For planning, architecture, implementation needing judgment, code review, and tricky debugging.
+
+- **Claude Code:** Main session on Opus (`model: "opus"`, `advisorModel: "opus"`). Spawn `model: "sonnet"` subagents for judgment-heavy implementation; use `model: "opus"` subagents only when Sonnet and the advisor aren't enough.
+- **Gemini / Antigravity:** Main session leads; spawn `invoke_subagent` with `Model: "pro"` or `"inherit"` for complex delegated work.
 
 ## Log
 
-- 2026-11-28: agy removed from routing and from plan-keeper: headless `agy -p` use risks an account
-  ban. Implementation moved to Claude subagents (Haiku / Sonnet).
-- 2026-10-29: LFM2.5-24B-A2B tested as the Tier 0 generator: quality tied with qwen, but it always
-  reasons (~1.2k tokens per answer) and Ollama leaves the reasoning in `.response`. Kept qwen. Tier 0
-  curl fixed: `num_ctx` 8192, python instead of jq. Report: `~/.local-model/lfm25-24b-eval-2026-10-29.md`.
+- 2026-11-29: Generalized for both Claude and Gemini/Antigravity — strict own-family routing + local Ollama only; no cross-provider routing (ToS).
+- 2026-11-28: Removed headless `agy -p` from routing and plan-keeper (account-ban risk).
+- 2026-10-29: Evaluated LFM2.5-24B-A2B vs `qwen3.6:35b-a3b` — kept Qwen (`num_ctx` 8192, Python instead of `jq`). Report: `~/.local-model/lfm25-24b-eval-2026-10-29.md`.

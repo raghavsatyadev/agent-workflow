@@ -1,30 +1,49 @@
 #!/usr/bin/env bash
-# Helpers for install.sh: cross-platform directory links and a settings merge.
+# Helpers for install.sh: cross-platform symlinks, backups, settings merge, git excludes.
+export MSYS=winsymlinks:nativestrict
 
 is_win() { case "${OSTYPE:-}" in msys* | cygwin*) return 0 ;; *) return 1 ;; esac; }
 winpath() { if is_win; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
-# Forward-slash absolute path (C:/Users/... on Windows): safe inside JSON.
+# Forward-slash absolute path (C:/Users/... on Windows): safe inside JSON and @imports.
 fwdpath() { if is_win; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
-# Remove a link without touching what it points at. On Windows junctions, rm -rf would follow it.
-unlink_dir() {
-  if is_win; then MSYS2_ARG_CONV_EXCL='*' cmd /c rmdir "$(winpath "$1")" >/dev/null; else rm -f "$1"; fi
+# Remove a symlink or Windows junction without touching what it points at.
+unlink_entry() {
+  if is_win; then
+    if [ -d "$1" ]; then
+      MSYS2_ARG_CONV_EXCL='*' cmd /c rmdir "$(winpath "$1")" >/dev/null 2>&1 || rm -f "$1"
+    else
+      rm -f "$1"
+    fi
+  else
+    rm -f "$1"
+  fi
 }
 
-# link_dir <target> <link>: point <link> at <target>. A real folder already at <link> is moved to
-# $BACKUP (never deleted). Windows uses a junction: no admin rights or developer mode needed.
+# Move an existing real file/folder into $BACKUP (never deleted).
+backup_entry() {
+  local src="$1" label="${2:-misc}"
+  local dest="$BACKUP/$label"
+  mkdir -p "$dest"
+  local to="$dest/$(basename "$src")"
+  [ -e "$to" ] && to="$to.$(date +%H%M%S)"
+  mv "$src" "$to" && MOVED=1
+}
+
+# link_dir <target> <link>: point <link> at <target>. Real folders are moved to $BACKUP.
+# Uses native symlinks (Windows Developer Mode / POSIX); falls back to a Windows junction if needed.
 link_dir() {
   local target="$1" link="$2"
   mkdir -p "$(dirname "$link")"
   if [ -L "$link" ]; then
-    unlink_dir "$link"
+    unlink_entry "$link"
   elif [ -e "$link" ]; then
-    # ~/.claude/skills/x -> $BACKUP/.claude/skills/x (both .claude and .gemini have a "skills" folder)
-    local dest="$BACKUP/$(basename "$(dirname "$(dirname "$link")")")/$(basename "$(dirname "$link")")"
-    mkdir -p "$dest"
-    local to="$dest/$(basename "$link")"
-    [ -e "$to" ] && to="$to.$(date +%H%M%S)"
-    mv "$link" "$to" && MOVED=1
+    local parent_label
+    parent_label="$(basename "$(dirname "$(dirname "$link")")")/$(basename "$(dirname "$link")")"
+    backup_entry "$link" "$parent_label"
+  fi
+  if ln -s "$target" "$link" 2>/dev/null && [ -L "$link" ]; then
+    return 0
   fi
   if is_win; then
     MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$(winpath "$link")" "$(winpath "$target")" >/dev/null
@@ -33,55 +52,81 @@ link_dir() {
   fi
 }
 
-# Drop links in a folder whose target is gone (for example a deleted skill).
+# link_file <target> <link>: point <link> at <target> via a native symlink (zero copies).
+# A differing real file is kept unless FORCE_CONFIG=1 (then backed up to $BACKUP).
+# Falls back to copy_config with a warning only if Windows Developer Mode is off.
+link_file() {
+  local target="$1" link="$2"
+  mkdir -p "$(dirname "$link")"
+  if [ -L "$link" ] && [ "$(realpath "$link" 2>/dev/null || true)" = "$(realpath "$target" 2>/dev/null || true)" ]; then
+    return 0
+  fi
+  if [ -L "$link" ]; then
+    rm -f "$link"
+  elif [ -e "$link" ]; then
+    if ! cmp -s "$target" "$link" && [ "${FORCE_CONFIG:-0}" != 1 ]; then
+      echo "  kept your $link (differs from repo; re-run with --config to replace with symlink)"
+      return 0
+    fi
+    backup_entry "$link" "$(basename "$(dirname "$link")")"
+  fi
+  if ln -s "$target" "$link" 2>/dev/null && [ -L "$link" ]; then
+    echo "  linked $link -> $(fwdpath "$target")"
+    return 0
+  fi
+  echo "  WARN: file symlinks unavailable (enable Windows Developer Mode); falling back to copy for $link" >&2
+  cp "$target" "$link" && echo "  copied $link"
+}
+
+# Drop links in a folder whose target is gone (for example a deleted or merged skill).
 prune_dead_links() {
   local d
+  [ -d "$1" ] || return 0
   for d in "$1"/*; do
-    [ -L "$d" ] && [ ! -e "$d" ] && { unlink_dir "$d"; echo "  removed dead link $(basename "$d")"; }
+    [ -L "$d" ] && [ ! -e "$d" ] && { unlink_entry "$d"; echo "  removed dead link $1/$(basename "$d")"; }
   done
   return 0
 }
 
-# copy_config <src> <dest>: copy when missing; with FORCE_CONFIG=1 overwrite after a .bak copy.
-copy_config() {
-  local src="$1" dest="$2"
+# import_md_list <dest> <src1> [src2 ...]: write one-line `@<src>` imports to <dest> (Claude Code).
+# Preserves any extra non-@import lines already in <dest>; replaces differing real files on --config.
+import_md_list() {
+  local dest="$1"
+  shift
   mkdir -p "$(dirname "$dest")"
-  if [ ! -e "$dest" ]; then
-    cp "$src" "$dest" && echo "  added $dest"
-  elif ! cmp -s "$src" "$dest"; then
-    if [ "${FORCE_CONFIG:-0}" = 1 ]; then
-      cp "$dest" "$dest.bak" && cp "$src" "$dest" && echo "  updated $dest (old copy: $dest.bak)"
-    else
-      echo "  kept your $dest (differs from repo; re-run with --config to overwrite)"
-    fi
-  fi
-}
+  local desired="" s
+  for s in "$@"; do
+    desired="${desired}@${s}\n"
+  done
+  local want
+  want="$(printf '%b' "$desired")"
 
-# import_md <src> <dest>: make <dest> a one-line `@<src>` import (Claude Code follows it), so the
-# repo file is the only copy. A <dest> with your own edits is kept; --config replaces it after a .bak.
-import_md() {
-  local src="$1" dest="$2" line
-  line="@$(fwdpath "$src")"
-  mkdir -p "$(dirname "$dest")"
-  [ -f "$dest" ] && [ "$(cat "$dest")" = "$line" ] && return 0
-  if [ -e "$dest" ] && ! cmp -s "$src" "$dest" && [ "${FORCE_CONFIG:-0}" != 1 ]; then
-    echo "  kept your $dest (differs from repo; re-run with --config to replace it with an import)"
-    return 0
+  if [ -f "$dest" ] && [ ! -L "$dest" ]; then
+    local cur
+    cur="$(cat "$dest")"
+    [ "$cur" = "$want" ] && return 0
+    # If the file only contains @imports into this repo, update it cleanly in place.
+    local non_repo
+    non_repo="$(grep -vE "^@$(fwdpath "$REPO")/" "$dest" | grep -v '^[[:space:]]*$' || true)"
+    if [ -n "$non_repo" ] && [ "${FORCE_CONFIG:-0}" != 1 ]; then
+      echo "  kept your $dest (has custom lines; re-run with --config to replace, or add @$(fwdpath "$REPO")/config/global-rules.md)"
+      return 0
+    fi
+    [ -n "$non_repo" ] && cp "$dest" "$dest.bak"
+  elif [ -L "$dest" ]; then
+    rm -f "$dest"
   fi
-  [ -e "$dest" ] && ! cmp -s "$src" "$dest" && cp "$dest" "$dest.bak"
-  printf '%s
-' "$line" >"$dest" && echo "  $dest imports $(fwdpath "$src")"
+  printf '%s\n' "$want" >"$dest" && echo "  updated $dest imports"
 }
 
 # git_excludes <file>: point git's global core.excludesFile at <file> unless it points elsewhere.
-# An identical ~/.config/git/ignore copy is moved to $BACKUP.
 git_excludes() {
   local f cur old="${XDG_CONFIG_HOME:-$HOME/.config}/git/ignore"
   f="$(fwdpath "$1")"
   cur="$(git config --global core.excludesFile || true)"
   if [ -n "$cur" ] && [ "$cur" != "$f" ]; then echo "  kept core.excludesFile=$cur"; return 0; fi
   git config --global core.excludesFile "$f"
-  if [ -f "$old" ] && cmp -s "$1" "$old"; then mkdir -p "$BACKUP/git" && mv "$old" "$BACKUP/git/ignore" && MOVED=1; fi
+  if [ -f "$old" ] && cmp -s "$1" "$old"; then backup_entry "$old" "git"; fi
   echo "  core.excludesFile=$f"
 }
 

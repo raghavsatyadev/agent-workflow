@@ -1,9 +1,7 @@
----
-name: artemis-key-rotation
-description: Switch ARTEMIS to the other Gemini API key when runs fail on quota or rate limits (429, RESOURCE_EXHAUSTED, "quota exceeded").
----
-
 # ARTEMIS key rotation
+
+Switch ARTEMIS to the other Gemini API key when runs fail on quota or rate limits (`429`,
+`RESOURCE_EXHAUSTED`, `"quota exceeded"`).
 
 ARTEMIS reads `GEMINI_API_KEY` from its clone's `.env` (`../artemis/.env` next to the repo). Both
 keys live only in the repo's gitignored `memory/`:
@@ -11,11 +9,11 @@ keys live only in the repo's gitignored `memory/`:
 - `memory/artemis.env`: `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2`, and the active `GEMINI_API_KEY`
 - `memory/artemis-keys.md`: which key is active, which ran out and when
 
-Never write a key into a tracked file, commit, PR, chat or memory. Don't search env vars or other
+Never write a key into a tracked file, commit, PR, chat, or memory. Don't search env vars or other
 folders for keys.
 
-A 503 "model is experiencing high demand" is overload, not quota: don't rotate, retry later or use
-adb.
+A `503` `"model is experiencing high demand"` is overload, not quota: don't rotate, retry later or
+use adb.
 
 ## Rotate (from the repo root; prints only the last 4 chars)
 
@@ -39,5 +37,4 @@ Then:
    Listen` → `Stop-Process -Id <OwningProcess>`); the next `mobile_run_task` starts a fresh one. The
    old `retryDelay` still showing means it wasn't restarted.
 
-Both keys out → tell the user and fall back to adb
-([android-device-test](../android-device-test/SKILL.md)).
+Both keys out → tell the user and fall back to adb (`dev.sh` / Maestro).

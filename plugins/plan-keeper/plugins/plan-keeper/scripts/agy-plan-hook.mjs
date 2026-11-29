@@ -1,0 +1,151 @@
+#!/usr/bin/env node
+// plan-keeper native Antigravity hook adapter (cross-platform: Windows cmd /c, macOS/Linux sh -c).
+// Usage: node scripts/agy-plan-hook.mjs <session-start|pre-invocation|stop>
+// Shares the exact same plan file as Claude Code: .agents/PLAN.md (or existing .claude/PLAN.md).
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+
+const hook = process.argv[2] || "";
+const MAX_LINES = 150;
+const emit = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
+
+let input = {};
+try {
+  const raw = fs.readFileSync(0, "utf8").trim();
+  if (raw) input = JSON.parse(raw);
+} catch {
+  emit({});
+  process.exit(0);
+}
+
+const workCwd = input.cwd || input.workspacePaths?.[0] || process.cwd();
+
+function git(dir, ...args) {
+  try {
+    return execFileSync("git", args, {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 4000,
+    }).trim();
+  } catch {
+    return "";
+  }
+}
+
+// Resolve git worktree root AND main checkout root (shared across worktrees).
+const wtRoot = git(workCwd, "rev-parse", "--show-toplevel") || workCwd;
+let mainRoot = wtRoot;
+const commonDir = git(wtRoot, "rev-parse", "--git-common-dir");
+if (commonDir) {
+  const resolvedCommon = path.resolve(wtRoot, commonDir);
+  if (path.basename(resolvedCommon) === ".git") mainRoot = path.dirname(resolvedCommon);
+}
+
+// Match plan-hook.sh/.ps1 resolution order so Claude and Antigravity share one PLAN.md.
+const agentsDir = path.join(mainRoot, ".agents");
+const claudeDir = path.join(mainRoot, ".claude");
+let dir, rel;
+if (fs.existsSync(path.join(agentsDir, "PLAN.md"))) {
+  dir = agentsDir; rel = ".agents";
+} else if (fs.existsSync(path.join(claudeDir, "PLAN.md"))) {
+  dir = claudeDir; rel = ".claude";
+} else if (fs.existsSync(agentsDir)) {
+  dir = agentsDir; rel = ".agents";
+} else {
+  dir = claudeDir; rel = ".claude";
+}
+
+const planPath = path.join(dir, "PLAN.md");
+const decPath = path.join(dir, "DECISIONS.md");
+const histPath = path.join(dir, "HISTORY.md");
+const tstatePath = path.join(dir, ".turn-start");
+
+const inGit = () => Boolean(git(wtRoot, "rev-parse", "--is-inside-work-tree"));
+const fingerprint = () => {
+  const excl = [":!.claude", ":!.agents/PLAN.md", ":!.agents/DECISIONS.md", ":!.agents/HISTORY.md", ":!.agents/.*"];
+  const text = [
+    git(wtRoot, "rev-parse", "HEAD"),
+    git(wtRoot, "status", "--porcelain", "--", ".", ...excl),
+    git(wtRoot, "diff", "--", ".", ...excl),
+  ].join("\n");
+  return createHash("sha1").update(text).digest("hex");
+};
+const workDone = () => {
+  if (!fs.existsSync(tstatePath) || !inGit()) return false;
+  try {
+    return fingerprint() !== fs.readFileSync(tstatePath, "utf8").trim();
+  } catch {
+    return false;
+  }
+};
+const planTouched = () => {
+  try {
+    return fs.statSync(planPath).mtimeMs > fs.statSync(tstatePath).mtimeMs;
+  } catch {
+    return false;
+  }
+};
+const inject = (text) => emit({ injectSteps: [{ systemMessage: { systemMessage: text } }] });
+
+if (hook === "session-start") {
+  const parts = [];
+  if (fs.existsSync(planPath)) {
+    const lines = fs.readFileSync(planPath, "utf8").split(/\r?\n/).slice(0, MAX_LINES).join("\n");
+    parts.push(`[plan-keeper] Saved plan from ${rel}/PLAN.md. Resume from 'Now' unless the user asks for something else.\n${lines}`);
+  } else {
+    const legacy = ["task_plan.md", "progress.md", "findings.md", "PLAN.md", "PROGRESS.md", "TODO.md", "TASKS.md", "HANDOFF.md", ".planning", "memory/PLAN.md"];
+    const found = legacy.find((f) => fs.existsSync(path.join(mainRoot, f)));
+    if (found) {
+      parts.push(`[plan-keeper] Found old plan/progress docs (e.g. ${found}) but no ${rel}/PLAN.md. Mention that they can be migrated into ${rel}/PLAN.md using the plan-writing-rules skill.`);
+    }
+  }
+  if (fs.existsSync(decPath)) {
+    const items = fs.readFileSync(decPath, "utf8").split(/\r?\n/).filter((l) => l.startsWith("- ")).slice(0, 20);
+    if (items.length) {
+      parts.push(`[plan-keeper] Decisions still waiting on the user (${rel}/DECISIONS.md):\n${items.join("\n")}\nMention these in one short line at the start of your first reply. Delete settled lines from ${rel}/DECISIONS.md.`);
+    }
+  }
+  if (path.resolve(wtRoot) !== path.resolve(mainRoot)) {
+    parts.push(`[plan-keeper] Plan file: ${planPath.replace(/\\/g, "/")} (main checkout, shared by all worktrees). Never edit a PLAN.md inside the worktree.`);
+  }
+  parts.push("[plan-keeper] Put each question for the user on its own line starting 'DECIDE: '. Write it self-contained: name the feature/file, what prompted it, and the options.");
+  inject(parts.join("\n\n"));
+  process.exit(0);
+}
+
+if (hook === "pre-invocation") {
+  // Proto3 JSON omits 0: first invocation of a turn has invocationNum === 0 / undefined; >= 1 are tool follow-ups.
+  if (Number(input.invocationNum || 0) >= 1) {
+    emit({});
+    process.exit(0);
+  }
+  if (inGit()) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(tstatePath, fingerprint() + "\n", "utf8");
+    } catch {}
+  }
+  inject(`[plan-keeper] Multi-step task: add/merge it into ${planPath.replace(/\\/g, "/")} first (skip quick ones).`);
+  process.exit(0);
+}
+
+if (hook === "stop") {
+  if (input.continuationActive || (input.terminationReason && input.terminationReason !== "NO_TOOL_CALL")) {
+    emit({});
+    process.exit(0);
+  }
+  if (!fs.existsSync(planPath) || !workDone() || planTouched()) {
+    emit({});
+    process.exit(0);
+  }
+  emit({
+    decision: "continue",
+    reason: `plan-keeper: files changed this turn but ${planPath.replace(/\\/g, "/")} was not updated. Update it now in ONE edit: delete finished items (add a one-line summary to Log, keep the last 5; move dropped older Log lines to ${histPath.replace(/\\/g, "/")} if helpful), set Now/Next to what remains, merge duplicates. Then stop without further work.`,
+  });
+  process.exit(0);
+}
+
+emit({});

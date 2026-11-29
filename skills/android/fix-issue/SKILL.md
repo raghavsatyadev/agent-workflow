@@ -26,7 +26,7 @@ Project values (`APP_MODULE`, `APP_VARIANT`, `BASE_BRANCH`, `GIT_FLOW`) come fro
 4. **Fix** following [cmp-best-practices](../cmp-best-practices/SKILL.md) and the rules in
    `.agents/rules/` for that area. Add a failing-first test only if the project allows unit tests.
 5. **Format and build** — `bash scripts/ci-local.sh --fix`, then
-   [android-build](../../rules/android-build.md) (plus screenshot tests if UI changed).
+   [build-and-format](../../rules/build-and-format.md) (plus screenshot tests if UI changed).
 6. **Verify** — `./gradlew <APP_MODULE>:install<APP_VARIANT>` and rerun the *same* reproduction.
 7. **Commit** `fix: <summary> (closes #<n>)`; body: root cause, change, test, device evidence
    (model, steps, before/after). No screenshots or serials committed. Push / open the PR only as

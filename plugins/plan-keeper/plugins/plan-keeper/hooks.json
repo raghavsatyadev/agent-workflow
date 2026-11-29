@@ -1,0 +1,25 @@
+{
+  "plan-keeper": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node scripts/agy-plan-hook.mjs session-start",
+        "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node scripts/agy-plan-hook.mjs pre-invocation",
+        "timeout": 10
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node scripts/agy-plan-hook.mjs stop",
+        "timeout": 10
+      }
+    ]
+  }
+}

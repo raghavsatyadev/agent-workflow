@@ -1,12 +1,32 @@
 ---
 name: compose-screenshot-test
-description: Compose Preview Screenshot Testing (AGP com.android.compose.screenshot) — @PreviewTest, reference goldens, updateScreenshotTest / validateScreenshotTest. Use when a UI change needs a screenshot test or the goldens need updating.
+description: >-
+  Compose Preview rendering (android studio render-compose-preview) and Compose Preview
+  Screenshot Testing (AGP com.android.compose.screenshot — @PreviewTest, reference goldens,
+  updateScreenshotTest / validateScreenshotTest). Use when rendering a @Preview, adding a
+  screenshot test, or updating goldens after a UI change.
 ---
 
-# Compose Preview Screenshot Testing
+# Compose previews & screenshot testing
 
-`<app>` is `APP_MODULE`, `<Variant>` is `APP_VARIANT` (both in `agent-kit.env`). To render a single preview ad hoc instead, see the
-`compose-previews` rule.
+`<app>` is `APP_MODULE`, `<Variant>` is `APP_VARIANT` (both in `agent-kit.env`).
+
+## Ad-hoc preview rendering (Android CLI)
+
+Render any `@Preview` to a PNG without driving the IDE by hand:
+
+```bash
+android studio render-compose-preview <path/to/File.kt> <PreviewFunction> --output-image-file=tmp/preview.png
+```
+
+- Needs a running Android Studio (Quail 1+) with this project open and synced
+  (`android studio check` lists instances). Pass `--project=.` when several are open, and
+  `--print-semantics` for the semantics tree as text.
+- Inspect the rendered PNG (`Read` / `read_file`). Keep ad-hoc renders in gitignored `tmp/`.
+- Place new previews beside the component (or in `*Previews.kt`), wrapped in `AppTheme`, with fake
+  data — never a real ViewModel. A known-good example path is in `.agents/rules/project.md`.
+
+## Screenshot tests (`com.android.compose.screenshot`)
 
 | Task | Command |
 | --- | --- |
@@ -18,15 +38,11 @@ the app's `build.gradle.kts`, `android.experimental.enableScreenshotTest=true` i
 `gradle.properties`. Tests live in `<app>/src/screenshotTest/kotlin/`, goldens in
 `<app>/src/screenshotTest<Variant>/reference/` (committed).
 
-## Writing a test
+### Writing & updating tests
 
-1. `@PreviewTest` + `@Preview(showBackground = true)`, following the existing tests.
+1. Annotate with `@PreviewTest` + `@Preview(showBackground = true)`, following existing tests.
 2. Wrap in `AppTheme { }`. Screens taking a DI ViewModel need DI around them
-   (`KoinApplication(application = { modules(appModule) }) { }`) or a ViewModel built from fakes.
+   (`KoinApplication(application = { modules(appModule) }) { }`) or a fake-backed ViewModel.
 3. Pass explicit, fixed state and no-op lambdas — nothing device- or time-dependent.
-
-## Workflow
-
-1. Change the UI, run validate. Diffs land in `<app>/build/reports/screenshotTest/` (HTML).
-2. Intended change → run update, `Read` a few new PNGs to check them, commit the goldens with the
-   code.
+4. Change the UI, run `validate` (HTML diffs land in `<app>/build/reports/screenshotTest/`). For
+   intended changes, run `update`, inspect a few new PNGs, and commit the goldens with the code.

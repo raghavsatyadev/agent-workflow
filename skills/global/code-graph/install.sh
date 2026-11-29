@@ -4,7 +4,7 @@
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 if command -v uv >/dev/null 2>&1; then
-  uv tool install --upgrade graphifyy >/dev/null 2>&1 || uv tool install graphifyy
+  uv tool install --upgrade --force graphifyy >/dev/null 2>&1 || uv tool install --force graphifyy
 elif command -v pipx >/dev/null 2>&1; then
   pipx install graphifyy || pipx upgrade graphifyy
 else

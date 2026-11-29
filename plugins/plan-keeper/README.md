@@ -1,131 +1,78 @@
 # plan-keeper
 
-plan-keeper keeps a short `.claude/PLAN.md` in each project:
+`plan-keeper` keeps a short, shared **`PLAN.md`** in each project — working seamlessly across
+**both Claude Code and Antigravity** (switching agents in the same repo resumes the exact same plan):
 
-- **Before work:** Claude adds or merges the request into the plan.
-- **After a turn that changed files:** the plan is updated: finished items deleted, related ones merged. With the optional agy writer (below), a free Gemini model does this in the background and Claude never does.
-- **New session, `/clear` or compaction:** the plan is re-injected automatically, so Claude resumes where it left off.
+- **Shared location:** uses `.agents/PLAN.md` by default, or an existing `.claude/PLAN.md` if the
+  project already has one (same for `DECISIONS.md` and `HISTORY.md`).
+- **Before work:** prompts the agent to add or merge multi-step requests into `PLAN.md`.
+- **After a turn that changed files:** if `PLAN.md` wasn't updated, the `Stop` hook triggers one
+  short edit to delete finished items, merge related ones, and keep `Log` trimmed to the latest 5 lines.
+- **New session, `/clear`, or compaction:** `SessionStart` re-injects `PLAN.md` and pending
+  `DECISIONS.md` items automatically.
 
-### Decisions you haven't answered: `.claude/DECISIONS.md`
+### Decisions waiting on you (`DECISIONS.md`)
 
-1. **Detect (free):** when Claude stops, the Stop hook reads its last reply in shell. It picks up `DECIDE: …` lines, or the last line if it ends with `?` (plus the line before it as context), and saves them to `.claude/.last-ask`. Claude is told to write each question self-contained (feature/file, what prompted it, options), and entries in `DECISIONS.md` carry a `-- context:` part, so a later session still knows what each question was about.
-2. **You reply:** your next prompt carries a ~40-token note listing those questions. If your message doesn't settle one, Claude appends it to `DECISIONS.md`. If it does, nothing happens.
-3. **You forgot:** if the session ends or you `/clear` without replying, the next session moves the questions into `DECISIONS.md` automatically, with no model call.
-4. **Reminder:** every new session shows the pending list, and Claude mentions it in one line. Once you answer an item, Claude deletes it. `/plan-keeper:answer-pending-questions` reviews them all at once.
+1. Write decisions needed from the user on their own line starting with `DECIDE: ` (self-contained:
+   feature/file, context, options).
+2. In Claude Code, the `Stop` hook also picks up trailing `?` questions (plus an optional async local
+   Ollama classifier via `PLAN_KEEPER_OLLAMA_MODEL`, e.g. `nimble:latest`, which only runs when the
+   model is already loaded unless `PLAN_KEEPER_OLLAMA_LOAD=1`).
+3. Unanswered questions move to `DECISIONS.md` and are surfaced once at the start of every new
+   session until settled and deleted.
 
-#### Optional: local Ollama classifier (never blocks Claude)
+### Install (Claude Code + Antigravity)
 
-The regex fallback misses questions that aren't on the last line. To have a local model find them instead, set these in `~/.claude/settings.json` under `"env"`:
+Run `bash install.sh` from the `agent-workflow` repo root:
+- **Antigravity:** symlinks `plugins/plan-keeper/plugins/plan-keeper/` → `~/.gemini/config/plugins/plan-keeper`.
+  Uses native root `plugin.json`, root `hooks.json`, and cross-platform `scripts/agy-plan-hook.mjs`
+  (`SessionStart`, `PreInvocation`, `Stop`). Edits here are live on next restart.
+- **Claude Code:** registers local marketplace `raghav-plugins` and installs `plan-keeper@raghav-plugins`.
+  After editing plugin files, bump `version` in both `.claude-plugin/{plugin,marketplace}.json` and
+  re-run `bash install.sh` (or `claude plugin marketplace update raghav-plugins && claude plugin update plan-keeper@raghav-plugins`).
 
-```json
-"env": { "PLAN_KEEPER_OLLAMA_MODEL": "nimble:latest" }
-```
+*(Claude Code on Windows without Git Bash: swap `hooks/hooks.powershell.json` into `hooks/hooks.json`.)*
 
-Optional: `PLAN_KEEPER_OLLAMA_URL` (default `http://localhost:11434`) and `PLAN_KEEPER_OLLAMA_TIMEOUT` (seconds, default 60).
+### Commands (Claude Code) & Skill (Both Agents)
 
-**Sharing the model with other tools** (e.g. lm-on / lm-ask):
-- By default it only uses the model if it's already loaded (checked via `/api/ps`). It never loads the model itself, so `lm-off` or a keep-alive expiry frees the GPU as usual. Set `PLAN_KEEPER_OLLAMA_LOAD=1` to let it load the model.
-- It sends `keep_alive` from `LOCAL_MODEL_KEEP_ALIVE` (default `10m`), the same as lm-on, so it never shortens or stretches that timer.
-- It sets no `num_ctx`, so Ollama reuses the same loaded instance.
-- In tests with `nimble:latest` it got 6/6 sample replies right in 0.4–0.9s. OpenCode free models took 5–90s and mixed up questions from earlier replies.
-
-- It runs as a separate `async` Stop hook, so Claude never waits for it. It costs 0 Claude tokens.
-- It only runs when the reply has no `DECIDE:` lines. Its answer replaces the regex guess in `.claude/.last-ask`.
-- If you send your next prompt before the model answers, the result is discarded as stale. If Ollama is down, the regex result stays.
-- With `PLAN_KEEPER_OLLAMA_MODEL` unset, it exits immediately.
-
-### Optional: agy writes the plan (0 Claude tokens)
-
-Set this in the project's `.claude/settings.local.json` (or `~/.claude/settings.json`) under `"env"`:
-
-```json
-"env": { "PLAN_KEEPER_AGY_MODEL": "gemini-3.8-flash-high" }
-```
-
-- After every turn that changed files, an `async` Stop hook runs `agy -p` with the current plan, your last prompt, Claude's final reply and `git status`, and writes the new PLAN.md. Claude never waits and never edits the plan itself. The per-prompt "add it to the plan first" reminder is dropped too.
-- "Changed files" is a checksum of `git status` + `git diff` taken at each prompt and compared at stop, so there is no per-edit hook. Non-git projects are never updated automatically.
-- Output must contain `## Now`, `## Next` and `## Log` and stay under 90 lines, or it's rejected. The previous plan is kept in `.claude/.PLAN.md.bak`.
-- The same call also returns a one-line summary of the turn, appended to `.claude/HISTORY.md` with the date and time: a timeline of the work, never loaded into context (read it or grep it when you need it). Turns where Claude edited the plan itself get the commit subjects of that turn instead, with no model call. Log lines that drop out of PLAN.md are moved to HISTORY.md too, not deleted.
-- If agy fails or times out, the reason goes to `.claude/.plan-agy.log` and it retries at the next stop. If Claude edited the plan in the meantime, agy's result is discarded.
-- Optional: `PLAN_KEEPER_AGY_BIN` (default `agy`), `PLAN_KEEPER_AGY_TIMEOUT` (seconds, default 90). A run usually takes 15–50s.
-
-### Token cost
-
-| Hook | When | Cost |
-|---|---|---|
-| SessionStart | startup / clear / compact | size of PLAN.md (kept under ~60 lines) |
-| SessionStart (decisions) | only if DECISIONS.md has items | ~15 tokens per item, plus the always-on `DECIDE:` rule (~25) |
-| UserPromptSubmit | every prompt | ~20 tokens (0 with agy), +~35 only when the previous reply asked you something |
-| Stop | end of turn | with agy: 0. Without: 0 unless files changed and the plan wasn't updated; then 1 short forced update, at most once per turn |
-| Stop (async, optional) | end of turn, if Ollama / agy is configured | 0 (runs in the background) |
-
-Without agy, projects without a `.claude/PLAN.md` never get forced updates. With agy, the first working turn creates the plan.
-
-### Install (all OSes)
-
-In Claude Code:
-
-```
-/plugin marketplace add <path-to-plan-keeper>
-/plugin install plan-keeper@raghav-plugins
-```
-
-Pick **user scope** in the install dialog to get it in every project (or `claude plugin install plan-keeper@raghav-plugins --scope user` from a terminal). On macOS/Linux, use that machine's path to this folder instead. Restart Claude Code after installing.
-
-After you edit plugin files, bump the version in `plugin.json` and `marketplace.json`, then run `claude plugin marketplace update raghav-plugins` and `claude plugin update plan-keeper@raghav-plugins --scope user`, and restart Claude Code. A running session keeps the version it started with.
-
-### Windows without Git Bash
-
-The default hooks run `bash`, which Claude Code on Windows provides through Git for Windows. If Git Bash isn't installed, Claude Code uses PowerShell instead, so swap the hook file:
-
-1. In `plugins/plan-keeper/hooks/`, rename `hooks.json` to `hooks.bash.json`.
-2. Rename `hooks.powershell.json` to `hooks.json`.
-
-### Commands
-
-- `/plan-keeper:show-or-update-plan [what to add/change]`: shows status, creates the plan, or merges changes into it.
-- `/plan-keeper:import-old-plan-docs [extra path]`: converts old docs (`task_plan.md`, `progress.md`, `findings.md`, `TODO.md`, `PROGRESS.md`, `.planning/`, etc.) into `.claude/PLAN.md`. It drops finished items and moves the originals to `.claude/plan-archive/<date>/` instead of deleting them. When a project has old docs but no plan yet, plan-keeper suggests this at session start.
-- `/plan-keeper:answer-pending-questions [answers]`: lists pending decisions, or applies your answers (e.g. `1 yes, 2 use Room`) and removes them.
-- `/plan-keeper:clean-up-plan`: compacts the plan by deleting done items, merging related ones and trimming the log.
+- Skill `plan-writing-rules`: loaded by both Claude Code and Antigravity (rules, pruning, template).
+- `/plan-keeper:show-or-update-plan [what to add/change]`
+- `/plan-keeper:import-old-plan-docs [extra path]`
+- `/plan-keeper:answer-pending-questions [answers]`
+- `/plan-keeper:clean-up-plan`
 
 ### Files
 
-```
-.claude-plugin/marketplace.json        marketplace (add more plugins under plugins/)
+```text
+.claude-plugin/marketplace.json          Claude marketplace manifest
 plugins/plan-keeper/
-  .claude-plugin/plugin.json
-  hooks/hooks.json                     bash hooks (default)
-  hooks/hooks.powershell.json          PowerShell alternative
-  scripts/plan-hook.sh | plan-hook.ps1 one dispatcher per shell
-  skills/plan-writing-rules/SKILL.md  rules: prune, merge, size limits, template
-  commands/show-or-update-plan.md, clean-up-plan.md, import-old-plan-docs.md, answer-pending-questions.md
+  plugin.json                            Antigravity native plugin manifest
+  hooks.json                             Antigravity native hooks (SessionStart, PreInvocation, Stop)
+  .claude-plugin/plugin.json             Claude plugin manifest
+  hooks/hooks.json                       Claude bash hooks (default)
+  hooks/hooks.powershell.json            Claude PowerShell alternative
+  scripts/agy-plan-hook.mjs              Antigravity Node hook dispatcher (cross-platform)
+  scripts/plan-hook.sh | plan-hook.ps1   Claude hook dispatchers
+  scripts/quota-hook.sh | .ps1           Claude-only 5h quota handoff hooks
+  scripts/quota-statusline.sh | .ps1     Claude-only statusLine usage writer
+  skills/plan-writing-rules/SKILL.md     Shared plan rules & template
+  commands/*.md                          Claude slash commands
 ```
 
-Add `.claude/.last-ask`, `.claude/.turn`, `.claude/.turn-start`, `.claude/.last-prompt`, `.claude/.plan-*` and `.claude/.PLAN.md.bak` to your projects' `.gitignore`. Whether to commit `.claude/PLAN.md` is up to you.
+`config/git/ignore` (installed as git's global `core.excludesFile`) ignores `PLAN.md`, `DECISIONS.md`,
+`HISTORY.md`, `.PLAN.md.bak`, `.last-ask`, `.turn`, and `.turn-start` across all repos.
 
-## Quota handoff (1.7.1)
+## Quota handoff (Claude Code only)
 
-When the 5-hour plan limit passes 90% and again 95%, every working session is told once to write its
-handoff into `.claude/PLAN.md` and wind down (finish the current step, start nothing new, end the
-turn). Hooks: `scripts/quota-hook.sh` on PostToolUse, UserPromptSubmit and Stop (`.ps1` port for
-Windows without Git Bash). After the 95% notice, a session that keeps going for 15 more tool calls
-has its turn ended once (`continue: false`).
+When Claude's 5-hour plan limit passes 90% (`PLAN_KEEPER_QUOTA_HANDOFF`) and 95%
+(`PLAN_KEEPER_QUOTA_FINAL`), each working session is told once to write its handoff into `PLAN.md`
+and wind down cleanly. After 95% plus 15 tool calls (`PLAN_KEEPER_QUOTA_BACKSTOP`), the turn ends
+once (`continue: false`).
 
-Quota source, in order:
-1. `~/.claude/quota.env`, written by the status line script. Set it in `~/.claude/settings.json`:
-   `"statusLine": {"type": "command", "command": "bash \"<plugin>/scripts/quota-statusline.sh\""}`.
-   Chain your own status line with `PLAN_KEEPER_STATUSLINE_NEXT="<command>"`.
-2. Fallback when that is over 5 minutes old: `GET https://api.anthropic.com/api/oauth/usage` (unofficial)
-   with the CLI's token from `~/.claude/.credentials.json`, at most every 5 minutes across sessions,
-   only while the token is unexpired. The token is never refreshed here.
-3. Desktop app (1.7.1): the Code tab runs no status line and does not keep that token fresh, so when
-   there is no fresh data one working session at a time, at most every 10 minutes, is asked to call
-   the app's `get_usage` tool and save the 5-hour window with
-   `quota-hook.sh save <percentUsed> <resetsAt>` (about 1k tokens per check, shared by all sessions).
-   On by default when `CLAUDE_CODE_ENTRYPOINT=claude-desktop`; `PLAN_KEEPER_QUOTA_ASK=1|0` forces it.
+Quota sources in order:
+1. `~/.claude/quota.env` written by `scripts/quota-statusline.sh` (`statusLine` in `~/.claude/settings.json`).
+2. Fallback every 5 minutes via `/api/oauth/usage` with an unexpired CLI token (never refreshed).
+3. Desktop app fallback every 10 minutes via `get_usage` + `quota-hook.sh save <percentUsed> <resetsAt>`.
 
-Known limits: nothing refreshes while no session is working, and the first check after an idle
-stretch can land one tool call late. Data older than 10 minutes or past its reset is ignored.
-
-Settings (env): `PLAN_KEEPER_QUOTA=0` off, `PLAN_KEEPER_QUOTA_HANDOFF` (90), `PLAN_KEEPER_QUOTA_FINAL`
-(95), `PLAN_KEEPER_QUOTA_BACKSTOP` (15, 0 = never force a stop). Markers: `~/.claude/quota-handoff/`.
+Env: `PLAN_KEEPER_QUOTA=0` (off), `PLAN_KEEPER_QUOTA_HANDOFF` (90), `PLAN_KEEPER_QUOTA_FINAL` (95),
+`PLAN_KEEPER_QUOTA_BACKSTOP` (15). Markers live in `~/.claude/quota-handoff/`.

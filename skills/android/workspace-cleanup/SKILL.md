@@ -19,5 +19,5 @@ No session-spanning data in `tmp/`; no media or full logs in `memory/`.
 - "Clean tmp": `rm -rf tmp/*` (keep `tmp/.ci-ok` if a PR still needs it).
 - "Reset device memory": delete only `memory/devices/` and `memory/last-serial`. Never wipe all of
   `memory/` — it may hold the only copy of the ARTEMIS keys
-  ([artemis-key-rotation](../artemis-key-rotation/SKILL.md)). Delete other files there only when
-  the user names them.
+  ([artemis-key-rotation](../android-device-test/references/artemis-key-rotation.md)). Delete other
+  files there only when the user names them.

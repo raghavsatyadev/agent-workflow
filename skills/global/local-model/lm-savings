@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Print token savings from ~/.local-model/usage.log (works in any agent or shell).
+#   lm-savings [days|today|all]
+exec node "$(dirname "$0")/lm-savings.mjs" "$@"

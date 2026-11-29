@@ -66,7 +66,8 @@ git clone https://github.com/google/artemis.git ../artemis && cd ../artemis
 uv run artemis mcp --install claude   # or codex / antigravity / all
 ```
 
-Put `GEMINI_API_KEY=` in `../artemis/.env` (two keys? see `artemis-key-rotation`), restart the
+Put `GEMINI_API_KEY=` in `../artemis/.env` (two keys? see
+[artemis-key-rotation](../android-device-test/references/artemis-key-rotation.md)), restart the
 agent, then `mobile_diagnose` must say `ready` or `degraded`. If the project ships its own
 `.mcp.json` pointing at `$ARTEMIS_HOME`, set it as a user env var
 (PowerShell: `[Environment]::SetEnvironmentVariable('ARTEMIS_HOME','<abs path>','User')`), restart

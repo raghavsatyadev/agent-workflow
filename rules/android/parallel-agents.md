@@ -9,11 +9,13 @@ Only when the user asks for them.
 
 ## Before the agents start
 
-1. **Pin the base commit.** Worktrees have been cut several commits behind `BASE_BRANCH`. Put the
-   base in every prompt: "Run `git log -1`. If HEAD is not `<sha>`, `git reset --hard <sha>` before
-   you start." Then check each worktree yourself:
+1. **Pin the base commit.** Worktrees (Claude worktrees or Antigravity `share`/`branch` workspaces)
+   can be cut behind `BASE_BRANCH`. Put the base SHA in every subagent prompt: `"Run git log -1. If
+   HEAD is not <sha>, run git reset --hard <sha> before you start."` Then verify every worktree:
    ```bash
-   for d in .claude/worktrees/*/; do git -C "$d" merge-base --is-ancestor <sha> HEAD && echo "OK $d" || echo "STALE $d"; done
+   git worktree list --porcelain | awk '/^worktree /{print substr($0,10)}' | while read -r d; do
+     git -C "$d" merge-base --is-ancestor <sha> HEAD && echo "OK $d" || echo "STALE $d"
+   done
    ```
 2. **Cap Gradle memory for three or more parallel builds.** Each build takes the project
    `gradle.properties` heap for Gradle plus Kotlin daemon. Create `~/.gradle/gradle.properties`
@@ -24,8 +26,8 @@ Only when the user asks for them.
    org.gradle.parallel=false
    org.gradle.workers.max=3
    ```
-   `GRADLE_OPTS=-Xmx…` doesn't cap anything: `org.gradle.jvmargs` wins, the Kotlin daemon ignores it.
-   `project.md` may forbid parallel builds outright (low-RAM PCs).
+   `GRADLE_OPTS=-Xmx…` doesn't cap anything: `org.gradle.jvmargs` wins, and the Kotlin daemon
+   ignores it. `project.md` may forbid parallel builds outright (low-RAM PCs).
 3. **One device per agent.** Two agents installing to one phone overwrite each other's APK and
    grants.
 

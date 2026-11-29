@@ -1,54 +1,66 @@
 #!/usr/bin/env bash
-# Link agent-workflow's Android project kit (skills/android, rules/android) into an Android project.
+# Link agent-workflow's Android project kit (skills/android, rules/android) into an Android/CMP project
+# for both Claude Code and Gemini / Antigravity.
 #
-#   bash scripts/link-project.sh <project-dir> [--replace] [--check]
+#   bash scripts/link-project.sh <project-dir> [--replace] [--check] [--init-entry]
 #
-# For every shared skill/rule it makes a RELATIVE link in <project>/.agents/{skills,rules}/, links
-# each .agents/skills/<name> into .claude/skills/ (Claude Code only reads that folder), and keeps a
-# managed block in <project>/.gitignore listing exactly those links. Project-only files in .agents/
+# For every shared skill/rule it makes a RELATIVE symlink in <project>/.agents/{skills,rules}/,
+# links each .agents/skills/<name> into .claude/skills/ (Claude Code reads that folder; Antigravity
+# reads .agents/ natively), prunes dead/obsolete links from prior kit versions, and maintains a
+# managed block in <project>/.gitignore listing those links. Project-only files in .agents/
 # (rules/project.md, flows/, project-only rules or skills) are never touched.
 #
-# An existing real file/folder where a link should go is left alone unless --replace: then it is
-# untracked (git rm --cached) and moved to <project>/tmp/agents-replaced/ so nothing is lost.
-# --check only reports what is missing or not a link. Nothing is committed.
+# Options:
+#   --replace     untrack (git rm --cached) and move existing real copies (and retired kit files)
+#                 to <project>/tmp/agents-replaced/ before creating symlinks.
+#   --check       report missing/stale links or copies without changing anything.
+#   --init-entry  if AGENTS.md exists, create missing CLAUDE.md / GEMINI.md pointer files.
 #
-# Windows: needs Developer Mode for symlinks (MSYS=winsymlinks:nativestrict). Without it, folders
-# fall back to junctions (absolute) and rule files to copies, with a warning.
+# Windows: enable Developer Mode so relative file & dir symlinks work with zero copies.
 set -euo pipefail
 export MSYS=winsymlinks:nativestrict
 
 AW="$(cd "$(dirname "$0")/.." && pwd)"
 SKILLS="$AW/skills/android" RULES="$AW/rules/android"
-P="" REPLACE=0 CHECK=0
+P="" REPLACE=0 CHECK=0 INIT_ENTRY=0
 for a in "$@"; do
   case "$a" in
     --replace) REPLACE=1 ;;
     --check) CHECK=1 ;;
-    -h | --help) sed -n '2,16p' "$0"; exit 0 ;;
+    --init-entry) INIT_ENTRY=1 ;;
+    -h | --help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) P="$a" ;;
   esac
 done
-[ -n "$P" ] && [ -d "$P" ] || { echo "usage: link-project.sh <project-dir> [--replace] [--check]" >&2; exit 2; }
+[ -n "$P" ] && [ -d "$P" ] || { echo "usage: link-project.sh <project-dir> [--replace] [--check] [--init-entry]" >&2; exit 2; }
 P="$(cd "$P" && pwd)"
 [ "$P" = "$AW" ] && { echo "refusing to link agent-workflow into itself" >&2; exit 2; }
 
 is_windows() { case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) return 0 ;; esac; return 1; }
 rel() { realpath --relative-to="$1" "$2"; }
+unlink_entry() {
+  if is_windows && [ -d "$1" ]; then
+    MSYS_NO_PATHCONV=1 cmd /c rmdir "$(cygpath -w "$1")" >/dev/null 2>&1 || rm -f "$1"
+  else
+    rm -f "$1"
+  fi
+}
 
-made=0 kept=0 missing=0 fallback=0
+made=0 kept=0 missing=0 fallback=0 pruned=0
 declare -a IGNORED=()
 
 # link <target-abs> <link-path-relative-to-P>
 link() {
   local target="$1" l="$2" abs="$P/$2"
   IGNORED+=("/$l")
-  # Keep only a correct RELATIVE link; junctions and absolute links are redone.
-  if [ -L "$abs" ] && [ "$(realpath "$abs")" = "$(realpath "$target")" ] \
+  # Keep only a correct RELATIVE symlink; junctions, absolute links, and copies are redone.
+  if [ -L "$abs" ] && [ "$(realpath "$abs" 2>/dev/null || true)" = "$(realpath "$target")" ] \
     && case "$(readlink "$abs")" in /* | [A-Za-z]:*) false ;; *) true ;; esac; then
     kept=$((kept + 1)); return
   fi
   if [ "$CHECK" = 1 ]; then echo "  needs link: $l"; missing=$((missing + 1)); return; fi
-  if [ -L "$abs" ]; then rm -f "$abs"            # stale or wrong link
+  if [ -L "$abs" ]; then
+    unlink_entry "$abs"
   elif [ -e "$abs" ]; then
     if [ "$REPLACE" = 0 ]; then echo "  skip (real copy, use --replace): $l"; missing=$((missing + 1)); return; fi
     git -C "$P" rm -r -q --cached --ignore-unmatch -- "$l" >/dev/null 2>&1 || true
@@ -63,14 +75,60 @@ link() {
   rm -rf "$abs"; fallback=$((fallback + 1))
   if [ -d "$target" ] && is_windows; then
     MSYS_NO_PATHCONV=1 cmd /c mklink /J "$(cygpath -w "$abs")" "$(cygpath -w "$target")" >/dev/null
-    echo "  junction (enable Developer Mode for relative links): $l"
+    echo "  WARN junction (enable Developer Mode for relative links): $l"
   else
     cp -r "$target" "$abs"
-    echo "  COPY (symlinks unavailable; re-run after enabling them): $l"
+    echo "  WARN COPY (symlinks unavailable; enable Developer Mode): $l"
+  fi
+}
+
+# Remove dead symlinks/junctions inside a project folder.
+prune_dir() {
+  local d="$1" e
+  [ -d "$d" ] || return 0
+  for e in "$d"/*; do
+    [ -L "$e" ] && [ ! -e "$e" ] || continue
+    if [ "$CHECK" = 1 ]; then
+      echo "  dead link: ${e#"$P/"}"
+      missing=$((missing + 1))
+    else
+      unlink_entry "$e"
+      pruned=$((pruned + 1))
+    fi
+  done
+}
+
+# Retire obsolete shared rules/skills removed or merged in agent-workflow (e.g. android-build.md -> build-and-format.md).
+retire_old() {
+  local l="$1" abs="$P/$1"
+  [ -L "$abs" ] || [ -e "$abs" ] || return 0
+  if [ "$CHECK" = 1 ]; then
+    echo "  obsolete kit entry: $l"
+    missing=$((missing + 1))
+    return
+  fi
+  if [ -L "$abs" ]; then
+    unlink_entry "$abs"
+    pruned=$((pruned + 1))
+  elif [ "$REPLACE" = 1 ]; then
+    git -C "$P" rm -r -q --cached --ignore-unmatch -- "$l" >/dev/null 2>&1 || true
+    mkdir -p "$P/tmp/agents-replaced/$(dirname "$l")"
+    rm -rf "$P/tmp/agents-replaced/$l"
+    mv "$abs" "$P/tmp/agents-replaced/$l"
+    pruned=$((pruned + 1))
   fi
 }
 
 echo "Linking $SKILLS, $RULES -> $P"
+for old in \
+  .agents/rules/android-build.md \
+  .agents/rules/format.md \
+  .agents/rules/compose-previews.md \
+  .agents/skills/artemis-key-rotation \
+  .claude/skills/artemis-key-rotation; do
+  retire_old "$old"
+done
+
 for d in "$SKILLS"/*/; do
   n="$(basename "$d")"; link "$SKILLS/$n" ".agents/skills/$n"
 done
@@ -82,6 +140,29 @@ for d in "$P"/.agents/skills/*/; do
   [ -e "$d" ] || continue
   n="$(basename "$d")"; link "$P/.agents/skills/$n" ".claude/skills/$n"
 done
+
+prune_dir "$P/.agents/skills"
+prune_dir "$P/.agents/rules"
+prune_dir "$P/.claude/skills"
+
+# Check / create CLAUDE.md and GEMINI.md pointers when AGENTS.md exists.
+if [ -f "$P/AGENTS.md" ]; then
+  for entry in CLAUDE.md GEMINI.md; do
+    if [ ! -e "$P/$entry" ]; then
+      if [ "$INIT_ENTRY" = 1 ] && [ "$CHECK" = 0 ]; then
+        cat >"$P/$entry" <<'EOF'
+# AGENT INSTRUCTIONS
+
+Read [AGENTS.md](AGENTS.md). It indexes every rule in `.agents/rules/`, points to the skills in
+`.agents/skills/`, and lists the build and local-CI commands.
+EOF
+        echo "  created $entry -> AGENTS.md"
+      else
+        echo "  note: missing $entry pointer to AGENTS.md (use --init-entry to create)"
+      fi
+    fi
+  done
+fi
 
 # Managed .gitignore block: exactly the links above.
 if [ "$CHECK" = 0 ]; then
@@ -95,6 +176,6 @@ if [ "$CHECK" = 0 ]; then
   mv "$tmp" "$gi"
 fi
 
-echo "done: $made linked, $kept already linked, $missing not linked, $fallback fallback(s)"
+echo "done: $made linked, $kept already linked, $pruned pruned, $missing not linked, $fallback fallback(s)"
 [ "$CHECK" = 1 ] && [ "$missing" -gt 0 ] && exit 1
 exit 0

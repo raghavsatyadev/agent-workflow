@@ -19,6 +19,6 @@ Always:
 - **Never** merge or approve a PR (`gh pr merge`, `gh pr review --approve`).
 - PR bodies via `--body-file`, never inline `--body`.
 - Before committing: `bash scripts/ci-local.sh` green and the build in
-  [android-build](android-build.md).
+  [build-and-format](build-and-format.md).
 - Conventional Commits (`feat:`, `fix(scope):`, `docs:` …) unless `project.md` says otherwise.
 - Never commit `local.properties`, `secret.properties`, keystores, keys or tokens.

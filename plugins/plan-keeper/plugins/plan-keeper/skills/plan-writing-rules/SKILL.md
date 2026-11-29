@@ -1,12 +1,15 @@
 ---
 name: plan-writing-rules
-description: Rules for .claude/PLAN.md (plan-keeper). Use when creating, updating, pruning or merging plan items, or when a plan-keeper hook asks.
+description: Rules for PLAN.md (.agents/PLAN.md or existing .claude/PLAN.md) in plan-keeper. Use when creating, updating, pruning or merging plan items, or when a plan-keeper hook asks.
 user-invocable: false
 ---
 
 # plan-writing-rules
 
-`.claude/PLAN.md` in the project root is the single source of truth for what's in flight. It survives `/clear`, compaction and new sessions. Hooks re-inject it at session start, so **keep it short**, since every line costs tokens in every future session.
+`PLAN.md` in the project's plan folder (`.agents/PLAN.md`, or `.claude/PLAN.md` if already present)
+is the single source of truth for what's in flight across Claude Code and Antigravity. It survives
+`/clear`, compaction, and new sessions. Hooks re-inject it at session start, so **keep it short** —
+every line costs tokens in every future session.
 
 ## When to write
 
@@ -14,11 +17,11 @@ user-invocable: false
 2. **Before stopping**, whether the task is done or interrupted mid-task: record where things stand so a fresh session can resume.
 3. When a hook asks for it: do one edit, then stop.
 
-Make each update a **single Edit/Write**. Don't re-read the file if it's already in context.
+Make each update a **single edit**. Don't re-read the file if it's already in context.
 
 ## Rules
 
-- **Delete finished items.** Don't tick them off. Replace each finished item with a one-line entry at the top of **Log**, and keep only the latest 5 Log lines.
+- **Delete finished items.** Don't tick them off. Replace each finished item with a one-line entry at the top of **Log**, and keep only the latest 5 Log lines (move dropped Log lines to `HISTORY.md` if worth keeping).
 - **Merge** duplicates and related items into one line. Fold sub-steps into their parent once only one or two remain.
 - **Now** holds what's actively in progress (at most 3 items). Include the exact next action and the file or symbol it touches, e.g. `Add retry to SyncWorker.doWork() — tests not written yet`.
 - **Next** holds queued items in priority order.
@@ -28,13 +31,12 @@ Make each update a **single Edit/Write**. Don't re-read the file if it's already
 - Several independent workstreams are fine: prefix items with a short tag, e.g. `[auth]`, `[ui]`.
 - Never paste code, logs or diffs into the plan. Reference the path instead.
 
-## Decisions waiting on the user: `.claude/DECISIONS.md`
+## Decisions waiting on the user (`DECISIONS.md`)
 
-- When you need the user's decision, put each one on its own line starting with `DECIDE: `. The hooks detect these at zero cost. A reply whose last line is a question is also picked up (with the line before it as context).
-- Write every question **self-contained**: a future session sees only that line. Name the feature or file it concerns, what prompted it, and the options. Bad: `DECIDE: Where did you see it?` Good: `DECIDE: You mentioned "that mod thingy" in the 02:10 list; I can't find it. Which screen or file was it in?`
-- If the user's next message doesn't settle a question, or a session ends before they reply, the question goes into `.claude/DECISIONS.md` as `- YYYY-MM-DD: question -- context: <feature/file, what prompted it, options>`. Add the context even if the question looked clear in the conversation.
-- Once the user settles one, delete its line. Don't keep answered items or move them anywhere.
-- Don't copy these questions into PLAN.md's Blocked section. Blocked is for external blockers.
+- When you need the user's decision, put each one on its own line starting with `DECIDE: `.
+- Write every question **self-contained**: a future session sees only that line. Name the feature or file it concerns, what prompted it, and the options.
+- Unsettled questions go into `DECISIONS.md` (beside `PLAN.md`) as `- YYYY-MM-DD: question -- context: <feature/file, what prompted it, options>`.
+- Once the user settles one, delete its line. Don't keep answered items or copy them into `PLAN.md`'s Blocked section (Blocked is for external blockers).
 
 ## Template (when creating the file)
 

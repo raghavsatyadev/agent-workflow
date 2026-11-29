@@ -12,7 +12,10 @@
 
 HOOK="$1"
 ROOT="${CLAUDE_PROJECT_DIR:-$PWD}"; ROOT="${ROOT//\\//}"
-PLAN="$ROOT/.claude/PLAN.md"
+if [ -f "$ROOT/.agents/PLAN.md" ]; then PLAN="$ROOT/.agents/PLAN.md"
+elif [ -f "$ROOT/.claude/PLAN.md" ]; then PLAN="$ROOT/.claude/PLAN.md"
+elif [ -d "$ROOT/.agents" ]; then PLAN="$ROOT/.agents/PLAN.md"
+else PLAN="$ROOT/.claude/PLAN.md"; fi
 CACHE="${PLAN_KEEPER_QUOTA_FILE:-$HOME/.claude/quota.env}"
 STATE="$HOME/.claude/quota-handoff"
 CREDS="$HOME/.claude/.credentials.json"

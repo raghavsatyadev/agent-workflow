@@ -1,7 +1,14 @@
-# Claude working notes — never commit
+# Agent working plans & hook state — never commit
 PLAN.md
 DECISIONS.md
 HISTORY.md
+.PLAN.md.bak
+.last-ask
+.last-prompt
+.turn
+.turn-start
+.plan-pending
+.plan-agy*
 
 # Local code graphs (code-graph skill) — never commit
 graphify-out/

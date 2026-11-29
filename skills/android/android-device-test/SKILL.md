@@ -1,6 +1,6 @@
 ---
 name: android-device-test
-description: On-device testing and bug reproduction for an Android app. Fixed steps run as Maestro (or Mobly) flows, ARTEMIS only for really dynamic flows, ADB and dev.sh for install, permissions, logcat and files. Use when a change needs checking on a phone or a bug needs reproducing.
+description: On-device testing and bug reproduction for an Android app (Maestro/Mobly flows, ARTEMIS + 429 key rotation, ADB and dev.sh for install, permissions, logcat and files). Use when a change needs checking on a phone, a bug needs reproducing, or ARTEMIS hits quota limits.
 ---
 
 # Android device test
@@ -10,8 +10,8 @@ The app's own flows, prompts, log tags and gotchas live in the project at **`.ag
 (`flows.md` + `*.yaml`) — read that first.
 
 **Use the developer's physical phone** (`adb devices -l`; a preferred model may be named in the
-user's global CLAUDE.md). An emulator only when no phone is attached or the user asks — then the global
-`headless-emulator` skill (`emu up`), never a windowed one.
+user's global rules or machine-local notes). An emulator only when no phone is attached or the user
+asks — then use the global `headless-emulator` skill (`emu up`), never a windowed one.
 
 ## Pick the driver
 
@@ -38,7 +38,8 @@ Basics are in the `artemis-mobile-testing` rule. `mobile_get_device_state` for g
 `mobile_inspect_trace` screenshots as evidence; never guess coordinates. Write prompts as explicit
 steps: the current screen, each element to tap by name, and what to report (local models loop on
 vague goals). Skip `locked_app_package` when the flow leaves the app; check at one minute and stop a
-run that hasn't moved, finishing with Maestro or adb.
+run that hasn't moved, finishing with Maestro or adb. On `429` / `RESOURCE_EXHAUSTED` quota errors,
+rotate keys per [artemis-key-rotation.md](references/artemis-key-rotation.md).
 
 ## ADB and dev.sh
 
