@@ -1,6 +1,6 @@
 {
   "name": "plan-keeper",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Keeps a short PLAN.md (.agents/PLAN.md or .claude/PLAN.md) per project across Claude Code and Antigravity: plan before work, save progress before stopping, delete finished items, merge related ones.",
   "author": {
     "name": "Raghav",

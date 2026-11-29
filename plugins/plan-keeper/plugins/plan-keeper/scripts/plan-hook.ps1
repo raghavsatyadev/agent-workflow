@@ -28,6 +28,8 @@ $turn    = Join-Path $dir '.turn'
 $tstate  = Join-Path $dir '.turn-start'     # git fingerprint when the prompt was sent
 $hist    = Join-Path $dir 'HISTORY.md'      # timeline, never loaded at session start
 $maxLines = 150
+$planLimit = 60                            # warn at session start when PLAN.md is longer
+$histMax = 150; $histKeep = 100           # HISTORY.md over histMax lines: older lines move to .history-archive.md
 
 $j = $null
 if ([Console]::IsInputRedirected) {
@@ -100,12 +102,28 @@ switch ($Hook) {
     if (Test-Path -LiteralPath $plan) {
       Write-Output "[plan-keeper] Saved plan from $rel/PLAN.md. Resume from 'Now' unless the user asks for something else."
       Get-Content -LiteralPath $plan -TotalCount $maxLines -Encoding UTF8
+      $n = @([IO.File]::ReadAllLines($plan)).Count
+      if ($n -gt $planLimit) { Write-Output "[plan-keeper] PLAN.md is $n lines (limit $planLimit). Before other work, compact it in one edit per the plan-writing-rules skill: delete finished items, merge related ones, Log = last 5 lines, Notes = durable facts only." }
     } else {
       $docs = @(Get-ChildItem -Path (Join-Path $root 'docs') -Filter '*plan*.md' | ForEach-Object { "docs/$($_.Name)" })
       foreach ($f in @('task_plan.md','progress.md','findings.md','PLAN.md','PROGRESS.md','TODO.md','TASKS.md','HANDOFF.md','.planning','memory/PLAN.md') + $docs) {
         if (Test-Path -LiteralPath (Join-Path $root $f)) {
           Write-Output "[plan-keeper] Found old plan/progress docs (e.g. $f) but no $rel/PLAN.md. Tell the user they can run /plan-keeper:import-old-plan-docs to convert them."
           break
+        }
+      }
+    }
+
+    # Rotate HISTORY.md (never loaded, but sessions append to it): keep the header and the newest lines.
+    if (Test-Path -LiteralPath $hist) {
+      $h = @([IO.File]::ReadAllLines($hist))
+      if ($h.Count -gt $histMax) {
+        $head = @($h | Where-Object { $_ -match '^# ' } | Select-Object -First 1)
+        $body = @($h | Where-Object { $_ -notmatch '^# ' })
+        $cut = [Math]::Max(0, $body.Count - $histKeep)
+        if ($cut -gt 0) {
+          [IO.File]::AppendAllText((Join-Path $dir '.history-archive.md'), (($body[0..($cut - 1)] -join "`n") + "`n"), $utf8)
+          [IO.File]::WriteAllText($hist, ((@($head) + $body[$cut..($body.Count - 1)]) -join "`n") + "`n", $utf8)
         }
       }
     }
@@ -171,7 +189,7 @@ switch ($Hook) {
     }
     if ($active -or -not (Test-Path -LiteralPath $plan)) { exit 0 }
     if (-not (Work-Done) -or (Plan-Touched)) { exit 0 }
-    Write-Output ('{"decision":"block","reason":"plan-keeper: files changed this turn but ' + ($plan -replace '\\', '/') + ' was not updated. Update it now in ONE edit: delete finished items (add a one-line summary to Log, keep the last 5), set Now/Next to what remains, merge duplicates. Then stop without further work."}')
+    Write-Output ('{"decision":"block","reason":"plan-keeper: files changed this turn but ' + ($plan -replace '\\', '/') + ' was not updated. Update it now in ONE edit: delete finished items (add a one-line summary to Log, keep the last 5; append each finished item as one line to ' + ($hist -replace '\', '/') + ' with a shell append, without reading it), set Now/Next to what remains, merge duplicates. Then stop without further work."}')
   }
 }
 exit 0

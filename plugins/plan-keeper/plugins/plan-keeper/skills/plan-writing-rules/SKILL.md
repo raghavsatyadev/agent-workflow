@@ -21,22 +21,31 @@ Make each update a **single edit**. Don't re-read the file if it's already in co
 
 ## Rules
 
-- **Delete finished items.** Don't tick them off. Replace each finished item with a one-line entry at the top of **Log**, and keep only the latest 5 Log lines (move dropped Log lines to `HISTORY.md` if worth keeping).
+- **Delete finished items.** Don't tick them off. Replace each finished item with a one-line entry at the top of **Log**, and keep only the latest 5 Log lines. Also append it to `HISTORY.md` (see below).
 - **Merge** duplicates and related items into one line. Fold sub-steps into their parent once only one or two remain.
 - **Now** holds what's actively in progress (at most 3 items). Include the exact next action and the file or symbol it touches, e.g. `Add retry to SyncWorker.doWork() — tests not written yet`.
 - **Next** holds queued items in priority order.
 - **Blocked / Questions** holds items waiting on the user or something external.
 - **Notes** holds only durable decisions and gotchas a fresh session would get wrong (at most 8 lines). No narration.
-- Keep the whole file **under ~60 lines**. Write terse fragments, not prose.
+- Keep the whole file **under ~60 lines** (the session-start hook warns above 60). Write terse fragments, not prose.
+- Use only the template's sections. No extra "Resume", "Context" or "Status" sections: resume state goes into the Now item itself (state, exact next action, files, what is uncommitted or broken).
+- Don't repeat in the plan what git, the code or `HISTORY.md` already records.
 - Several independent workstreams are fine: prefix items with a short tag, e.g. `[auth]`, `[ui]`.
 - Never paste code, logs or diffs into the plan. Reference the path instead.
+
+## History (`HISTORY.md`)
+
+- One line per finished item or working session: `- YYYY-MM-DD <what changed> (<commit>)`, at most ~200 characters. Newest at the bottom.
+- Append with a shell append (`printf '%s
+' '- ...' >> HISTORY.md`). **Never read it** to add a line, and never during a handoff: it is never loaded at session start and only costs tokens when read.
+- No narration, plans or next steps (those belong in `PLAN.md`). The session-start hook keeps the newest 100 lines and moves older ones to `.history-archive.md` once it passes 150.
 
 ## Decisions waiting on the user (`DECISIONS.md`)
 
 - When you need the user's decision, put each one on its own line starting with `DECIDE: `.
 - Write every question **self-contained**: a future session sees only that line. Name the feature or file it concerns, what prompted it, and the options.
 - Unsettled questions go into `DECISIONS.md` (beside `PLAN.md`) as `- YYYY-MM-DD: question -- context: <feature/file, what prompted it, options>`.
-- Once the user settles one, delete its line. Don't keep answered items or copy them into `PLAN.md`'s Blocked section (Blocked is for external blockers).
+- Only open questions live here: no answers, notes or history. Once the user settles one, delete its line. Don't keep answered items or copy them into `PLAN.md`'s Blocked section (Blocked is for external blockers).
 
 ## Template (when creating the file)
 

@@ -27,6 +27,8 @@ TURN="$DIR/.turn"                         # per-prompt id, only with the optiona
 TSTATE="$DIR/.turn-start"                 # git fingerprint when the prompt was sent
 HIST="$DIR/HISTORY.md"                    # timeline, one line per working turn; never loaded at session start
 MAX_LINES=150
+PLAN_LIMIT=60                             # warn at session start when PLAN.md is longer
+HIST_MAX=150; HIST_KEEP=100               # HISTORY.md over HIST_MAX lines: older lines move to .history-archive.md
 
 INPUT=""
 if [ ! -t 0 ]; then INPUT="$(cat)"; fi
@@ -99,6 +101,8 @@ case "$HOOK" in
     if [ -f "$PLAN" ]; then
       echo "[plan-keeper] Saved plan from $REL/PLAN.md. Resume from 'Now' unless the user asks for something else."
       head -n "$MAX_LINES" "$PLAN"
+      N="$(wc -l < "$PLAN" | tr -d ' ')"
+      [ "$N" -gt "$PLAN_LIMIT" ] && echo "[plan-keeper] PLAN.md is $N lines (limit $PLAN_LIMIT). Before other work, compact it in one edit per the plan-writing-rules skill: delete finished items, merge related ones, Log = last 5 lines, Notes = durable facts only."
     else
       for f in task_plan.md progress.md findings.md PLAN.md PROGRESS.md TODO.md TASKS.md HANDOFF.md .planning memory/PLAN.md "$ROOT"/docs/*[Pp]lan*.md; do
         f="${f#"$ROOT/"}"
@@ -107,6 +111,11 @@ case "$HOOK" in
           break
         fi
       done
+    fi
+
+    # Rotate HISTORY.md (never loaded, but sessions append to it): keep the header and the newest lines.
+    if [ -f "$HIST" ] && [ "$(wc -l < "$HIST")" -gt "$HIST_MAX" ]; then
+      { grep -v '^# ' "$HIST" | head -n -"$HIST_KEEP"; } >> "$DIR/.history-archive.md"         && { grep '^# ' "$HIST" | head -n 1; grep -v '^# ' "$HIST" | tail -n "$HIST_KEEP"; } > "$HIST.tmp" && mv -f "$HIST.tmp" "$HIST"
     fi
 
     if [ -f "$DEC" ] && grep -q '^- ' "$DEC"; then
@@ -180,7 +189,7 @@ $MSG"
     [ -f "$PLAN" ] || exit 0
     work_done || exit 0
     plan_touched && exit 0
-    printf '%s\n' '{"decision":"block","reason":"plan-keeper: files changed this turn but '"$PLAN"' was not updated. Update it now in ONE edit: delete finished items (add a one-line summary to Log, keep the last 5; move older dropped Log lines to '"$HIST"' if helpful), set Now/Next to what remains, merge duplicates. Then stop without further work."}'
+    printf '%s\n' '{"decision":"block","reason":"plan-keeper: files changed this turn but '"$PLAN"' was not updated. Update it now in ONE edit: delete finished items (add a one-line summary to Log, keep the last 5; append each finished item as one line to '"$HIST"' with a shell append, without reading it), set Now/Next to what remains, merge duplicates. Then stop without further work."}'
     ;;
 esac
 exit 0

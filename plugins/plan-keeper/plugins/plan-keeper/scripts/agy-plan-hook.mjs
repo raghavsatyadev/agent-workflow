@@ -9,6 +9,8 @@ import path from "node:path";
 
 const hook = process.argv[2] || "";
 const MAX_LINES = 150;
+const PLAN_LIMIT = 60; // warn at session start when PLAN.md is longer
+const HIST_MAX = 150, HIST_KEEP = 100; // HISTORY.md over HIST_MAX lines: older lines move to .history-archive.md
 const emit = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 
 let input = {};
@@ -93,8 +95,10 @@ const inject = (text) => emit({ injectSteps: [{ systemMessage: { systemMessage: 
 if (hook === "session-start") {
   const parts = [];
   if (fs.existsSync(planPath)) {
-    const lines = fs.readFileSync(planPath, "utf8").split(/\r?\n/).slice(0, MAX_LINES).join("\n");
+    const all = fs.readFileSync(planPath, "utf8").replace(/\r?\n$/, "").split(/\r?\n/);
+    const lines = all.slice(0, MAX_LINES).join("\n");
     parts.push(`[plan-keeper] Saved plan from ${rel}/PLAN.md. Resume from 'Now' unless the user asks for something else.\n${lines}`);
+    if (all.length > PLAN_LIMIT) parts.push(`[plan-keeper] PLAN.md is ${all.length} lines (limit ${PLAN_LIMIT}). Before other work, compact it in one edit per the plan-writing-rules skill: delete finished items, merge related ones, Log = last 5 lines, Notes = durable facts only.`);
   } else {
     const legacy = ["task_plan.md", "progress.md", "findings.md", "PLAN.md", "PROGRESS.md", "TODO.md", "TASKS.md", "HANDOFF.md", ".planning", "memory/PLAN.md"];
     const found = legacy.find((f) => fs.existsSync(path.join(mainRoot, f)));
@@ -102,6 +106,19 @@ if (hook === "session-start") {
       parts.push(`[plan-keeper] Found old plan/progress docs (e.g. ${found}) but no ${rel}/PLAN.md. Mention that they can be migrated into ${rel}/PLAN.md using the plan-writing-rules skill.`);
     }
   }
+  // Rotate HISTORY.md (never loaded, but sessions append to it): keep the header and the newest lines.
+  try {
+    const h = fs.readFileSync(histPath, "utf8").replace(/\r?\n$/, "").split(/\r?\n/);
+    if (h.length > HIST_MAX) {
+      const head = h.filter((l) => l.startsWith("# ")).slice(0, 1);
+      const body = h.filter((l) => !l.startsWith("# "));
+      const cut = Math.max(0, body.length - HIST_KEEP);
+      if (cut > 0) {
+        fs.appendFileSync(path.join(dir, ".history-archive.md"), body.slice(0, cut).join("\n") + "\n");
+        fs.writeFileSync(histPath, [...head, ...body.slice(cut)].join("\n") + "\n");
+      }
+    }
+  } catch {}
   if (fs.existsSync(decPath)) {
     const items = fs.readFileSync(decPath, "utf8").split(/\r?\n/).filter((l) => l.startsWith("- ")).slice(0, 20);
     if (items.length) {
@@ -143,7 +160,7 @@ if (hook === "stop") {
   }
   emit({
     decision: "continue",
-    reason: `plan-keeper: files changed this turn but ${planPath.replace(/\\/g, "/")} was not updated. Update it now in ONE edit: delete finished items (add a one-line summary to Log, keep the last 5; move dropped older Log lines to ${histPath.replace(/\\/g, "/")} if helpful), set Now/Next to what remains, merge duplicates. Then stop without further work.`,
+    reason: `plan-keeper: files changed this turn but ${planPath.replace(/\\/g, "/")} was not updated. Update it now in ONE edit: delete finished items (add a one-line summary to Log, keep the last 5; append each finished item as one line to ${histPath.replace(/\\/g, "/")} with a shell append, without reading it), set Now/Next to what remains, merge duplicates. Then stop without further work.`,
   });
   process.exit(0);
 }

@@ -10,6 +10,9 @@
   short edit to delete finished items, merge related ones, and keep `Log` trimmed to the latest 5 lines.
 - **New session, `/clear`, or compaction:** `SessionStart` re-injects `PLAN.md` and pending
   `DECISIONS.md` items automatically.
+- **Stays small (1.8.1):** `SessionStart` warns when `PLAN.md` passes 60 lines (compact it first),
+  and moves `HISTORY.md` lines beyond the newest 100 into `.history-archive.md` once it passes 150.
+  `HISTORY.md` is append-only, one line per finished item, never read during a handoff.
 
 ### Decisions waiting on you (`DECISIONS.md`)
 
