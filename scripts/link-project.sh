@@ -135,6 +135,18 @@ done
 for f in "$RULES"/*.md; do
   n="$(basename "$f")"; link "$f" ".agents/rules/$n"
 done
+# Optional per-project official Android CLI skills declared via ANDROID_SKILLS="skill1 skill2" in agent-kit.env.
+ONDEMAND_DIR="$HOME/.android-skills-ondemand"
+if [ -f "$P/agent-kit.env" ]; then
+  proj_skills="$(sed -n 's/^\xef\xbb\xbf//; s/^[[:space:]]*ANDROID_SKILLS=//p' "$P/agent-kit.env" | tail -1 | tr -d "\"'\r")"
+  for s in $proj_skills; do
+    if [ -d "$ONDEMAND_DIR/$s" ]; then
+      link "$ONDEMAND_DIR/$s" ".agents/skills/$s"
+    else
+      echo "  note: ANDROID_SKILLS '$s' not found in $ONDEMAND_DIR (run: android skills add $s)"
+    fi
+  done
+fi
 # Claude Code reads .claude/skills/ only: link every skill there, shared or project-only.
 for d in "$P"/.agents/skills/*/; do
   [ -e "$d" ] || continue
