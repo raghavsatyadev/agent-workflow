@@ -1,6 +1,6 @@
 ---
 name: cmp-best-practices
-description: Compose Multiplatform conventions — source-set layout, UDF state, resources, dependencies, Compose stability and recomposition, expect/actual boundaries. Use when writing or reviewing shared Kotlin or Compose code.
+description: Compose Multiplatform conventions — source-set layout, UDF state, resources, dependencies, Navigation 3 predictive back, Compose stability and recomposition, expect/actual boundaries. Use when writing or reviewing shared Kotlin, Compose, or Nav3 navigation code.
 ---
 
 # Compose Multiplatform conventions
@@ -32,6 +32,7 @@ Logic goes in `commonMain`; platform source sets only bridge to OS APIs.
   `commonMain` signatures.
 - **Colours:** scheme tokens only — see [material3-expressive](../material3-expressive/SKILL.md).
 - **Previews (inline below every screen composable):** expose a stateless `*Content(state, ...)` composable (hoist ViewModels, DI, and platform APIs into a thin stateful shell) and place working `@Preview` functions (light/dark & key states with realistic fake data) **directly below the composable in the same file** — never in a separate `*Previews.kt` file (keep shared fake fixtures / `PreviewHost` in a helper file if needed) — see [compose-screenshot-test](../compose-screenshot-test/SKILL.md).
+- **Navigation 3 & Predictive Back (Android):** always set `android:enableOnBackInvokedCallback="true"` on `<application>` in `AndroidManifest.xml`, guard `onBack` with `backStack.size > 1`, use edge-aware `LinearEasing` specs with delayed `fadeOut` in `predictivePopTransitionSpec` (never springs, default `FastOutSlowInEasing` tweens, or quick fades), suppress full-screen `sharedBounds` during active predictive back gestures, and use `NavigationBackHandler` with strict `isBackEnabled` instead of legacy `BackHandler`/`OnBackPressedCallback` — full checklist and canonical helper in [references/nav3-predictive-back.md](references/nav3-predictive-back.md).
 
 ## Recomposition
 
