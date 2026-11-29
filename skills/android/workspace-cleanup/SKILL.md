@@ -19,6 +19,7 @@ All agent output folders live at the repo root and are gitignored.
 - **Gitignore `/tmp/` on the very first go** before creating anything in `tmp/` (`link-project.sh` adds `/tmp/` automatically).
 - **Never put anything the project or code needs to keep inside `tmp/`** — treat `tmp/` as volatile and deletable at any time.
 - **No media, reports, or full logs in `memory/`.**
+- **Agent-internal files** (worktrees, caches, local settings, symlinks) inside gitignored `.claude/` or `.gemini/` are fine — don't block them.
 
 ## Cleanup (only when the user asks)
 
