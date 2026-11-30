@@ -35,59 +35,46 @@ Always declare `android:enableOnBackInvokedCallback="true"` on `<application>` i
 
 ## 3. `predictivePopTransitionSpec` rules
 
-`NavDisplay` scrubs `predictivePopTransitionSpec(swipeEdge)` with `SeekableTransitionState.seekTo(progress, previousScene)` (`progress` in `0f..1f`) and automatically sets `targetContentZIndex = initialZIndex - 1f` (outgoing scene on top, previous scene underneath).
+Every system back goes through the predictive path: an edge swipe (`EDGE_LEFT = 0`, `EDGE_RIGHT = 1`) always does, and on Android 16 (API 36+) the hardware / 3-button Back key (`EDGE_NONE = 2`) does too. `NavDisplay` scrubs `predictivePopTransitionSpec(swipeEdge)` with `SeekableTransitionState.seekTo(progress, previousScene)` (`progress` in `0f..1f`) and automatically sets `targetContentZIndex = initialZIndex - 1f` (outgoing scene on top, previous scene underneath).
 
-Every custom `predictivePopTransitionSpec` MUST obey all five rules:
+`AnimatedContent` keeps the predictive spec for the committed pop, so a different curve (such as a separate `LinearEasing` spec) makes a system back look different from the in-app back button.
 
-1. **Use `LinearEasing` on every enter/exit spec** with the same total duration (`~300–350 ms`) so the animation tracks the finger 1:1. Do **not** pass `tween(300)` without `easing = LinearEasing` (Compose's default is `FastOutSlowInEasing`), and never pass springs (`spring()`, `MaterialTheme.motionScheme.*Spec()`).
-2. **Respect all three `NavigationEvent.SwipeEdge` values:**
-   - `EDGE_LEFT` (swiping from left edge → moving right): pivot `TransformOrigin(0.75f, 0.5f)`, slide right (`+`).
-   - `EDGE_RIGHT` (swiping from right edge → moving left): pivot `TransformOrigin(0.25f, 0.5f)`, slide left (`-`).
-   - `EDGE_NONE` (3-button back / keyboard on Android 16+): centered `TransformOrigin.Center`, zero horizontal slide (`0`).
-3. **Delay `fadeOut` to the final third** (`tween(ms / 3, delayMillis = ms * 2 / 3, easing = LinearEasing)`) so the exiting screen stays solid while dragging instead of vanishing halfway across the screen.
-4. **Never reuse `popTransitionSpec` blindly** unless it already satisfies rules 1–3, and never replace `predictivePopTransitionSpec` with a short crossfade (`fadeIn(150) togetherWith fadeOut(90)`).
-5. **Respect reduced motion / instant desktop / two-pane swaps:** return `EnterTransition.None togetherWith ExitTransition.None` when animations are disabled or side-by-side panes swap without popping.
+Every custom `predictivePopTransitionSpec` MUST obey these rules:
 
-### Canonical `predictivePopTransition`
+1. **Return the exact same `ContentTransform` as `popTransitionSpec`, for every edge.** Build both `popTransitionSpec` and `predictivePopTransitionSpec` from one shared function so they cannot drift apart (this matches Google's Nav3 animations recipe). Do not use a separate `LinearEasing`, per-edge, or finger-tracking spec.
+2. **Use a fixed-duration eased tween** (not `spring()` or bouncy `MaterialTheme.motionScheme.*Spec()` — springs overshoot full-width slides and don't seek cleanly by duration) and never replace pop transitions with a short crossfade (`fadeIn(150) togetherWith fadeOut(90)`) when screens slide.
+3. **Memoize the motion specs** in `remember(animationsEnabled)` when constructed inside a composable so they are not rebuilt on every recomposition.
+4. **Respect reduced motion / instant desktop / two-pane swaps:** return `EnterTransition.None togetherWith ExitTransition.None` when animations are disabled or side-by-side panes swap without popping.
+
+### Canonical shared pop / predictive-pop transition
 
 ```kotlin
-private const val PREDICTIVE_BACK_MS = 300
+private const val DURATION = 400
+private val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
-fun predictivePopTransition(
-  swipeEdge: Int,
-  animate: Boolean = true,
-): ContentTransform {
-  if (!animate) return EnterTransition.None togetherWith ExitTransition.None
-  val slideDir = when (swipeEdge) {
-    NavigationEvent.EDGE_LEFT -> 1
-    NavigationEvent.EDGE_RIGHT -> -1
-    else -> 0
-  }
-  val pivotX = when (swipeEdge) {
-    NavigationEvent.EDGE_LEFT -> 0.75f
-    NavigationEvent.EDGE_RIGHT -> 0.25f
-    else -> 0.5f
-  }
-  val linearFloat = tween<Float>(PREDICTIVE_BACK_MS, easing = LinearEasing)
-  val linearOffset = tween<IntOffset>(PREDICTIVE_BACK_MS, easing = LinearEasing)
-  val enter =
-    scaleIn(linearFloat, initialScale = 0.94f) +
-      slideInHorizontally(linearOffset) { -slideDir * (it / 12) } +
-      fadeIn(linearFloat, initialAlpha = 0.85f)
-  val exit =
-    scaleOut(linearFloat, targetScale = 0.88f, transformOrigin = TransformOrigin(pivotX, 0.5f)) +
-      slideOutHorizontally(linearOffset) { slideDir * (it / 8) } +
-      fadeOut(
-        tween(
-          durationMillis = PREDICTIVE_BACK_MS / 3,
-          delayMillis = PREDICTIVE_BACK_MS * 2 / 3,
-          easing = LinearEasing,
-        )
+private fun reverseSlide(spec: FiniteAnimationSpec<IntOffset>): ContentTransform =
+  slideInHorizontally(spec) { -it / 4 } togetherWith slideOutHorizontally(spec) { it }
+
+@Composable
+fun rememberNavMotion(animationsEnabled: Boolean): NavMotion =
+  remember(animationsEnabled) {
+    if (!animationsEnabled) {
+      val none: NavSpec = { ContentTransform(EnterTransition.None, ExitTransition.None) }
+      NavMotion(none, none) { ContentTransform(EnterTransition.None, ExitTransition.None) }
+    } else {
+      val slide = tween<IntOffset>(DURATION, easing = Emphasized)
+      NavMotion(
+        push = {
+          slideInHorizontally(slide) { it } togetherWith slideOutHorizontally(slide) { -it / 4 }
+        },
+        pop = { reverseSlide(slide) },
+        predictivePop = { reverseSlide(slide) },
       )
-  return enter togetherWith exit
-}
+    }
+  }
 ```
 
+> Reference constants (`NavigationEvent.SwipeEdge`): `EDGE_LEFT = 0`, `EDGE_RIGHT = 1`, `EDGE_NONE = 2`.
 > If you don't need custom motion, omitting `predictivePopTransitionSpec` falls back to Nav3's `defaultPredictivePopTransitionSpec()`, which is better than a broken spring/fade override.
 
 ## 4. `SharedTransitionLayout` (`sharedBounds` / `sharedElement`) + Predictive Back
@@ -132,9 +119,9 @@ When an app uses full-screen container transforms (`SharedTransitionLayout` + `s
 ## 6. Quick Audit Checklist (Anti-Patterns)
 
 - [ ] `android:enableOnBackInvokedCallback="true"` present on `<application>` in `AndroidManifest.xml`
-- [ ] `predictivePopTransitionSpec` does NOT use `spring()`, `MaterialTheme.motionScheme.*Spec()`, or default `tween()` without `LinearEasing`
-- [ ] `predictivePopTransitionSpec` does NOT reuse a short fade (`fadeIn(150) togetherWith fadeOut(90)`) or fade out in the first half (`DURATION / 2`)
-- [ ] `predictivePopTransitionSpec` handles `EDGE_LEFT`, `EDGE_RIGHT`, and `EDGE_NONE`
+- [ ] `predictivePopTransitionSpec` returns the exact same `ContentTransform` as `popTransitionSpec` via one shared function for every edge (no separate `LinearEasing` or per-edge curve)
+- [ ] Pop / predictive-pop transitions do NOT use bouncy `spring()` specs or replace slide transitions with short crossfades (`fadeIn(150) togetherWith fadeOut(90)`)
+- [ ] Animations disabled returns `EnterTransition.None togetherWith ExitTransition.None`
 - [ ] `onBack` guards `if (backStack.size > 1)`
 - [ ] Full-screen `sharedBounds` suppressed while `inPredictiveBack` (until transition settles)
 - [ ] No unconditional `BackHandler` / `OnBackPressedCallback` stealing events from `NavDisplay`
