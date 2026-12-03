@@ -15,6 +15,7 @@ Each skill is a folder with a `SKILL.md`. Skills are symlinks, so an edit here i
 | [ats](global/ats/SKILL.md) | Scripted 0–100 ATS resume score + optional recruiter-grade review, verdict, and before/after rewrite plan | `/ats` or natural prompt | — |
 | [headless-emulator](global/headless-emulator/SKILL.md) | Android emulators with no window, viewed in a browser tab | `emu up/shot/web/down/idle` | `~/.headless-emu/emu` |
 | [local-model](global/local-model/SKILL.md) | Local Ollama model for verdicts on long output, search by meaning, file ranking, diff checks. Also ships the `token-saver` plugin for Claude Code + Antigravity ([README](global/local-model/README.md)) | `lm-ask`, `jgl`, `lm-rank`, `lm-diffcheck`, `lm-savings` | `~/.local-model/`, `token-saver` plugin |
+| [readme-craft](global/readme-craft/SKILL.md) | Plain, human-readable GitHub READMEs with zero AI jargon/tells, normalized uniform screenshot grids, and visual layout checks | — | — |
 | [ui-design-taste](global/ui-design-taste/SKILL.md) | Visual design taste, OKLCH colour harmony, expressive typography pairing, anti-AI-slop rules, desktop/mobile adaptive ergonomics, and unanchored visual critique | — | — |
 
 A folder with its own `install.sh` also gets tool shims (one-line launchers that run the repo files)

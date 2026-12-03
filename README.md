@@ -1,66 +1,52 @@
 # agent-workflow
 
-Everything that makes up my AI coding setup, in one place: skills, hooks, local tools, plugins,
-and global agent rules — generalized for **both Claude Code and Gemini / Antigravity**. This repo
-is the **single source of truth**: edit things here, commit, and run the installer. Everything
-installed outside this repo is a symlink back here, so every edit is live across all agents and
-projects at once.
+My shared AI coding setup in one place: skills, hooks, local tools, plugins, and global rules for both **Claude Code** and **Gemini / Antigravity**.
+
+This repository is the single source of truth. Edit files here, commit, and run the installer. Everything installed outside this repository is a symlink back here, so edits go live across every agent and project right away.
 
 ```bash
 git clone https://github.com/raghavsatyadev/agent-workflow.git
 cd agent-workflow
-bash install.sh             # everything; safe to re-run after every pull
+bash install.sh             # full setup; safe to re-run after every pull
 bash install.sh --no-tools  # links and config only
 bash install.sh --config    # also replace differing global CLAUDE.md / GEMINI.md (keeps backup)
 ```
 
-On Windows, enable **Developer Mode** (`ms-settings:developers`) and run from Git Bash
-(`"C:/Program Files/Git/bin/bash.exe" install.sh`), not WSL's `bash`. That enables native file and
-directory symlinks with zero copies and no admin prompts. Restart Claude Code and Antigravity
-afterwards.
+On Windows, turn on **Developer Mode** (`ms-settings:developers`) and run from Git Bash (`"C:/Program Files/Git/bin/bash.exe" install.sh`), not WSL `bash`. That creates native file and folder symlinks without copies or admin prompts. Restart Claude Code and Antigravity afterwards.
 
 ## Contents
 
-| Folder | What's in it | Installed (symlinks) |
+| Folder | What is inside | Where it links |
 | --- | --- | --- |
-| [`skills/`](skills/README.md) | `global/` (`local-model`, `headless-emulator`, `agent-routing`, `ats`) and `android/` (Android/CMP project kit) | `global/` → `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, `~/.gemini/config/skills`. `android/` → per project via `scripts/link-project.sh` |
-| [`rules/`](rules/README.md) | Shared Android/CMP project rules (`build-and-format`, `branch-pr-policy`, `artemis-mobile-testing`, `parallel-agents`), `agent-kit.env` keys | Per project, alongside `skills/android` |
-| [`plugins/`](plugins/README.md) | Cross-agent plugins: `plan-keeper` (and `token-saver` in `skills/global/local-model`) | Claude Code local marketplaces + Antigravity symlinks in `~/.gemini/config/plugins/` |
-| [`config/`](config/README.md) | Shared `global-rules.md`, Claude addendum/settings, global git ignore | `~/.gemini/GEMINI.md` (symlink), `~/.claude/CLAUDE.md` (`@import`), `~/.claude/settings.json`, git `core.excludesFile` |
-| [`scripts/`](scripts/README.md) | `link-project.sh` and installer helpers (`lib.sh`, `shim.sh`) | — |
-| [`third-party/`](third-party/README.md) | Third-party code copied as used ([THIRD_PARTY.md](THIRD_PARTY.md)) | Linked (Claude Code only) |
+| [`skills/`](skills/README.md) | `global/` (`agent-routing`, `ats`, `headless-emulator`, `local-model`, `readme-craft`, `ui-design-taste`) and `android/` (Android and Compose Multiplatform project kit) | `global/` links into `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, and `~/.gemini/config/skills`. `android/` links per project via `scripts/link-project.sh` |
+| [`rules/`](rules/README.md) | Shared Android and Compose Multiplatform rules (`build-and-format`, `branch-pr-policy`, `android-ui-automation`, `artemis-mobile-testing`, `parallel-agents`) | Linked per project alongside `skills/android` |
+| [`plugins/`](plugins/README.md) | Cross-agent plugins: `plan-keeper` (plus `token-saver` in `skills/global/local-model`) | Claude Code local marketplace and Antigravity symlinks in `~/.gemini/config/plugins/` |
+| [`config/`](config/README.md) | Shared `global-rules.md`, Claude settings, global git ignore | `~/.gemini/GEMINI.md`, `~/.claude/CLAUDE.md`, `~/.claude/settings.json`, git `core.excludesFile` |
+| [`scripts/`](scripts/README.md) | `link-project.sh` and installer helpers (`lib.sh`, `shim.sh`) | Used by `install.sh` and project linking |
+| [`third-party/`](third-party/README.md) | Third-party code copied as used ([THIRD_PARTY.md](THIRD_PARTY.md)) | Linked into Claude Code |
 
-Each folder's README is its index: one line per skill, rule, plugin, or file.
+Each folder has its own short `README.md` indexing every skill, rule, plugin, or script.
 
-## Routing policy (ToS compliance)
+## Routing Policy
 
-Each agent routes **only within its own model family plus local Ollama models** (see
-[`agent-routing`](skills/global/agent-routing/SKILL.md)):
-- **Claude Code:** local Ollama (`lm-ask` / `qwen3.6:35b-a3b`) → Haiku → Sonnet / Opus.
-- **Gemini / Antigravity:** local Ollama (`lm-ask` / `qwen3.6:35b-a3b`) → `flash_lite` / `flash` → `pro` / `inherit`.
-- Never cross-route between Claude and Gemini/Antigravity or invoke `agy -p` / `claude -p` headlessly from another agent, hook, or script.
+Each agent delegates subtasks only within its own model family plus local Ollama models (see [`agent-routing`](skills/global/agent-routing/SKILL.md)):
 
-## MCP servers
+- **Claude Code:** local Ollama (`lm-ask` or `qwen3.6:35b-a3b`), then Haiku, then Sonnet or Opus.
+- **Gemini / Antigravity:** local Ollama (`lm-ask` or `qwen3.6:35b-a3b`), then `flash_lite` or `flash`, then `pro` or `inherit`.
+- Never route across providers or call `agy -p` or `claude -p` headlessly from another agent, hook, or script.
 
-| Server | Where | Notes |
-| --- | --- | --- |
-| `artemis` | its own project ([google/artemis](https://github.com/google/artemis)) | Registered for Antigravity and Android projects; not copied here |
+## Not Stored Here
 
-## Not in this repo
+- Local Ollama models (`nimble` and `qwen3.6:35b-a3b`). Pull or build them with Ollama; see [`skills/global/local-model/SKILL.md`](skills/global/local-model/SKILL.md).
+- External MCP servers such as [google/artemis](https://github.com/google/artemis) or AndroidWorld.
+- Personal credentials, logs, session history, hook state, or `~/.agent-local/` files.
 
-- Ollama models: `nimble` (Bespoke-Nimble-9B LoRA fused into Qwen3.5-9B, Apache-2.0), `qwen3.6:35b-a3b`.
-  Pull or build them with Ollama; see `skills/global/local-model/SKILL.md`.
-- Anything personal or machine-specific: credentials, `usage.log` and other logs, session history,
-  hook state, `~/.agent-local/` resume config.
+## Common Tasks
 
-## Changing things
-
-- **Edit a skill or rule:** edit it under `skills/` or `rules/`, commit. Live at once everywhere via symlinks.
-- **Edit a tool** (`lm-*`, `emu`): edit it under `skills/global/<skill>/`. Live at once through the one-line shims in `~/.<tool>`. Re-run `bash install.sh` only when adding or renaming a tool file.
-- **Add a global skill:** create `skills/global/<name>/SKILL.md` (plus optional `install.sh`), then run `bash install.sh`.
-- **Project kit:** edit `skills/android` or `rules/android`; linked projects see edits immediately. After adding/renaming a shared skill or rule, re-run `scripts/link-project.sh <project>` per project. App-specific facts go in `<project>/.agents/rules/project.md`, never here (this repo is public).
-- **Update plugins (`plan-keeper`, `token-saver`):** Antigravity sees edits immediately (symlinked into `~/.gemini/config/plugins/`). For Claude Code, bump `version` in `.claude-plugin/{plugin,marketplace}.json` and re-run `bash install.sh`.
-- Never commit keys, tokens, `.env` files, or logs; `.gitignore` blocks the usual names.
+- **Edit a skill or rule:** change the file under `skills/` or `rules/` and commit. Symlinked sessions pick it up immediately.
+- **Add a global skill:** create `skills/global/<name>/SKILL.md` (plus an optional `install.sh`) and run `bash install.sh`.
+- **Link an Android or Compose Multiplatform project:** run `bash scripts/link-project.sh <project-dir> --replace`. Project-specific notes belong in `<project>/.agents/rules/project.md`, never in this public repo.
+- **Update plugins (`plan-keeper`, `token-saver`):** Antigravity sees edits immediately. For Claude Code, bump `version` in `.claude-plugin/{plugin,marketplace}.json` and re-run `bash install.sh`.
 
 ## Support
 
@@ -86,3 +72,7 @@ Outside India:
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on-GitHub-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/raghavsatyadev)
 
 </div>
+
+## License
+
+Licensed under the [MIT License](LICENSE).
