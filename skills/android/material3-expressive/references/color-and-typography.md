@@ -26,22 +26,18 @@ Distilled from the 10 Material 3 Expressive reference apps on [m3e.c5inco.dev](h
 
 ---
 
-## 2. Domain Seed & Typeface Pairing Matrix (`m3e.c5inco.dev` Reference)
+## 2. Domain Seed, Dusk Undertone & `Google Sans Flex` Axis Matrix
 
-Every standout M3 Expressive app pairs **`Google Sans Flex`** (UI workhorse) with **1–2 domain voice fonts** and an optional **monospace** face for codes/metrics:
+We standardize on **`Google Sans Flex` (`gflex_variable.ttf`) everywhere** (just as *Greenwave* and *Heliotrope* on `m3e.c5inco.dev` and Google's first-party M3 Expressive spec do), tuning its variable axes (`wdth`, `ROND`, `wght`, `opsz`) to match each app's domain character, plus **`Google Sans Code`** (or monospace) strictly for literal logs, shell commands, model IDs, and pairing codes:
 
-| Domain archetype | Reference app | Seed & dark `dusk` / `deep` | Display / Editorial voice | UI & Body | Data / Code mono | Signature `MaterialShapes` |
-| --- | --- | --- | --- | --- | --- | --- |
-| **Finance, investing, cashback** | *Sherwood* | `#B3EE46` chartreuse · `#1D2416` / `#242D1B` moss | `Bricolage Grotesque` + `Instrument Serif` (empty/editorial) | `Google Sans Flex` | `Geist Mono` | `Cookie9Sided` |
-| **Music, audio, creative learning** | *Trill* | `#FFB79E` warm peach · `#2C1C17` / `#42261D` umber | `Fraunces` (headings + italic accents) | `Google Sans Flex` | — (`Bravura` notation) | `Clover4Leaf` |
-| **Maps, transit, fitness, outdoor** | *Greenwave* | `#81DFA2` meadow mint · `#13261D` / `#173B2B` pine | `Google Sans Flex` (wide/heavy display axes) | `Google Sans Flex` | `Google Sans Code` | `SoftBurst` (12-sided) |
-| **Team chat, AI agents, notes** | *Magpie* | `#B8A9FF` iris · `#221A31` / `#33244B` aubergine | `Instrument Serif` + `Bricolage Grotesque` | `Google Sans Flex` | `Geist Mono` | `Flower` / `Cookie6Sided` |
-| **Clocks, health, routines, flights** | *Prime Meridian* | `#FFD07B` solar gold · `#2B2215` / `#42321C` night-amber | `Doto` (dot-matrix codes/countdowns) | `Google Sans Flex` | `Google Sans Code` | `Sunny` |
-| **Books, writing, grammar, PKM** | *Shelfie* | `#B4532F` terracotta · `#2D1D22` / `#442832` walnut | `Fraunces` (roman + italic names) | `Google Sans Flex` | `Google Sans Code` | `Cookie6Sided` |
-| **Food, commerce, joyful habits** | *Dollop* | `#E0507F` raspberry · `#2D1A1F` / `#43232B` ganache | `DynaPuff` (headings) + `Shrikhand` (badges) | `Google Sans Flex` | — | `Cookie12Sided` |
-| **Travel, rewards, wallets, tickets** | *Tern* | `#1F3FB8` royal cobalt · `#1A202F` / `#222D47` navy | `Big Shoulders Display` (condensed routes/totals) | `Google Sans Flex` | `Google Sans Code` | `Slanted` / `Puffy` |
-| **Camera, media editing, coaching** | *Pinhole* | `#E0891F` darkroom amber · `#2B1D11` / `#3F2811` sepia | `Fraunces` | `Google Sans Flex` | `Google Sans Code` | `Square` / `Cookie9Sided` |
-| **IoT, home energy, system monitors** | *Heliotrope* | `#7652C9` heliotrope · `#211E2D` / `#2F2944` dusk-violet | `Google Sans Flex` (heavy tabular display) | `Google Sans Flex` | `Google Sans Code` | `Clover8Leaf` |
+| Domain archetype | Inspiration (`m3e.c5inco.dev`) | Recommended Seed & Dark `dusk` / `deep` | `Google Sans Flex` Display Axis Profile | Signature `MaterialShapes` |
+| --- | --- | --- | --- | --- |
+| **Finance, cashback, wallets** | *Sherwood* / *Tern* | `#B3EE46` chartreuse (`#1D2416`/`#242D1B`) or `#E0A100` gold + `#4D58AA` indigo (`#14151E`/`#222538`) | `opsz 96`, `wght 700`, `wdth 94` (crisp dense totals), `ROND 50`, `"tnum"` | `Cookie9Sided` |
+| **Music, audio, media players** | *Trill* | `#FFB79E` peach (`#2C1C17`/`#42261D`) or `#E57A9E` rose-berry (`#1A1116`/`#2E1B24`) | `opsz 120`, `wght 700`, `wdth 112`, `ROND 100` (expressive rounded titles) | `Clover4Leaf` / `Cookie9Sided` |
+| **Desktop dev tools & ADB/IoT** | *Greenwave* / *Heliotrope* | `#81DFA2` meadow (`#13261D`/`#173B2B`) or `#7652C9` heliotrope (`#181523`/`#2B2440`) | `opsz 72`, `wght 650`, `wdth 104`, `ROND 40` + `Google Sans Code` for logs/IDs | `SoftBurst` / `Clover8Leaf` |
+| **Writing, grammar, PKM, AI chat** | *Shelfie* / *Magpie* | `#B4532F` terracotta (`#1E1512`/`#36221C`) or `#B8A9FF` iris (`#191526`/`#2E2346`) | `opsz 96`, `wght 650`, `wdth 106`, `ROND 65` (warm humanist rhythm) | `Cookie6Sided` / `Flower` |
+| **Sports scoring, timers, watch** | *Prime Meridian* / *Pinhole* | `#E0891F` amber (`#1E150D`/`#382512`) or `#3B68C4` stadium cobalt (`#111622`/`#1E2942`) | `opsz 144`, `wght 750`, `wdth 92` (high-impact scoreboard numerals), `ROND 60`, `"tnum"` | `Sunny` / `Cookie12Sided` |
+| **Jobs, career, backups, sync** | *Tern* / *Heliotrope* | `#3D5AFE` / `#4A5FC1` royal indigo + `#D9822B` warmochre (`#131620`/`#1F2538`) | `opsz 84`, `wght 700`, `wdth 105`, `ROND 50`, `"tnum"` | `Slanted` / `Gem` |
 
 ---
 

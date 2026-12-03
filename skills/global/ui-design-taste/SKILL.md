@@ -14,7 +14,7 @@ Before touching theme or screen code, decide (and record in `.agents/DESIGN.md` 
 1. **Subject & mood:** What physical or editorial world does this tool belong to? (e.g., *darkroom & contact sheets*, *printed train timetable*, *warm neighbourhood bakery*, *botanical trading floor* — never "modern clean AI app".)
 2. **Surface atmosphere:** Warm ivory/stone light canvas (`OKLCH C <= 0.018`) + hue-tinted deep ink dark canvas (`OKLCH L 0.13..0.18`, never `#000000` pits inside cards, never cold neutral grey).
 3. **Accent & semantic palette:** 1 primary brand seed (5–10% screen budget) + 2–4 semantic container hues for distinct categories/states so screens aren't monochrome.
-4. **Typeface voice:** 1 variable UI sans (`Google Sans Flex` or platform geometric sans) + 1 expressive display/serif voice (`Fraunces`, `Instrument Serif`, `Bricolage Grotesque`, `Big Shoulders Display`, etc.) + 1 tabular mono (`Geist Mono` / `Google Sans Code`).
+4. **Typography (`Google Sans Flex` everywhere):** Use **`Google Sans Flex`** (`gflex_variable.ttf` in Compose, Google Fonts variable CSS on web) across every mobile, desktop, watch, TV, and web UI for a unified Material 3 Expressive voice — driving hierarchy via its 6 variable axes (`opsz`, `wdth`, `wght`, `ROND`, `GRAD`, `slnt`) rather than mixing disparate display fonts. Pair with **`Google Sans Code`** (or platform monospace) strictly for literal code, logcat, hashes, and terminal tokens.
 5. **Signature surface:** 1–2 bespoke domain visuals per app (interactive chart, dial, custom card art, proportional bar, tactile control) rather than generic cards and text rows.
 
 ## 2. Colour Taste & OKLCH Harmony
@@ -30,14 +30,14 @@ Before touching theme or screen code, decide (and record in `.agents/DESIGN.md` 
   - Secondary text on a coloured container must be hue-tinted toward that container's foreground — never raw neutral `#888888` grey.
   - Enforce WCAG contrast: `>= 4.5:1` for body/labels, `>= 3.0:1` for large display type and active controls, in both light and dark modes.
 
-## 3. Typography as Personality
+## 3. Typography: `Google Sans Flex` Everywhere (Driven by Variable Axes)
 
-- **Never rely on bare system defaults alone** (`FontFamily.Default` / plain `Roboto` / `Inter` at one weight) for every role. Pair a clean UI workhorse (`Google Sans Flex`) with an intentional display/editorial voice:
-  - *Editorial, reading, learning, photography:* `Fraunces` or `Instrument Serif` (use italic sparingly for names, pull-quotes, or empty-state prompts).
-  - *Finance, studio collaboration, data tools:* `Bricolage Grotesque` + `Instrument Serif` + `Geist Mono`.
-  - *Travel, tickets, schedules, hardware utilities:* `Big Shoulders Display` or `Doto` (codes/timers) + `Google Sans Code`.
-  - *Food, consumer lifestyle, playful habits:* rounded/ expressive display (`DynaPuff`, `Plus Jakarta Sans`, `Outfit`) + `Google Sans Flex`.
-- **Variable font optical tuning:** On dark backgrounds, light text blooms (halates); step variable `GRAD` down (`-25` to `-50` on `Google Sans Flex`) so dark-mode strokes match light-mode perceived weight without reflowing layout.
+- **Standardize on `Google Sans Flex` (`gflex_variable.ttf` / Google Fonts variable CSS) across all apps and web pages.** Never fall back to bare `FontFamily.Default` (`Roboto` / `Segoe UI` / `Inter` at flat axes), and don't scatter unrelated display fonts across projects — create contrast and domain personality through **`Google Sans Flex`'s variable axes**:
+  - **Display & Hero numerals (`displayLarge..Small`):** `opsz 72..144`, `wght 650..750`, `ROND 60..100` (soft M3E terminals), `wdth 108..120` for expressive wide headlines or `wdth 88..95` for dense numeric scoreboards/prices. Never fake width with `TextGeometricTransform(scaleX = ...)`.
+  - **Headlines & Section Titles (`headline*`, `titleLarge`):** `opsz 24..40`, `wght 600..650`, `ROND 40..75`.
+  - **Body & Controls (`body*`, `label*`):** `opsz 14..18`, `wdth 100`, `ROND 0..25`.
+  - **Dark-mode optical grade (`GRAD`):** Light text on dark surfaces blooms (halates); step `GRAD` to `-25` in dark mode (`0` in light mode) so perceived stroke weight matches without reflowing layout.
+  - **Literal code / logs / IDs only:** Pair `Google Sans Code` (or `JetBrains Mono` / `FontFamily.Monospace`) for logcat, shell commands, model tags, and pairing codes.
 - **Tabular numerals (`tnum`) everywhere numbers can change or align:** Prices, balances, percentages, timers, scores, byte sizes, transfer speeds, coordinates, and table columns must enable `tnum`.
 - **Tight display tracking, generous hierarchy:** Pull large display/headline tracking slightly tighter (`-0.02em` to `-0.03em`, never tighter than `-0.04em`). Never shout in `ALL CAPS` except tiny `10–11sp` eyebrow metadata with `+0.06em` tracking.
 

@@ -23,7 +23,7 @@ Before building or restyling an app/screen, decide 5 things (record in `.agents/
 1. **Domain world & mood** (e.g., *darkroom & contact sheets*, *botanical trading floor*, *printed timetable* — never generic "clean modern UI").
 2. **Surface atmosphere:** calm warm-ivory light canvas + hue-undertone dark `dusk` canvas (never neon mint/cyan light backgrounds or `#000000` card pits).
 3. **Semantic multi-hue containers:** 1 vivid brand seed (5–10% pixel budget) + 2–4 harmonized container hues for distinct categories/metrics.
-4. **Typeface pairing:** `Google Sans Flex` (UI) + 1 domain display/serif voice (`Fraunces`, `Instrument Serif`, `Bricolage Grotesque`, `Big Shoulders Display`, `Doto`) + tabular mono (`Geist Mono` / `Google Sans Code`).
+4. **Typography (`Google Sans Flex` everywhere):** Bundle `gflex_variable.ttf` in `commonMain/composeResources/font/` across every app, driving display vs. body personality via its variable axes (`opsz`, `wdth`, `wght`, `ROND`, dark-mode `GRAD = -25`) + `"tnum"` on numbers; pair `Google Sans Code` / monospace strictly for literal code, logs, and IDs.
 5. **1–2 signature domain surfaces:** bespoke `Canvas` chart, dial, proportional bar, tactile pass/card art, or custom vector illustration — plus **one** hero motion per screen.
 
 ## 2. Colour, Type & Shape Craft
@@ -35,7 +35,7 @@ Full MaterialKolor override table, OKLCH contrast rules, and 10-domain font pair
   - Keep `surfaceContainerLowestDark = #000000` strictly behind an opt-in AMOLED toggle; step default dark surfaces smoothly (`L ~0.12 -> 0.25`) in the seed's hue (`dusk` / `deep`).
   - Pass explicit `secondary` and `tertiary` seeds so `PaletteStyle.Expressive` never auto-rotates into muddy swamp-olive; avoid default AI cyan/teal (`155°..200°`).
 - **Hue-tinted ink & contrast:** `MaterialTheme.colorScheme` (plus typed semantic `ExtendedColors`) only — never raw `Color(0x…)` in screens. Secondary text on coloured cards must be hue-tinted toward `on*Container`, never neutral grey. Enforce `>= 4.5:1` body / `>= 3.0:1` large text & controls in both modes.
-- **Multi-font typography & `"tnum"`:** Bundle fonts in `composeResources/font/` (never rely on bare `FontFamily.Default` everywhere). Step `Google Sans Flex` `GRAD` to `-25` in dark mode to prevent light-on-dark halation. Set `fontFeatureSettings = "tnum"` on `display*`, `headline*`, `titleLarge`, `labelLarge`, and every live counter/price/timer/byte readout.
+- **`Google Sans Flex` everywhere & `"tnum"`:** Bundle `gflex_variable.ttf` in `composeResources/font/` in every app (never rely on bare `FontFamily.Default` or legacy static `Montserrat`/`Poppins` sets). Differentiate display (`opsz 72..144`, `ROND 60..100`, `wdth 90..118`) from body (`opsz 14..18`, `ROND 0..25`, `GRAD -25` in dark mode) using `FontVariation.Settings` — never `scaleX`. Set `fontFeatureSettings = "tnum"` on `display*`, `headline*`, `titleLarge`, `labelLarge`, and every live counter/price/timer/byte readout.
 - **Shapes & identity:** Cards `24.dp` (`shapes.large`), sheets/hero `28–32.dp`, pills `shapes.small`. Buttons take `shapes = ButtonDefaults.shapes()` (press morph); connected groups use `ButtonGroupDefaults.connectedLeading/TrailingButtonShapes()`. Give each domain entity (ticker, agent, collection, status) its own `(MaterialShapes.*, ContainerTone)` pair; morph with `Morph(a, b)` cached once.
 - **Icons:** `Icons.Rounded.*` selected, `Icons.Outlined.*` unselected — no emoji.
 
@@ -108,7 +108,7 @@ Before finishing UI work, inspect rendered screenshots **unanchored** across **D
 
 - [ ] **Focal point & anti-slop:** One clear hero; zero uniform card stacks, zero card-in-card nesting, zero `HorizontalDivider` wireframes, zero muddy shadows, zero blank frame-0 Lottie boxes.
 - [ ] **Colour taste:** Calm warm-ivory light bg (`C <= 0.016`), hue-rich dark `dusk` (`!= #000000`), curated non-muddy secondary/tertiary, hue-tinted secondary ink, `>= 4.5:1` contrast.
-- [ ] **Typography:** Domain display/serif voice paired with `Google Sans Flex` (`GRAD -25` dark) + `"tnum"` on every live/aligned number; clean reflow at `font_scale 1.5` (`FlowRow`, weights).
+- [ ] **Typography:** `Google Sans Flex` (`gflex_variable.ttf`) with role-specific variable axes (`opsz`, `ROND`, `wdth`, dark `GRAD -25`) + `"tnum"` on every live/aligned number; clean reflow at `font_scale 1.5` (`FlowRow`, weights).
 - [ ] **Wide/Desktop (`>= 840.dp`):** Rows bounded (`<= 680.dp`) or split into `ListDetail` with illustrated empty-detail state; rail `<= 7` items (no scroll); desktop hovers & keyboard focus live.
 - [ ] **Motion:** No data/alpha overshoot; transforms in `graphicsLayer`; velocity preserved on interrupt; loops stop when `animationsEnabled()` is false; verified frame-by-frame.
 
