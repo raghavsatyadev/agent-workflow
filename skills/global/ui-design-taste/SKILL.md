@@ -64,7 +64,7 @@ Desktop and unfolded apps are **not** stretched phone screens:
 - **Canonical 2-pane & multi-column layouts:** At `>= 840dp`, promote list/feed screens to `ListDetail` (`38–42%` list + `58–62%` detail) and card boards to 3–4 masonry/Bento columns.
 - **Never leave an unselected detail pane blank:** Render a calm, illustrated empty-selection state (*fanned cards / mascot + serif prompt + one-line hint*).
 - **Desktop density & chrome:** Tighten padding (`8dp/12dp` gaps vs `16dp/24dp` mobile), keep primary navigation rails at `<= 7` items so the rail **never scrolls vertically** in the default window height (`840dp+`), and integrate custom borderless window captions cleanly with theme surfaces.
-- **Pointer & keyboard first-class:** Subtle row/button hover fills (`fastEffectsSpec`, never hover scale/layout jumps), right-click context menus, visible keyboard focus rings, `Ctrl`/`Cmd` shortcuts, and OS-native dialog button order.
+- **Pointer, keyboard & Windows 11 system tray:** Subtle row/button hover fills (`fastEffectsSpec`, never hover scale/layout jumps), right-click context menus, visible keyboard focus rings, `Ctrl`/`Cmd` shortcuts, OS-native dialog button order, and **custom Windows 11 Fluent/M3E Compose tray flyout menus** (`8dp` outer radius, `4dp` hover pills, leading icons, dark `#2C2C2C` / `surfaceContainerHigh` + `1dp` subtle border, auto-dismiss on focus loss — **never** Java AWT `Tray` `PopupMenu` or unstyled Win32 white `HMENU`).
 
 ## 6. Unanchored Visual Critique Gate (Before Declaring Done)
 

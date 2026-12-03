@@ -57,3 +57,9 @@ Use `currentWindowAdaptiveInfo().windowSizeClass` across mobile, foldable (`2152
    - Wrap text/log/item rows in `SelectionContainer` or `ContextMenuArea` (Copy, Open, Reveal, Delete).
    - Provide `onPreviewKeyEvent` shortcuts (`Ctrl/Cmd+F` search, `Up/Down` list selection, `Esc` dismiss) and visible `2.dp` `colorScheme.primary` focus rings for keyboard navigation.
    - Respect OS dialog button order when platform-specific (`Primary` left / `Cancel` right on Windows; `Cancel` left / `Primary` right on macOS/Android/iOS).
+6. **Windows 11 System Tray Right-Click Flyouts (Never AWT `PopupMenu` / Raw Win32 `HMENU`):**
+   - **NEVER** use Compose Desktop's default `androidx.compose.ui.window.Tray(menu = { ... })` AWT `PopupMenu` or un-themed Win32 `TrackPopupMenu`: both render stark `#F0F0F0` square Windows 95 menus that ignore dark mode and look broken on Windows 11.
+   - Instead, handle right-click (`WM_CONTEXTMENU` / `MouseAdapter`) on the notification-area icon and open an undecorated, transparent, always-on-top **Compose `TrayFlyoutWindow`** anchored above the cursor (clamped to `GraphicsEnvironment.maximumWindowBounds`, auto-dismissing on `windowLostFocus` or `Esc`) matching **Windows 11 `MenuFlyout` specs**:
+     - Outer container: `8.dp` corner radius (`OverlayCornerRadius`), `4.dp` internal padding, `1.dp` subtle stroke (`outlineVariant.copy(alpha = 0.45f)` / `#3D3D3D` dark), dark `#2C2C2C` / `surfaceContainerHigh` fill, soft drop shadow.
+     - Menu items: `36.dp` height, `4.dp` hover highlight radius (`onSurface.copy(alpha = 0.08f)`), `16.dp` leading rounded icon, `13.sp` `Google Sans Flex` label, and `1.dp` inset divider (`8.dp` horizontal padding) above `Quit`.
+   - Also invoke `uxtheme.dll` ordinal 135 `SetPreferredAppMode(1)` (`AllowDark`) + `FlushMenuThemes()` at startup on Windows so any OS-owned chrome honors dark mode.
