@@ -1,126 +1,101 @@
 ---
 name: material3-expressive
-description: Material 3 Expressive UI conventions — motion roles, shapes, type, colour, reduced motion, haptics, container transforms and frame-by-frame motion checks. Use when building, restyling or reviewing a Compose screen, component or animation.
+description: Material 3 Expressive UI & design taste — OKLCH colour harmony, multi-font variable typography, spatial Bento/anti-slop layouts, adaptive unfolded & desktop panes, motion roles, container transforms, and unanchored visual critique. Use when building, restyling, or reviewing any Compose screen, component, or animation.
 ---
 
 # Material 3 Expressive
 
 The app theme (`AppTheme`, usually `.../support/theme/Theme.kt`) wraps `MaterialExpressiveTheme`
-with `MotionScheme.expressive()`, the project type and shapes. Files using expressive APIs need
-`@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)`. In a CMP app all of this is `commonMain`.
-The app's own theme path and components are in `.agents/rules/project.md`.
+with `MotionScheme.expressive()`, project typography, and shapes (`@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)`).
+In a CMP app all of this lives in `commonMain`. App-specific tokens and exceptions live in `.agents/rules/project.md` (or `.agents/DESIGN.md`).
 
-Helpers named here (`AppMotion`, `animationsEnabled()`, `StaggeredEntrance`, `DriftingShape`,
-`sharedContainer`, `liquidRipple`, `ThemeReveal`, `CelebrationOverlay`) have a reference
-implementation in [SimpleCricketUmpireScorer](https://github.com/raghavsatyadev/SimpleCricketUmpireScorer/tree/migration-cmp)
-(`composeApp/.../support/theme/` and `support/components/`). Copy one in the first time a screen
-needs it instead of re-deriving its numbers.
+Reference helpers (`AppMotion`, `animationsEnabled()`, `StaggeredEntrance`, `DriftingShape`,
+`sharedContainer`, `liquidRipple`, `ThemeReveal`, `CelebrationOverlay`) live in
+[SimpleCricketUmpireScorer](https://github.com/raghavsatyadev/SimpleCricketUmpireScorer/tree/migration-cmp)
+(`composeApp/.../support/theme/` and `support/components/`). Visual craft references come from
+[m3e.c5inco.dev](https://m3e.c5inco.dev/), [c5inco/Mesh](https://github.com/c5inco/Mesh),
+[pbakaus/impeccable](https://github.com/pbakaus/impeccable), [ibelick/ui-skills](https://github.com/ibelick/ui-skills),
+and [rock3r/android-ux-skills](https://github.com/rock3r/android-ux-skills).
 
-## Motion roles (`AppMotion`)
+## 1. Design Brief Before Code
 
-Pick the spec by what moves:
+Before building or restyling an app/screen, decide 5 things (record in `.agents/DESIGN.md` or `.agents/rules/project.md`):
+1. **Domain world & mood** (e.g., *darkroom & contact sheets*, *botanical trading floor*, *printed timetable* — never generic "clean modern UI").
+2. **Surface atmosphere:** calm warm-ivory light canvas + hue-undertone dark `dusk` canvas (never neon mint/cyan light backgrounds or `#000000` card pits).
+3. **Semantic multi-hue containers:** 1 vivid brand seed (5–10% pixel budget) + 2–4 harmonized container hues for distinct categories/metrics.
+4. **Typeface pairing:** `Google Sans Flex` (UI) + 1 domain display/serif voice (`Fraunces`, `Instrument Serif`, `Bricolage Grotesque`, `Big Shoulders Display`, `Doto`) + tabular mono (`Geist Mono` / `Google Sans Code`).
+5. **1–2 signature domain surfaces:** bespoke `Canvas` chart, dial, proportional bar, tactile pass/card art, or custom vector illustration — plus **one** hero motion per screen.
+
+## 2. Colour, Type & Shape Craft
+
+Full MaterialKolor override table, OKLCH contrast rules, and 10-domain font pairing matrix: **[references/color-and-typography.md](references/color-and-typography.md)**.
+
+- **Tame MaterialKolor `PaletteStyle.Expressive`:**
+  - Clamp light `background`/`surface` chroma low (`OKLCH L 0.975..0.988, C <= 0.016` warm alabaster) — never hospital-mint (`#E8FFF0`) or cyan (`#E2FFFF`).
+  - Keep `surfaceContainerLowestDark = #000000` strictly behind an opt-in AMOLED toggle; step default dark surfaces smoothly (`L ~0.12 -> 0.25`) in the seed's hue (`dusk` / `deep`).
+  - Pass explicit `secondary` and `tertiary` seeds so `PaletteStyle.Expressive` never auto-rotates into muddy swamp-olive; avoid default AI cyan/teal (`155°..200°`).
+- **Hue-tinted ink & contrast:** `MaterialTheme.colorScheme` (plus typed semantic `ExtendedColors`) only — never raw `Color(0x…)` in screens. Secondary text on coloured cards must be hue-tinted toward `on*Container`, never neutral grey. Enforce `>= 4.5:1` body / `>= 3.0:1` large text & controls in both modes.
+- **Multi-font typography & `"tnum"`:** Bundle fonts in `composeResources/font/` (never rely on bare `FontFamily.Default` everywhere). Step `Google Sans Flex` `GRAD` to `-25` in dark mode to prevent light-on-dark halation. Set `fontFeatureSettings = "tnum"` on `display*`, `headline*`, `titleLarge`, `labelLarge`, and every live counter/price/timer/byte readout.
+- **Shapes & identity:** Cards `24.dp` (`shapes.large`), sheets/hero `28–32.dp`, pills `shapes.small`. Buttons take `shapes = ButtonDefaults.shapes()` (press morph); connected groups use `ButtonGroupDefaults.connectedLeading/TrailingButtonShapes()`. Give each domain entity (ticker, agent, collection, status) its own `(MaterialShapes.*, ContainerTone)` pair; morph with `Morph(a, b)` cached once.
+- **Icons:** `Icons.Rounded.*` selected, `Icons.Outlined.*` unselected — no emoji.
+
+## 3. Spatial Rhythm, Anti-Slop & Adaptive/Desktop Panes
+
+Full Compose anti-slop rules and unfolded/desktop (`>= 840.dp`) specification: **[references/spatial-and-desktop.md](references/spatial-and-desktop.md)**.
+
+- **Hard layout bans:**
+  - **Never** build a screen from 3+ uniform full-width `Card`s stacked vertically (`CircleShape` icon + title + subtitle). Mix open canvas heroes, 2/3-up multi-hue Bento stat tiles, horizontal peek carousels, `SegmentedItemShape` grouped lists, and floating pill toolbars.
+  - **Never** nest elevated `Card` inside `Card`, combine `shadowElevation` + `border`, drop grey shadows under pastel buttons, or slice screens with wireframe `HorizontalDivider`s.
+  - **Never** ship `#1..#10` placeholder chips, flat empty rectangles as "card art", or Lottie animations whose frame `0` is invisible in static screenshots / reduced motion.
+  - **One dominant CTA:** Sibling secondary actions (`Prev/Next`, `From photo`, `Cancel`) step down in container chroma and footprint.
+- **Unfolded, Tablet & Compose Desktop (`>= 840.dp`):**
+  - Never stretch single-column list rows across `1280px` with badges stranded on the far right — bound single columns to `widthIn(max = 680.dp)` or split into canonical `ListDetailPaneScaffold` (`~40% / 60%`) / 3–4 column Masonry.
+  - Never leave an unselected detail pane empty: show a calm illustrated empty-selection state (*"Pick a stock"* / *"Pick a channel"*).
+  - Keep primary `NavigationRail` at `<= 7` items so it never scrolls vertically in an `840.dp` window; add `fastEffectsSpec` row/button hovers, `ContextMenuArea`, keyboard focus rings, and integrated `AppWindowFrame` chrome on desktop.
+
+## 4. Motion Roles (`AppMotion`) & Judgement
 
 | What moves | Spec |
 | --- | --- |
-| A value read as data (count, %, progress end) | `dataSpec()` / `tapDataSpec()` (changes every tap) — critically damped, never shows a value it doesn't have |
-| A container (card, pane, sheet, button size, list placement) | `containerSpec()` / `motionScheme.*SpatialSpec()` — may bounce a little |
-| Alpha, colour, tint, scrim, elevation | `effectsSpec()` / `motionScheme.*EffectsSpec()` — never past 0 or 1 |
-| A gesture-driven transition (predictive back) | `scrubSpec()` (linear tween) |
-| A decorative endless loop | `driftSpec()` (linear, 60 s) |
-| First-open list cascade | `StaggeredEntrance` (180 ms, 40 ms steps, cap 120 ms, `play = false` after the first) |
+| A value read as data (count, %, progress end) | `dataSpec()` / `tapDataSpec()` — critically damped, never overshoots past a value it doesn't have |
+| A container (card, pane, sheet, button size, list placement) | `containerSpec()` / `motionScheme.*SpatialSpec()` — gentle spatial bounce allowed |
+| Alpha, colour, tint, scrim, elevation, desktop hover | `effectsSpec()` / `motionScheme.*EffectsSpec()` — never past 0 or 1 |
+| A gesture-driven transition (predictive back, sheet drag) | `scrubSpec()` while dragging; hand off finger velocity via `Animatable` / `animateDecay` on release |
+| A decorative endless loop | `driftSpec()` (linear, 60 s; pauses off-screen and when `animationsEnabled()` is false) |
+| First-open list cascade | `StaggeredEntrance` (180 ms, 40 ms steps, cap 120 ms, `play = false` after first open) |
 
-- Springs from `MaterialTheme.motionScheme` for state changes; `tween` only for the last three rows.
-  Fast tier for toggles/icons, default for cards/dialogs/sheets, slow for full-screen transforms.
-- Animate scale/translation/rotation/alpha in `Modifier.graphicsLayer { }` and read state inside it.
-- Grow a container from its own edge, not the centre.
-- Desktop hover changes effects only (`fastEffectsSpec`), never size or position. iOS: never block
-  the edge-swipe back.
+- Springs from `MaterialTheme.motionScheme` for state changes; `tween` only for the last three rows. Fast tier for toggles/icons, default for cards/dialogs/sheets, slow for full-screen transforms.
+- Animate scale/translation/rotation/alpha in `Modifier.graphicsLayer { }` and read state inside the lambda. Grow containers from their anchor edge, not centre. Desktop hover changes effects only (`fastEffectsSpec`), never size/position.
+- **Reduced motion:** Check `animationsEnabled()` (`LocalReduceMotion` / system scale) for custom loops and wavy indicators; swap spatial travel for short fades, and carry every motion meaning in static colour/text/icon too.
+- **Motion judgement ([rock3r/android-ux-skills](https://github.com/rock3r/android-ux-skills)):**
+  - *Frequency sets the ceiling* (T-009): 100+ taps/day -> press morph only; tens -> fast; rare -> delight. *Prefer no animation over the wrong one.*
+  - *Correction != celebration* (T-027): undo resolves plainer and faster with `Reject` haptic.
+  - *Never gate input on animation* (T-012); *motion starts on the input frame* (T-023) and preserves velocity when interrupted mid-flight.
+  - *Exits only fade* (T-010); *back retraces forward* (T-024); *never put `animateContentSize` on an elevated `Card`/`Surface`* (F-006 — put it inside).
 
-**Reduced motion:** `animationsEnabled()` is false when system animations are off or
-`LocalReduceMotion` is set. Check it for motion Compose doesn't time (infinite loops, wavy
-indicators) and to swap spatial motion for a short fade. Every meaning carried by motion also needs a
-static form (colour, text, icon).
+## 5. Component & Interaction Patterns
 
-## Shape, type, colour
+- **Wavy stays wavy:** Pick one progress style per screen, never per state. Pass `amplitude = { 1f }` to `LinearWavyProgressIndicator` (flat `StrokeCap.Round` only when animations are off).
+- **One hero motion per screen** (`DriftingShape` or interactive domain canvas), never competing loops.
+- **Selection pop & press:** newly selected chip -> `1.25f` on `StiffnessMedium`, settle on `DampingRatioMediumBouncy` + `StiffnessLow`; custom interactive surfaces press to `~0.96f`.
+- **Loading & empty:** `LoadingIndicator`/`ContainedLoadingIndicator` only after `~400 ms`; collect initial state as `null` so empty states (`DriftingShape`/vector + expressive `headlineSmall` + warm `bodyLarge`) never flash on open. Stale data: `0.6f` alpha, `0.15f` saturation + plain reason.
+- **FAB & forms:** `SmallExtendedFloatingActionButton` on list screens; Medium/Large only when it is the screen's single job. Form submit = full-width `ButtonDefaults.MediumContainerHeight`; form errors inline (`isError` + `supportingText`); irreversible deletes confirm in `AlertDialog` (`colorScheme.error`).
+- **Busy controls never scroll away:** Pin repeated-input controls and their readout; only secondary details scroll (`BoxWithConstraints(weight(1f))` + `verticalScroll` + `heightIn(min = maxHeight)`).
+- **Haptics:** `SegmentTick` add, `Reject` undo, `GestureThresholdActivate`/`GestureEnd` drags, `Confirm` done.
 
-- Cards 24 dp (`shapes.large`), sheets/hero 28–32 dp, pills `shapes.small`. Buttons take
-  `shapes = ButtonDefaults.shapes()` so they morph on press; connected groups use
-  `ButtonGroupDefaults.connectedLeading/TrailingButtonShapes()`.
-- `MaterialShapes` (`Cookie9Sided`, `Clover4Leaf`, `Sunny`, `Gem`, …) `.toShape()` for identity:
-  each identity gets its own shape as well as colour. Morph with
-  `Morph(a, b)` built once, drawn via a `Shape` calling `morph.toPath(progress, Path())`.
-- `MaterialTheme.typography` only; emphasise with weight. Display/headline use `"tnum"` so changing
-  numbers don't shift.
-- `MaterialTheme.colorScheme` roles only — never `Color(0x…)` in UI; add new colours to the theme.
-  Error for "behind"/destructive. Shimmer light: white 0.65 alpha on light, 0.45 on dark.
+## 6. Container Transform (Card -> Screen)
 
-## Patterns
-
-- **Wavy stays wavy.** Pick a progress style per screen, never per state. Pass
-  `amplitude = { 1f }` to `LinearWavyProgressIndicator` or it flattens near 0 and 1. Flat
-  (`StrokeCap.Round`) only when animations are off. Signal trouble with colour and text.
-- **One hero motion per screen** (a slow `DriftingShape`), not motion everywhere.
-- **Selection pop:** newly selected chip → 1.25 on `StiffnessMedium`, back on
-  `DampingRatioMediumBouncy` + `StiffnessLow`. **Press:** custom surfaces scale to ~0.96.
-- **Swapping content:** `AnimatedContent` slide + fade, `SizeTransform(clip = false)`; pane swap
-  `fadeIn + scaleIn(0.98f)`.
-- **Loading:** `LoadingIndicator`/`ContainedLoadingIndicator`, shown only after ~400 ms. Late
-  content fades in; never `animateContentSize` on a block that loads during a transition.
-- **FAB:** `SmallExtendedFloatingActionButton` on list screens; Medium/Large only when that action
-  is the screen's one job. A form's submit is `ButtonDefaults.MediumContainerHeight`, full width.
-- **Stale data:** 0.6 alpha, 0.15 saturation, plus a text reason.
-- **Empty state:** `DriftingShape` + icon, `headlineSmall` title, `bodyLarge` hint; collect with
-  `initial = null` so it doesn't flash on open.
-- **Delete confirms** in an `AlertDialog`, confirm button in `colorScheme.error`. **Form errors**
-  are inline (`isError` + `supportingText`).
-- **Search/filter/sort:** `SearchBar` or pill field; `FilterChip` row; sort via `DropdownMenu`;
-  keep choices in `rememberSaveable`/ViewModel.
-- **Haptics:** `SegmentTick` add, `Reject` undo, `GestureThresholdActivate`/`GestureEnd` drags,
-  `Confirm` done.
-- **Busy controls never scroll away.** Pin repeated-input controls and their value below the scroll;
-  only secondary details scroll (`BoxWithConstraints(weight(1f))` + `verticalScroll` +
-  `heightIn(min = maxHeight)`).
-- **Font scale 1.5:** `adb shell settings put system font_scale 1.5`, check every changed screen,
-  reset to 1.0. Shared rows need `weight`/`preferredWrapContent`; "place · time" lines are `FlowRow`.
-- Icons: `Icons.Rounded.*` selected, `Icons.Outlined.*` unselected — no emoji.
-
-## Motion judgement ([rock3r/android-ux-skills](https://github.com/rock3r/android-ux-skills))
-
-- **Frequency sets the ceiling** (T-009): 100+ taps/day → component press only; tens → fast;
-  rare → delight allowed.
-- **A correction is not a celebration** (T-027): undo resolves plainer and faster, `Reject` haptic.
-- **Never gate input on animation** (T-012); **motion starts on the input frame** (T-023).
-- **Exits only fade** (T-010); **back retraces forward** (T-024).
-- **`animateContentSize` clips** (F-006): never on an elevated `Card`/`Surface`; put it inside.
-
-## Container transform (card → screen)
-
-Each rule fixed a glitch seen frame by frame; keep all of them.
-
-1. `SharedTransitionLayout` around `NavDisplay(sharedTransitionScope = this)`; entries pass
-   `LocalNavAnimatedContentScope.current`. Card and screen `Scaffold` share one key, `sharedBounds`
-   outermost.
-2. `resizeMode = scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter)` — `RemeasureToBounds`
-   reflows text mid-flight.
+1. `SharedTransitionLayout` around `NavDisplay(sharedTransitionScope = this)`; entries pass `LocalNavAnimatedContentScope.current`. Card and screen `Scaffold` share one key, `sharedBounds` outermost.
+2. `resizeMode = scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter)` (`RemeasureToBounds` reflows text mid-flight).
 3. Bounds on `screenTransformSpec()` (critically damped, ~450 ms): no edge overshoot.
-4. Keep the list behind: `fadeIn(tween(500), initialAlpha = 0.99f) togetherWith
-   fadeOut(tween(120, delayMillis = 380))`. `EnterTransition.None` makes bounds snap.
-5. Complete on frame one: pass the record in the route and show it synchronously until the DB copy
-   arrives.
-6. Animate the overlay clip corner from the card radius to 0 on the entry's visibility transition.
-7. `enter = fadeIn(defaultEffectsSpec)`, `exit = fadeOut(fastEffectsSpec)`.
-8. Reduced motion: no shared bounds, just fade.
-9. Key pieces (title, number, pill) fly on their own: `sharedBounds` per piece
-   (`item-<id>-score`), `scaleToBounds(ContentScale.Fit, Alignment.Center)`, same spec. A piece
-   shown twice on one side gets one key.
-10. Every piece needs a twin: split composite labels into parts on the card, and show them in a
-    compact destination header, or they only fade.
+4. Keep the list behind: `fadeIn(tween(500), initialAlpha = 0.99f) togetherWith fadeOut(tween(120, delayMillis = 380))`.
+5. Complete on frame 1: pass summary data in the route so the destination renders synchronously before DB hydration.
+6. Animate overlay clip corners from card radius -> `0.dp` on entry visibility; `enter = fadeIn(defaultEffectsSpec)`, `exit = fadeOut(fastEffectsSpec)`; pure fade when reduced motion is active.
+7. Fly key pieces (`item-<id>-score`) on `scaleToBounds(ContentScale.Fit, Alignment.Center)` with matching twins on both ends (never duplicate a shared key on one side).
 
-## Verify motion on a device
+## 7. Device Motion Check & Unanchored Visual Critique
 
-Screenshots and previews don't show motion bugs. Record and read frame by frame on an emulator or
-test device (not the user's phone). Judge jank only on a release build (F-009); glitches in what
-moves show in debug too.
+Record transitions on a test device/emulator (judge jank on release builds only, F-009):
 
 ```bash
 adb -s <serial> shell screenrecord --time-limit 6 --size 720x1560 /sdcard/rec.mp4 &   # then tap
@@ -129,17 +104,12 @@ ffmpeg -i tmp/rec.mp4 -vf "crop=iw:ih-120:0:120,select='gt(scene,0.004)',showinf
 ffmpeg -y -ss <t-0.1> -i tmp/rec.mp4 -t 1.06 -vf "fps=30,scale=180:-1,tile=8x4" tmp/sheet.png
 ```
 
-A jump, a pop-in, a frozen region or two layers at once is a glitch. Seed realistic data first
-(`run-as <pkg>`). `dumpsys gfxinfo <pkg> framestats` separates jank from a transition bug.
+Before finishing UI work, inspect rendered screenshots **unanchored** across **Dark, Light, `font_scale = 1.5`, and Expanded (`>= 840.dp`)**:
 
-## Review checklist
+- [ ] **Focal point & anti-slop:** One clear hero; zero uniform card stacks, zero card-in-card nesting, zero `HorizontalDivider` wireframes, zero muddy shadows, zero blank frame-0 Lottie boxes.
+- [ ] **Colour taste:** Calm warm-ivory light bg (`C <= 0.016`), hue-rich dark `dusk` (`!= #000000`), curated non-muddy secondary/tertiary, hue-tinted secondary ink, `>= 4.5:1` contrast.
+- [ ] **Typography:** Domain display/serif voice paired with `Google Sans Flex` (`GRAD -25` dark) + `"tnum"` on every live/aligned number; clean reflow at `font_scale 1.5` (`FlowRow`, weights).
+- [ ] **Wide/Desktop (`>= 840.dp`):** Rows bounded (`<= 680.dp`) or split into `ListDetail` with illustrated empty-detail state; rail `<= 7` items (no scroll); desktop hovers & keyboard focus live.
+- [ ] **Motion:** No data/alpha overshoot; transforms in `graphicsLayer`; velocity preserved on interrupt; loops stop when `animationsEnabled()` is false; verified frame-by-frame.
 
-- [ ] No overshoot on data values or alpha; `tween` only where the table allows.
-- [ ] Transforms in `graphicsLayer`; infinite motion stops when `animationsEnabled()` is false.
-- [ ] Scheme colours, theme type and shapes only.
-- [ ] New transitions recorded and read frame by frame; jank claims from release.
-- [ ] Input live during animation; undo plainer than do; exits fade; back retraces.
-- [ ] Busy controls pinned; checked at font scale 1.5; progress style fixed per screen.
-
-Sketch new screens in [M3E Canvas](https://lnkiai.github.io/m3e-canvas/). Patterns adapted from
-[rock3r/headroom](https://github.com/rock3r/headroom) and rock3r/android-ux-skills (Apache-2.0).
+Sketch new screens in [M3E Canvas](https://lnkiai.github.io/m3e-canvas/).

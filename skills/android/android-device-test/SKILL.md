@@ -25,12 +25,14 @@ asks — then use the global `headless-emulator` skill (`emu up`), never a windo
 ## Maestro
 
 ```bash
-MAESTRO_CLI_NO_ANALYTICS=1 ~/.maestro/maestro/bin/maestro --platform android --device <serial> test .agents/flows
+MAESTRO_CLI_NO_ANALYTICS=1 ~/.maestro/maestro/bin/maestro --platform android --device <serial> --no-reinstall-driver test .agents/flows
 ```
 
-Maestro can drive other apps' screens. It **cannot test accessibility overlays**: Android unbinds
-the app's accessibility service during a run. If the app has one, keep
-`launchApp: {stopApp: false}` in every flow (a force-stop disables the service).
+Pass `--no-reinstall-driver` on Xiaomi / MIUI phones so Maestro doesn't uninstall and reinstall
+`dev.mobile.maestro(.test)` (which triggers manual USB-install prompts). Maestro can drive other
+apps' screens. It **cannot test accessibility overlays**: Android unbinds the app's accessibility
+service during a run. If the app has one, keep `launchApp: {stopApp: false}` in every flow (a
+force-stop disables the service).
 
 ## ARTEMIS
 
@@ -49,6 +51,7 @@ in `tmp/` ([workspace-cleanup](../workspace-cleanup/SKILL.md)).
 | Task | Command |
 | --- | --- |
 | Install | `./gradlew <APP_MODULE>:install<APP_VARIANT>` |
+| Install on MIUI (10 s prompt) | `bash .agents/skills/android-device-test/scripts/miui-install.sh <serial> <apk>...` (auto-taps `AdbInstallActivity` Install, `install -r -d` only, never retries) |
 | Grant overlay / accessibility | `bash $D grant overlay` / `bash $D grant a11y` |
 | Logs | `bash $D log <Tag>` |
 | App files | `bash $D files` |
@@ -78,3 +81,8 @@ in `tmp/` ([workspace-cleanup](../workspace-cleanup/SKILL.md)).
 11. Put back every global setting you change (`animator_duration_scale`, `font_scale`) in the same
     command, and read it back. Record at `--size 720x1560`.
 12. Samsung dims and palm-rejects when idle — `svc power stayon true` for long runs.
+13. **Xiaomi / MIUI USB-install 10 s dialog (`AdbInstallActivity`):** Never uninstall apps on a MIUI
+    phone (`pm clear` instead; update in place via `install -r -d`). First-time packages show a 10 s
+    countdown dialog; `scripts/miui-install.sh <serial> <apk>` watches `dumpsys window` (safe even
+    when `UiAutomation` is held) and taps the left "Install" button automatically without ticking
+    "Remember my choice". Never retry failed installs in a loop (MIUI locks out USB installs).

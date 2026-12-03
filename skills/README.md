@@ -15,6 +15,7 @@ Each skill is a folder with a `SKILL.md`. Skills are symlinks, so an edit here i
 | [ats](global/ats/SKILL.md) | Scripted 0–100 ATS resume score + optional recruiter-grade review, verdict, and before/after rewrite plan | `/ats` or natural prompt | — |
 | [headless-emulator](global/headless-emulator/SKILL.md) | Android emulators with no window, viewed in a browser tab | `emu up/shot/web/down/idle` | `~/.headless-emu/emu` |
 | [local-model](global/local-model/SKILL.md) | Local Ollama model for verdicts on long output, search by meaning, file ranking, diff checks. Also ships the `token-saver` plugin for Claude Code + Antigravity ([README](global/local-model/README.md)) | `lm-ask`, `jgl`, `lm-rank`, `lm-diffcheck`, `lm-savings` | `~/.local-model/`, `token-saver` plugin |
+| [ui-design-taste](global/ui-design-taste/SKILL.md) | Visual design taste, OKLCH colour harmony, expressive typography pairing, anti-AI-slop rules, desktop/mobile adaptive ergonomics, and unanchored visual critique | — | — |
 
 A folder with its own `install.sh` also gets tool shims (one-line launchers that run the repo files)
 in `~/.<tool>`. **Add one:** `skills/global/<name>/SKILL.md` (plus optional `install.sh`), then
@@ -28,7 +29,7 @@ in `~/.<tool>`. **Add one:** `skills/global/<name>/SKILL.md` (plus optional `ins
 | [cmp-best-practices](android/cmp-best-practices/SKILL.md) | Writing or reviewing shared Kotlin / Compose Multiplatform code |
 | [compose-screenshot-test](android/compose-screenshot-test/SKILL.md) | Rendering an ad-hoc `@Preview` via Android CLI, adding a `@PreviewTest`, or updating reference goldens |
 | [fix-issue](android/fix-issue/SKILL.md) | Given a GitHub issue: repro on device, fix, verify, commit or PR |
-| [material3-expressive](android/material3-expressive/SKILL.md) | Building, restyling, or reviewing a Compose screen, component, or animation |
+| [material3-expressive](android/material3-expressive/SKILL.md) | Material 3 Expressive design taste, OKLCH colour & MaterialKolor overrides, variable typography pairing, anti-slop Bento/desktop layouts, motion roles, container transforms, and visual critique |
 | [project-onboarding-setup](android/project-onboarding-setup/SKILL.md) | Setting up a developer machine, or a tool is missing |
 | [workspace-cleanup](android/workspace-cleanup/SKILL.md) | Deciding where agent files go (`tmp/` vs `memory/`) or cleaning them |
 
