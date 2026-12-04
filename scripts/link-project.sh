@@ -191,6 +191,18 @@ else
   mv "$tmp" "$gi"
 fi
 
+# New worktrees get the private agent files as links to this checkout (post-checkout hook).
+if [ "$CHECK" = 1 ]; then
+  hd="$(cd "$P" && git rev-parse --git-path hooks 2>/dev/null || true)"
+  case "$hd" in /* | ?:*) ;; *) hd="$P/$hd" ;; esac
+  if ! grep -qs agentkit.linkHook "$hd/post-checkout"; then
+    echo "  needs worktree hook (bash $AW/scripts/install-worktree-hook.sh $P)"
+    missing=$((missing + 1))
+  fi
+elif [ -d "$P/.git" ] || [ -f "$P/.git" ]; then
+  bash "$AW/scripts/install-worktree-hook.sh" "$P" | sed 's/^/  /'
+fi
+
 echo "done: $made linked, $kept already linked, $pruned pruned, $missing not linked, $fallback fallback(s)"
 [ "$CHECK" = 1 ] && [ "$missing" -gt 0 ] && exit 1
 exit 0
