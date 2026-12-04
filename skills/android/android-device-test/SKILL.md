@@ -53,7 +53,7 @@ in `tmp/` ([workspace-cleanup](../workspace-cleanup/SKILL.md)).
 | --- | --- |
 | Install | `./gradlew <APP_MODULE>:install<APP_VARIANT>` |
 | Install on MIUI (10 s prompt) | `bash .agents/skills/android-device-test/scripts/miui-install.sh <serial> <apk>...` (auto-taps `AdbInstallActivity` Install, `install -r -d` only, never retries) |
-| Release first-screen smoke test | `bash .agents/skills/android-device-test/scripts/release-smoke.sh <serial> <apk> <pkg>` (installs R8 `ProdRelease`/`ProdBenchmark` APK, launches first screen, scrolls once, asserts live process and zero crash-buffer errors) |
+| Release first-screen smoke test | `bash .agents/skills/android-device-test/scripts/release-smoke.sh <serial> <apk> <pkg>` (installs R8 `ProdRelease`/`ProdBenchmark` APK, launches first screen, scrolls once, asserts live process and zero crash-buffer errors; after dependency/plugin changes, smoke-test **both** `DevDebug` and `ProdRelease` APKs) |
 | Grant overlay / accessibility | `bash $D grant overlay` / `bash $D grant a11y` |
 | Logs | `bash $D log <Tag>` |
 | App files | `bash $D files` |
@@ -88,3 +88,7 @@ in `tmp/` ([workspace-cleanup](../workspace-cleanup/SKILL.md)).
     countdown dialog; `scripts/miui-install.sh <serial> <apk>` watches `dumpsys window` (safe even
     when `UiAutomation` is held) and taps the left "Install" button automatically without ticking
     "Remember my choice". Never retry failed installs in a loop (MIUI locks out USB installs).
+14. **Desktop companion / local server apps:** When smoke-testing an Android app that pairs with a
+    desktop companion or local server app (e.g. a backup server, LAN sync host, or local relay),
+    launch and keep that desktop app running during the Android smoke test so the mobile app
+    exercises its live companion/server path instead of an offline error screen.
