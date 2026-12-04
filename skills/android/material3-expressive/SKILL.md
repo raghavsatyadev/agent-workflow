@@ -72,6 +72,7 @@ Full Compose anti-slop rules and unfolded/desktop (`>= 840.dp`) specification: *
   - *Correction != celebration* (T-027): undo resolves plainer and faster with `Reject` haptic.
   - *Never gate input on animation* (T-012); *motion starts on the input frame* (T-023) and preserves velocity when interrupted mid-flight.
   - *Exits only fade* (T-010); *back retraces forward* (T-024); *never put `animateContentSize` on an elevated `Card`/`Surface`* (F-006 — put it inside).
+  - *Software & hardware Back must match identically:* build `NavDisplay`'s `popTransitionSpec` (in-app back arrow) and `predictivePopTransitionSpec` (hardware/3-button `EDGE_NONE` & system Back on Android 16+) from one shared `ContentTransform` helper remembered via `rememberNavMotion()` so both play the exact same animation (see `cmp-best-practices/references/nav3-predictive-back.md`).
 
 ## 5. Component & Interaction Patterns
 
@@ -110,6 +111,6 @@ Before finishing UI work, inspect rendered screenshots **unanchored** across **D
 - [ ] **Colour taste:** Calm warm-ivory light bg (`C <= 0.016`), hue-rich dark `dusk` (`!= #000000`), curated non-muddy secondary/tertiary, hue-tinted secondary ink, `>= 4.5:1` contrast.
 - [ ] **Typography:** `Google Sans Flex` (`gflex_variable.ttf`) with role-specific variable axes (`opsz`, `ROND`, `wdth`, dark `GRAD -25`) + `"tnum"` on every live/aligned number; clean reflow at `font_scale 1.5` (`FlowRow`, weights).
 - [ ] **Wide/Desktop (`>= 840.dp`):** Rows bounded (`<= 680.dp`) or split into `ListDetail` with illustrated empty-detail state; rail `<= 7` items (no scroll); desktop hovers & keyboard focus live.
-- [ ] **Motion:** No data/alpha overshoot; transforms in `graphicsLayer`; velocity preserved on interrupt; loops stop when `animationsEnabled()` is false; verified frame-by-frame.
+- [ ] **Motion:** No data/alpha overshoot; transforms in `graphicsLayer`; velocity preserved on interrupt; loops stop when `animationsEnabled()` is false; software back arrow and hardware/system Back play the exact same `NavDisplay` pop animation; verified frame-by-frame.
 
 Sketch new screens in [M3E Canvas](https://lnkiai.github.io/m3e-canvas/).
