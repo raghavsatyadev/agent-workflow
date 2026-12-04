@@ -91,9 +91,9 @@ without checking `swipeEdge != NavigationEvent.EDGE_NONE`. On Android 16+, press
 2. When `onBackCompleted` pops `backStack`, `NavDisplay` finishes via `animate(fraction, 1f, tween(remainingDuration))` calling `transitionState.seekTo(value)` + `transitionState.snapTo(scene)` — **not** `transitionState.animateTo(scene)`.
 3. **`SharedTransitionScope` (`sharedBounds` / `sharedElement`) does not run bounds animations under `seekTo` + `snapTo`**, and `transition.totalDurationNanos` is `0` for spring / shared-element-only transitions, causing `snapTo(scene)` to cut immediately with **zero exit animation and zero shared-element transform** — even when `popTransitionSpec` and `predictivePopTransitionSpec` are identical and even when `LocalPredictiveBackInProgress` is `false`.
 
-### Canonical Fix: Decouple `NavigationBackHandler` from `NavDisplay`'s `navigationEventState`
+### Canonical Fix: Route Edge Swipes to `backEventState`, Keep `EDGE_NONE` on `idleNavEventState`
 
-Hoist `sceneState` and give `NavigationBackHandler` its own `NavigationEventState`, while passing a **separate always-`Idle` `NavigationEventState`** to `NavDisplay`:
+Hoist `sceneState`, wire `NavigationBackHandler` to `backEventState`, and pass `backEventState` to `NavDisplay` **only** during real edge swipes (`EDGE_LEFT` / `EDGE_RIGHT`), falling back to `idleNavEventState` for `EDGE_NONE` (hardware / 3-button Back) and software Back:
 
 ```kotlin
 val decoratedEntries = rememberDecoratedNavEntries(
@@ -110,25 +110,30 @@ val sceneState = rememberSceneState(
   sharedTransitionScope = sharedScope,
   onBack = onBack,
 )
-// System Back (hardware 3-button & gesture) pops backStack cleanly via onBackCompleted:
-val backEventState = rememberNavigationEventState(SceneInfo(sceneState.currentScene))
-NavigationBackHandler(
-  state = backEventState,
-  isBackEnabled = sceneState.previousScenes.isNotEmpty(),
-  onBackCompleted = onBack,
-)
-// Keep NavDisplay's own navigationEventState Idle so EVERY Back runs
-// `transitionState.animateTo(scene)` with `popTransitionSpec` and full
-// `sharedBounds` / `sharedElement` container transforms — 100% identical to the software back arrow.
-val idleNavEventState = rememberNavigationEventState(SceneInfo(sceneState.currentScene))
+val backEventState = rememberNavigationEventState(sceneState)
+val idleNavEventState = rememberNavigationEventState(sceneState)
+NavigationBackHandler(sceneState, backEventState, onBackCompleted = onBack)
+val isEdgeSwipe =
+  (backEventState.transitionState as? NavigationEventTransitionState.InProgress)
+    ?.latestEvent
+    ?.swipeEdge
+    ?.let { it != NavigationEvent.EDGE_NONE } == true
+
+// If using SharedTransitionLayout, provide `LocalPredictiveBackInProgress provides isEdgeSwipe`
+// so sharedBounds is suppressed only during live finger edge swipes.
 NavDisplay(
   sceneState = sceneState,
-  navigationEventState = idleNavEventState,
+  navigationEventState = if (isEdgeSwipe) backEventState else idleNavEventState,
   transitionSpec = ...,
   popTransitionSpec = ...,
   predictivePopTransitionSpec = ...,
 )
 ```
+
+This works in `commonMain` across all targets (no Android-only `NavDisplay` fork needed):
+- **Android edge swipe (`EDGE_LEFT`/`EDGE_RIGHT`):** live finger-scrubbed predictive back (`scaleOut`/`slideOutHorizontally` when using `SharedTransitionLayout`).
+- **Android hardware / 3-button Back (`EDGE_NONE`):** `idleNavEventState` → `animateTo(scene)` + `popTransitionSpec` + full `sharedBounds`/`sharedElement` (bit-for-bit identical to software Back).
+- **In-app software Back & Desktop/iOS:** `idleNavEventState` → normal `popTransitionSpec` + `sharedBounds`/`sharedElement`.
 
 Keep container transforms snappy (~260 ms, `stiffness = 700f`, `ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter)` instead of `RemeasureToBounds`) so taps and back never stall or drop clicks.
    - Forward navigation (`transitionSpec`) and in-app Back button (`popTransitionSpec`) keep the full container transform.
