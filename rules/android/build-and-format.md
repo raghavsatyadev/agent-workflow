@@ -22,7 +22,8 @@ Run Gradle in `GRADLE_DIR`:
 
 | You edited | Run |
 | --- | --- |
-| `*.gradle.kts` / `libs.versions.toml` | `./gradlew help -q --console=plain` |
-| Kotlin / XML sources | `./gradlew <APP_MODULE>:compileDebugKotlin -q --console=plain` |
+| `*.gradle.kts` / `libs.versions.toml` | `./gradlew help -q --console=plain` + release first-screen smoke test (`release-smoke.sh`) |
+| Kotlin / XML sources | `./gradlew <APP_MODULE>:compile<APP_VARIANT>Kotlin -q --console=plain` |
+| Dependencies, R8/ProGuard, Compose, or before installing/shipping `ProdRelease` | Build `assembleProdRelease` (or `assembleProdBenchmark`) and run `bash .agents/skills/android-device-test/scripts/release-smoke.sh <serial> <apk> <pkg>` on a headless emulator (catches R8/Compose first-screen crashes like `NoClassDefFoundError: ComposeUiFlags`) |
 
 Windows PowerShell: `.\gradlew.bat`. If the build fails: read the error, fix the specific issue, retry. Don't guess imports.

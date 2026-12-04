@@ -52,6 +52,7 @@ in `tmp/` ([workspace-cleanup](../workspace-cleanup/SKILL.md)).
 | --- | --- |
 | Install | `./gradlew <APP_MODULE>:install<APP_VARIANT>` |
 | Install on MIUI (10 s prompt) | `bash .agents/skills/android-device-test/scripts/miui-install.sh <serial> <apk>...` (auto-taps `AdbInstallActivity` Install, `install -r -d` only, never retries) |
+| Release first-screen smoke test | `bash .agents/skills/android-device-test/scripts/release-smoke.sh <serial> <apk> <pkg>` (installs R8 `ProdRelease`/`ProdBenchmark` APK, launches first screen, scrolls once, asserts live process and zero crash-buffer errors) |
 | Grant overlay / accessibility | `bash $D grant overlay` / `bash $D grant a11y` |
 | Logs | `bash $D log <Tag>` |
 | App files | `bash $D files` |
