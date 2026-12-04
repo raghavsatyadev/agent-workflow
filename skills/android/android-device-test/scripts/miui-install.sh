@@ -17,6 +17,18 @@ shift
 
 export LM_ENFORCE=0
 
+# Wake the screen and keep it awake on USB so MIUI's AdbInstallActivity isn't hidden behind Doze.
+adb -s "$serial" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+adb -s "$serial" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+adb -s "$serial" shell svc power stayon usb >/dev/null 2>&1 || true
+
+# Refuse before starting adb install if the device is securely PIN/pattern locked — MIUI hides
+# AdbInstallActivity behind Keyguard and counts the 10 s timeout toward USB-install lockout.
+if adb -s "$serial" shell dumpsys trust 2>/dev/null | grep -q 'deviceLocked=1'; then
+  echo "Device $serial is securely locked (deviceLocked=1). Unlock the screen first so MIUI's Install via USB prompt can appear." >&2
+  exit 2
+fi
+
 size_raw=$(adb -s "$serial" shell wm size 2>/dev/null | awk -F': ' '/Override|Physical/{s=$2} END{print s}' | tr -d '\r')
 w_px="${size_raw%x*}"
 h_px="${size_raw#*x}"
@@ -31,7 +43,7 @@ else
 fi
 
 tap_prompt_if_focused() {
-  adb -s "$serial" shell dumpsys window 2>/dev/null | grep -q 'mCurrentFocus=.*AdbInstallActivity' || return 1
+  adb -s "$serial" shell "dumpsys window displays | grep -q 'mCurrentFocus=.*AdbInstallActivity'" 2>/dev/null || return 1
   printf '%s %s\n' "$tap_x" "$tap_y"
 }
 
@@ -41,14 +53,21 @@ for apk in "$@"; do
   out=$(mktemp)
   adb -s "$serial" install -r -d "$apk" >"$out" 2>&1 &
   pid=$!
+  settled=0
   while kill -0 "$pid" 2>/dev/null; do
     if xy=$(tap_prompt_if_focused); then
+      if [ "$settled" -eq 0 ]; then
+        # Let MIUI's ~450ms bottom-sheet slide-up transition finish before the first tap.
+        sleep 0.8
+        settled=1
+      fi
       echo "MIUI AdbInstallActivity detected -> tapping Install at $xy"
       # shellcheck disable=SC2086
       adb -s "$serial" shell input tap $xy
-      sleep 1
+      sleep 1.2
+    else
+      sleep 0.4
     fi
-    sleep 1
   done
   rc=0
   wait "$pid" || rc=$?
