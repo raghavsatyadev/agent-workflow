@@ -5,7 +5,8 @@ description: Branch, commit, push and PR policy, set per project by GIT_FLOW and
 
 # RULE: BRANCHES, COMMITS, PRs (STRICT)
 
-Read `GIT_FLOW` and `BASE_BRANCH` from `agent-kit.env`. `GIT_FLOW` missing → treat it as `pr`.
+Read `GIT_FLOW` and `BASE_BRANCH` from `agent-kit.env`. `GIT_FLOW` missing → treat it as `direct`:
+when work is complete, merge it into the default branch (`main`/`master`) and push to `origin`.
 
 | `GIT_FLOW` | Do |
 | --- | --- |
@@ -22,3 +23,6 @@ Always:
   [build-and-format](build-and-format.md).
 - Conventional Commits (`feat:`, `fix(scope):`, `docs:` …) unless `project.md` says otherwise.
 - Never commit `local.properties`, `secret.properties`, keystores, keys or tokens.
+- Never commit `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` or `.agents/`: they are private rules and are
+  gitignored. Branches from before their purge (2026-12-05) carry the old history; rebase their
+  commits onto `origin/<BASE_BRANCH>` instead of pushing them as they are.

@@ -36,7 +36,7 @@ Each project keeps an `agent-kit.env` at its root; shared skills and rules read 
 | `APP_VARIANT` | Build variant, e.g. `Debug` |
 | `APPLICATION_ID` | App package name on the device |
 | `BASE_BRANCH` | Branch that work starts from and PRs target |
-| `GIT_FLOW` | `direct` (push to base), `pr` (branch + PR, the default), or `local` (commit only) |
+| `GIT_FLOW` | `direct` (merge into base and push, the default), `pr` (branch + PR), or `local` (commit only) |
 | `GRADLE_DIR` | Folder holding `gradlew`, when not the repo root |
 | `FORMAT_CHECK` | `1` (default) runs ktfmt via `ci-local.sh`, `0` keeps each file's own style |
 

@@ -7,9 +7,8 @@
 # For every shared skill/rule it makes a RELATIVE symlink in <project>/.agents/{skills,rules}/,
 # links each .agents/skills/<name> into .claude/skills/ (Claude Code reads that folder; Antigravity
 # reads .agents/ natively), prunes dead/obsolete links from prior kit versions, and maintains a
-# managed block in <project>/.gitignore ignoring /.agents/, /.claude/, /.gemini/, and
-# /tmp/agents-replaced/. Already-tracked project-only files in .agents/ (rules/project.md, flows/)
-# stay tracked in git; use `git add -f` when adding a new tracked project rule or flow.
+# managed block in <project>/.gitignore ignoring the private agent files (/AGENTS.md, /CLAUDE.md,
+# /GEMINI.md, /.agents/, /.claude/, /.gemini/) and /tmp/. Never commit them; they are private rules.
 #
 # Options:
 #   --replace     untrack (git rm --cached) and move existing real copies (and retired kit files)
@@ -175,12 +174,12 @@ EOF
   done
 fi
 
-# Managed .gitignore block: ignore whole agent folders + /tmp/ (already-tracked project rules/flows stay tracked).
+# Managed .gitignore block: ignore the private agent files and folders + /tmp/.
 gi="$P/.gitignore" begin="# >>> agent-workflow project kit (scripts/link-project.sh) >>>"
 end="# <<< agent-workflow project kit <<<"
 if [ "$CHECK" = 1 ]; then
-  if [ ! -f "$gi" ] || ! grep -qE '^/\.agents/\r?$' "$gi" || ! grep -qE '^/\.claude/\r?$' "$gi" || ! grep -qE '^/\.gemini/\r?$' "$gi" || ! grep -qE '^/?tmp/\r?$' "$gi"; then
-    echo "  needs .gitignore block (/.agents/, /.claude/, /.gemini/, /tmp/)"
+  if [ ! -f "$gi" ] || ! grep -qE '^/\.agents/\r?$' "$gi" || ! grep -qE '^/\.claude/\r?$' "$gi" || ! grep -qE '^/\.gemini/\r?$' "$gi" || ! grep -qE '^/?tmp/\r?$' "$gi" || ! grep -qE '^/AGENTS\.md\r?$' "$gi" || ! grep -qE '^/CLAUDE\.md\r?$' "$gi" || ! grep -qE '^/GEMINI\.md\r?$' "$gi"; then
+    echo "  needs .gitignore block (/AGENTS.md, /CLAUDE.md, /GEMINI.md, /.agents/, /.claude/, /.gemini/, /tmp/)"
     missing=$((missing + 1))
   fi
 else
@@ -188,7 +187,7 @@ else
   tmp="$(mktemp)"
   awk -v b="$begin" -v e="$end" '{s=$0; sub(/\r$/,"",s)} s==b{skip=1;next} s==e{skip=0;next} !skip' "$gi" > "$tmp"
   [ -s "$tmp" ] && [ -n "$(tail -c1 "$tmp")" ] && echo >> "$tmp"
-  printf '%s\n' "$begin" "/.agents/" "/.claude/" "/.gemini/" "/tmp/" "$end" >> "$tmp"
+  printf '%s\n' "$begin" "/AGENTS.md" "/CLAUDE.md" "/GEMINI.md" "/.agents/" "/.claude/" "/.gemini/" "/tmp/" "$end" >> "$tmp"
   mv "$tmp" "$gi"
 fi
 
