@@ -72,7 +72,7 @@ Full Compose anti-slop rules and unfolded/desktop (`>= 840.dp`) specification: *
   - *Correction != celebration* (T-027): undo resolves plainer and faster with `Reject` haptic.
   - *Never gate input on animation* (T-012); *motion starts on the input frame* (T-023) and preserves velocity when interrupted mid-flight.
   - *Exits only fade* (T-010); *back retraces forward* (T-024); *never put `animateContentSize` on an elevated `Card`/`Surface`* (F-006 — put it inside).
-  - *Software & hardware Back must match identically:* build `NavDisplay`'s `popTransitionSpec` (in-app back arrow) and `predictivePopTransitionSpec` (hardware/3-button `EDGE_NONE` & system Back on Android 16+) from one shared `ContentTransform` helper remembered via `rememberNavMotion()` so both play the exact same animation (see `cmp-best-practices/references/nav3-predictive-back.md`).
+  - *Software & hardware Back must match identically (including `sharedBounds`/`sharedElement` and exit animations):* in Navigation 3 `NavDisplay`, Android 16+ hardware/3-button Back (`EDGE_NONE`) enters `SeekableTransitionState.seekTo` + `snapTo`, which skips shared-element transforms and cuts spring exits to `0 ms`. Hoist `sceneState = rememberSceneState(...)`, wire `NavigationBackHandler` to its own `backEventState`, and pass a separate always-`Idle` `navigationEventState` into `NavDisplay` so hardware Back runs the exact same `animateTo(scene)` + `popTransitionSpec` + shared-element path as the software back arrow (see `cmp-best-practices/references/nav3-predictive-back.md`). Keep container transforms snappy (~260 ms, `scaleToBounds` instead of `RemeasureToBounds`).
 
 ## 5. Component & Interaction Patterns
 
