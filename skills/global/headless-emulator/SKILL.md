@@ -21,7 +21,8 @@ emu idle 5 30                 # (background) pause after 5 idle minutes, stop af
 ## Rules
 
 - **Start with `emu up`, never the emulator window.** No window, no audio, no boot animation.
-- **Go through `emu`** (`emu adb`, `emu shot`, `emu web`): each call marks the emulator as used, so `emu idle`
+- **Drive the running emulator with AndroidWorld MCP whenever available** (`get_ui`, `screenshot`, `tap`, `swipe`, `type_text`, `press_key`, `open_app`, `manage_app`, `logcat`, `get_last_crash`, `set_device_settings`) instead of `emu shot` or `emu adb`. If AndroidWorld is installed but not running, start it (`AndroidWorld.exe --mcp` / `androidworld --mcp`); if it is not installed, guide the user to install it from `https://github.com/raghavsatyadev/AndroidWorld/releases` and connect their agent in **Settings › MCP server**. `tool-guard` blocks raw `emu shot` / `emu adb` equivalents while AndroidWorld MCP is running; use `emu` for emulator lifecycle (`emu up`, `emu down`, `emu ls`, `emu pause`, `emu web`) and non-MCP commands.
+- **When AndroidWorld MCP is unavailable, go through `emu`** (`emu adb`, `emu shot`, `emu web`): each call marks the emulator as used, so `emu idle`
   does not pause it under you, and a paused one is resumed first. Plain `adb` on a paused emulator hangs.
 - **To show the user the screen**, run `emu web <serial>` in the background and open
   `http://127.0.0.1:8790` in the built-in browser. While the page is open the emulator counts as used.
@@ -31,7 +32,10 @@ emu idle 5 30                 # (background) pause after 5 idle minutes, stop af
 - **Stop it when done** (`emu down`) unless the user still uses it. A paused emulator still holds its RAM;
   only a stopped one gives it back.
 - Use one GPU mode per AVD. A snapshot saved in another mode does not load, and that start is a cold boot
-  (~17 s against ~2 s). `emu` uses `swiftshader_indirect`; set `EMU_GPU=host` for every start if you want speed.
+  (~17 s against ~2 s). `emu` defaults to `EMU_GPU=host` (offloads GLES/Vulkan onto the workstation GPU) and
+  `EMU_CORES=2` with cameras/audio/metrics disabled; set `EMU_GPU=swiftshader_indirect` only on machines
+  without a GPU. Run `emu slim <serial>` once on Play Store AVDs to silence consumer bloat while keeping Play
+  Store and Play Services intact.
 
 ## Measured (Windows PC, Google TV API 34 AVD)
 

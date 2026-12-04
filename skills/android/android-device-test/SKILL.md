@@ -15,12 +15,12 @@ asks — then use the global `headless-emulator` skill (`emu up`), never a windo
 
 ## Pick the driver
 
-- **Known steps** (every tap can be written down, system pickers and permission dialogs included):
-  a **Maestro** flow in `.agents/flows/`, or a **Mobly** test when it needs Python logic or two
-  devices. Fast, no model calls.
-- **Really dynamic** (exploration, bug hunts with no known path, accessibility overlays):
-  **ARTEMIS**. When a run finds a fixed path, save it as a Maestro flow and replay that next time.
-- **Below the UI** (install, grants, logs, files): ADB / `dev.sh`.
+- **Interactive inspection & driving (default when available):** **AndroidWorld MCP** (`androidworld` server). Always use it instead of native `adb` / `emu adb` / `emu shot` for devices, UI tree (`get_ui`), screenshots, tap/swipe/type/keys, apps (`list_apps`/`open_app`/`manage_app`), runtime permissions (`set_permission`), device settings (`set_device_settings`), logs/crashes (`logcat`/`get_last_crash`/`get_work_jobs`), SharedPreferences, and SQLite. `tool-guard` blocks native `adb` equivalents while AndroidWorld MCP is running.
+  - **If AndroidWorld is not running**, start it automatically (`"$env:LOCALAPPDATA\AndroidWorld\AndroidWorld.exe" --mcp` on Windows, `/Applications/AndroidWorld.app/Contents/MacOS/AndroidWorld --mcp` on macOS, `androidworld --mcp` on Linux; closing its GUI window keeps it running in the system tray).
+  - **If AndroidWorld is not installed**, guide the user to install it from `https://github.com/raghavsatyadev/AndroidWorld/releases` (MSI/DMG/DEB), open **Settings › MCP server**, set **Full control**, and click their agent's one-click **Connect** button.
+- **Known repeatable flows** (regression suites, system pickers, multi-device): a **Maestro** flow in `.agents/flows/`, or a **Mobly** test when it needs Python logic or two devices. Fast, no model calls.
+- **Really dynamic** (long exploration, accessibility overlays when Maestro can't run): **ARTEMIS** or **AndroidWorld MCP**. When a run finds a fixed path, save it as a Maestro flow and replay that next time.
+- **Below MCP / fallback** (APK install, `push`/`pull`, `am instrument`, overlay/a11y grants, or when AndroidWorld MCP is off): ADB / `dev.sh`.
 
 ## Maestro
 

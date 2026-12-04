@@ -7,6 +7,7 @@
 #   emu shot <serial> [file]   screenshot PNG (default: emu-<serial>.png in the current folder)
 #   emu web <serial> [port]    browser view with taps, swipes and keys on http://127.0.0.1:<port> (default 8790)
 #   emu pause|resume <serial>  freeze or unfreeze the emulator (paused: near 0% CPU, RAM kept)
+#   emu slim <serial>          disable consumer bloat while keeping Play Store, GMS, Chrome & Gboard
 #   emu down <serial>          stop it; quick boot saves its state, so the next up restores it
 #   emu idle [pause] [stop]    keep running: pause after <pause> idle minutes (5), stop after <stop> (30)
 set -eu
@@ -37,9 +38,11 @@ case "$cmd" in
     port="${2:-5554}"
     while adb devices | grep -q "^emulator-$port"; do port=$((port + 2)); done
     serial="emulator-$port"
-    # swiftshader: works with no GPU window; set EMU_GPU=host for speed on a PC with a GPU.
+    # host GPU offloads GLES/Vulkan onto the workstation GPU (avoids CPU Lavapipe/SwiftShader spikes).
+    # Set EMU_GPU=swiftshader_indirect only on headless servers without a GPU.
     nohup emulator -avd "$avd" -port "$port" -no-window -no-audio -no-boot-anim \
-      -gpu "${EMU_GPU:-swiftshader_indirect}" ${EMU_ARGS:-} >"$dir/$serial.log" 2>&1 &
+      -camera-back none -camera-front none -no-metrics \
+      -cores "${EMU_CORES:-2}" -gpu "${EMU_GPU:-host}" ${EMU_ARGS:-} >"$dir/$serial.log" 2>&1 &
     adb -s "$serial" wait-for-device
     for _ in $(seq 1 180); do
       [ "$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
@@ -61,6 +64,24 @@ case "$cmd" in
   web) need "${1:-}"; resume "$1"; exec node "$here/emu-web.mjs" "$1" "${2:-8790}" "$dir" ;;
   pause) need "${1:-}"; adb -s "$1" emu avd stop >/dev/null; touch "$dir/$1.paused"; echo "paused $1" ;;
   resume) need "${1:-}"; resume "$1"; echo "resumed $1" ;;
+  slim)
+    need "${1:-}"; resume "$1"; s="$1"
+    # Keep Play Store (com.android.vending), Play Services (gms/gsf), Chrome/WebView, Settings, Gboard.
+    for pkg in \
+      com.google.android.youtube com.google.android.apps.youtube.music \
+      com.google.android.apps.photos com.google.android.apps.maps \
+      com.google.android.apps.docs com.google.android.apps.wellbeing \
+      com.google.android.apps.safetyhub com.google.android.feedback \
+      com.google.android.marvin.talkback com.google.android.projection.gearhead \
+      com.google.android.calendar com.google.android.contacts \
+      com.google.android.dialer com.google.android.apps.messaging \
+      com.google.android.apps.restore com.google.android.googlequicksearchbox \
+      com.android.camera2; do
+      adb -s "$s" shell pm disable-user --user 0 "$pkg" >/dev/null 2>&1 || true
+    done
+    adb -s "$s" shell settings put global ambient_enabled 0 >/dev/null 2>&1 || true
+    adb -s "$s" shell settings put global stay_on_while_plugged_in 3 >/dev/null 2>&1 || true
+    echo "slimmed $s (Play Store & GMS preserved)" ;;
   down)
     need "${1:-}"; resume "$1"; adb -s "$1" emu kill >/dev/null || true
     # Saving the snapshot takes a few seconds; wait until it is gone so a next up does not find it.

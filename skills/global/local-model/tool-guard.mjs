@@ -29,6 +29,7 @@
 // LOCAL_MODEL_ENFORCE=0 in the environment, or LM_ENFORCE=0 in one command.
 // LOCAL_MODEL_ENFORCE_LINES (default 30) is the line limit. One line per deny or note in usage.log.
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { canAnswer, usage } from "./lm-client.mjs";
@@ -160,7 +161,93 @@ const FIX = {
   "adb-input-unicode": (ex) =>
     `\`${ex}\` fails on non-ASCII or multiline text (adb input text is single-line ASCII only).\n` +
     `Use AndroidWorld MCP \`type_text\` or \`dev.sh text\` (clipboard-backed UTF-8 injection). Bypass once: \`LM_ENFORCE=0 ...\`.`,
+  "androidworld-mcp": (ex, toolName) =>
+    `AndroidWorld MCP is running — use AndroidWorld MCP \`${toolName}\` instead of raw \`${ex}\`.\n` +
+    `Bypass once if AndroidWorld cannot handle this case: \`LM_ENFORCE=0 ${ex}\`.`,
 };
+
+// Detect whether AndroidWorld's local MCP server is currently listening (from ~/.androidworld/state.json).
+function tcpOpen(port, ms = 120) {
+  return new Promise((resolve) => {
+    const sock = net.createConnection({ host: "127.0.0.1", port });
+    const done = (ok) => {
+      sock.removeAllListeners();
+      sock.destroy();
+      resolve(ok);
+    };
+    sock.setTimeout(ms, () => done(false));
+    sock.once("connect", () => done(true));
+    sock.once("error", () => done(false));
+  });
+}
+
+async function androidWorldMcpState() {
+  if (env.ANDROIDWORLD_MCP_ENFORCE === "0") return { active: false, readOnly: false };
+  if (env.ANDROIDWORLD_MCP_ENFORCE === "1") return { active: true, readOnly: false };
+  if (env.ANDROIDWORLD_MCP_ENFORCE === "readonly") return { active: true, readOnly: true };
+  try {
+    const stateFile = path.join(os.homedir(), ".androidworld", "state.json");
+    const st = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+    const access = String(st.mcpAccess || "Off");
+    const port = Number(st.mcpPort || 0);
+    if (access === "Off" || !Number.isInteger(port) || port <= 0) return { active: false, readOnly: false };
+    const listening = await tcpOpen(port);
+    return { active: listening, readOnly: access === "ReadOnly" };
+  } catch {
+    return { active: false, readOnly: false };
+  }
+}
+
+// Native adb / emu commands that have a direct AndroidWorld MCP equivalent.
+function androidWorldReplacement(st) {
+  const { cmd, args } = st;
+  if (cmd !== "adb" && cmd !== "emu") return null;
+  const words = args.join(" ").split(/\s+/).filter(Boolean);
+  if (cmd === "emu") {
+    if (words[0] === "shot") return { tool: "screenshot (or get_ui for text/refs)", readOnly: true };
+    if (words[0] !== "adb") return null;
+  }
+  const has = (a, b) => {
+    const i = words.indexOf(a);
+    return i >= 0 && (b === undefined || words[i + 1] === b);
+  };
+  if (words.includes("devices") && !words.includes("shell")) return { tool: "list_devices", readOnly: true };
+  if (words.includes("screencap")) return { tool: "screenshot (or get_ui for text/refs)", readOnly: true };
+  if (words.includes("uninstall") && !words.includes("shell")) return { tool: "manage_app", readOnly: false };
+  if (has("input", "tap")) return { tool: "tap", readOnly: false };
+  if (has("input", "swipe") || has("input", "draganddrop") || has("input", "roll")) return { tool: "swipe", readOnly: false };
+  if (has("input", "text")) return { tool: "type_text", readOnly: false };
+  if (has("input", "keyevent")) return { tool: "press_key", readOnly: false };
+  if (has("am", "start") || words.includes("monkey")) return { tool: "open_app", readOnly: false };
+  if (has("am", "force-stop") || has("pm", "clear")) return { tool: "manage_app", readOnly: false };
+  if (has("pm", "list") && words[words.indexOf("list") + 1] === "packages") return { tool: "list_apps", readOnly: true };
+  if (has("pm", "grant") || has("pm", "revoke")) return { tool: "set_permission", readOnly: false };
+  if (has("dumpsys", "jobscheduler")) return { tool: "get_work_jobs", readOnly: true };
+  if (has("settings", "put") || has("wm", "density") || (has("cmd", "uimode") && words.includes("night")))
+    return { tool: "set_device_settings", readOnly: false };
+  const lcIdx = words.indexOf("logcat");
+  if (lcIdx >= 0) {
+    const after = words.slice(lcIdx + 1);
+    const bIdx = after.indexOf("-b");
+    if (bIdx >= 0 && after[bIdx + 1] === "crash") return { tool: "get_last_crash", readOnly: true };
+    if (after.some((x) => x === "-d" || x === "--dump" || /^-[a-zA-Z]*d[a-zA-Z]*$/.test(x)))
+      return { tool: "logcat (or get_last_crash for crashes)", readOnly: true };
+  }
+  return null;
+}
+
+function findAndroidWorldReplacement(pipelines) {
+  for (const pipe of pipelines)
+    for (const st of pipe) {
+      if (st.inner.length) {
+        const hit = findAndroidWorldReplacement(st.inner);
+        if (hit) return hit;
+      }
+      const rep = androidWorldReplacement(st);
+      if (rep) return { ...rep, st };
+    }
+  return null;
+}
 
 // Slow / brittle raw Android UI commands that should go through AndroidWorld MCP or dev.sh.
 function slowAndroidUi(st) {
@@ -288,6 +375,13 @@ if (event === "PreToolUse") {
     if (!command || bypass) process.exit(0);
     const uiHit = findSlowAndroidUi(pipelines);
     if (uiHit) await deny(uiHit.kind, command, FIX[uiHit.kind](short([uiHit.st.cmd, ...uiHit.st.args].join(" "))), false);
+    const awHit = findAndroidWorldReplacement(pipelines);
+    if (awHit) {
+      const aw = await androidWorldMcpState();
+      if (aw.active && (awHit.readOnly || !aw.readOnly)) {
+        await deny("androidworld-mcp", command, FIX["androidworld-mcp"](short([awHit.st.cmd, ...awHit.st.args].join(" ")), awHit.tool), false);
+      }
+    }
     const hit = findDump(pipelines);
     if (hit) await deny(hit.kind, command, FIX[hit.kind](short([hit.st.cmd, ...hit.st.args].join(" "))));
   } else if (tool === "Read" && isLog(ti.file_path)) {
