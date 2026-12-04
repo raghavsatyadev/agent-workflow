@@ -101,8 +101,13 @@ When an app uses full-screen container transforms (`SharedTransitionLayout` + `s
    )
    val navigationEventState = rememberNavigationEventState(sceneState)
    NavigationBackHandler(sceneState, navigationEventState, onBackCompleted = onBack)
+   val transitionState = navigationEventState.transitionState
+   // Only finger-tracked edge swipes (EDGE_LEFT / EDGE_RIGHT) suppress sharedBounds.
+   // Never suppress on EDGE_NONE (hardware / 3-button Back on Android 16+): hardware Back must
+   // play the exact same software Back container transform as the in-app back arrow.
    val inPredictiveBack =
-     navigationEventState.transitionState is NavigationEventTransitionState.InProgress
+     transitionState is NavigationEventTransitionState.InProgress &&
+       transitionState.latestEvent.swipeEdge != NavigationEvent.EDGE_NONE
    ```
 2. Provide `inPredictiveBack` down (e.g., via a `CompositionLocal`) to your `sharedContainer` / `sharedContent` modifiers.
 3. Suppress `sharedBounds` / `sharedElement` from the moment `inPredictiveBack` becomes `true` until `!inPredictiveBack && !visibility.transition.isRunning` (so suppression stays active through the commit/cancel finish animation and resets cleanly with zero timers).
