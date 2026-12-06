@@ -13,75 +13,36 @@
   <main class="shell">
     <header class="hero">
       <div>
-        <div class="eyebrow">T3 Code · Cross-Provider Dispatch</div>
+        <div class="eyebrow">T3 Code · Interactive Pipeline Dispatch</div>
         <h1>Cross-Delegate</h1>
-        <p class="lead-copy">Plan &amp; review with whichever model you picked; route Easy, Medium, and Hard implementation to any provider &amp; model.</p>
+        <p class="lead-copy">Pick a starting provider below to customize its Plan → Implement → Review timeline, Auto fallbacks, and billing limits.</p>
       </div>
       <div class="hero-tools">
-        <button class="chip chip-btn" id="ollamaChip" type="button" title="Refresh local Ollama models">Ollama: checking…</button>
+        <button class="chip chip-btn" id="ollamaChip" type="button" title="Refresh local Ollama models and live quotas">Ollama: checking…</button>
         <button class="theme-btn" id="themeBtn" type="button">Theme</button>
       </div>
     </header>
 
     <div id="errorBanner" role="alert"></div>
 
-    <section class="flow-strip" aria-label="Delegation loop">
-      <div class="flow-node active">
-        <span class="flow-step">01 · Plan</span>
-        <span class="flow-label">Selected dropdown model</span>
-      </div>
-      <span class="flow-arrow" aria-hidden="true">→</span>
-      <div class="flow-node">
-        <span class="flow-step">02 · Implement</span>
-        <span class="flow-label" id="flowSummary">Routed by tier</span>
-      </div>
-      <span class="flow-arrow" aria-hidden="true">→</span>
-      <div class="flow-node">
-        <span class="flow-step">03 · Review &amp; Verify</span>
-        <span class="flow-label" id="reviewSummary">Lead inspects diff</span>
-      </div>
-    </section>
+    <nav class="provider-tabs" id="providerTabs" aria-label="Starting provider pipelines"></nav>
 
-    <section class="controls-band" aria-label="Behavior controls">
-      <div class="switch-grid">
+    <section class="workspace" id="workspace" aria-label="Active provider pipeline"></section>
+
+    <section class="global-band" aria-label="Global guardrails">
+      <div class="global-row">
         <label class="m3-switch"><input type="checkbox" id="enabled" /><span class="track"><span class="thumb"></span></span><span>Cross-delegate</span></label>
-        <label class="m3-switch"><input type="checkbox" id="autoReview" /><span class="track"><span class="thumb"></span></span><span>Lead diff review</span></label>
+        <label class="m3-switch"><input type="checkbox" id="autoReview" /><span class="track"><span class="thumb"></span></span><span>Auto review</span></label>
         <label class="m3-switch"><input type="checkbox" id="councilReview" /><span class="track"><span class="thumb"></span></span><span>Council review</span></label>
         <label class="m3-switch"><input type="checkbox" id="skipUnitTests" /><span class="track"><span class="thumb"></span></span><span>Skip unit-test TDD</span></label>
+        <label class="m3-switch"><input type="checkbox" id="pauseWithPlanKeeper" /><span class="track"><span class="thumb"></span></span><span>Pause via plan-keeper</span></label>
       </div>
-      <div class="seg-group" role="group" aria-label="Default isolation">
-        <button type="button" class="seg-btn" data-iso="shared" aria-pressed="true">Shared checkout</button>
-        <button type="button" class="seg-btn" data-iso="worktree" aria-pressed="false">Isolated worktree</button>
+      <div class="global-row">
+        <div class="inline-ctrl"><span class="ctrl-label">Warn below</span><div id="minQuotaSlot"></div></div>
+        <div class="inline-ctrl"><span class="ctrl-label">Unresponsive</span><div id="maxFailSlot"></div></div>
+        <span class="path-label" id="configPath">~/.agents/cross-delegate.json</span>
       </div>
     </section>
-
-    <section class="quota-band" aria-label="Quota and health guardrails">
-      <div class="quota-header">
-        <div>
-          <h2 class="band-title">Quota &amp; Health Guardrails</h2>
-          <p class="band-sub">Choose each provider's billing limit type. Live meters appear automatically when available.</p>
-        </div>
-        <div class="quota-top">
-          <div class="quota-inline">
-            <span class="quota-label">Warn below</span>
-            <div id="minQuotaSlot"></div>
-          </div>
-          <div class="quota-inline">
-            <span class="quota-label">Unresponsive</span>
-            <div id="maxFailSlot"></div>
-          </div>
-          <label class="m3-switch"><input type="checkbox" id="pauseWithPlanKeeper" /><span class="track"><span class="thumb"></span></span><span>Pause via plan-keeper</span></label>
-        </div>
-      </div>
-      <div class="provider-grid" id="planChips" aria-label="Provider plan limits"></div>
-    </section>
-
-    <div class="section-bar">
-      <span class="path-label" id="configPath">~/.agents/cross-delegate.json</span>
-      <button class="btn tonal sm" id="addRuleBtn" type="button">+ Add routing rule</button>
-    </div>
-
-    <section class="worlds" id="rulesGrid" aria-label="Routing rules"></section>
   </main>
 
   <div class="dock" role="region" aria-label="Save actions">
@@ -90,6 +51,6 @@
     <button class="btn primary" id="saveBtn" type="button">Save changes</button>
   </div>
 
-  <script src="/ui.js" defer></script>
+  <script type="module" src="/ui.js"></script>
 </body>
 </html>

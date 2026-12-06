@@ -18,6 +18,7 @@ const STATIC_ASSETS = {
   "/": { file: "ui.html", type: "text/html; charset=utf-8" },
   "/index.html": { file: "ui.html", type: "text/html; charset=utf-8" },
   "/ui.css": { file: "ui.css", type: "text/css; charset=utf-8" },
+  "/ui-components.js": { file: "ui-components.js", type: "application/javascript; charset=utf-8" },
   "/ui.js": { file: "ui.js", type: "application/javascript; charset=utf-8" }
 };
 

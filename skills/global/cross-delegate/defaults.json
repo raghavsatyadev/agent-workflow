@@ -21,18 +21,24 @@
   "rules": [
     {
       "leadProvider": "antigravity",
+      "isolation": "shared",
+      "plan": { "mode": "auto" },
+      "review": { "mode": "auto" },
       "tiers": {
         "easy": {
+          "mode": "custom",
           "provider": "claudeAgent",
           "model": "claude-haiku-5-5",
           "options": { "effort": "medium" }
         },
         "medium": {
+          "mode": "custom",
           "provider": "claudeAgent",
           "model": "claude-sonnet-5-5",
           "options": { "effort": "high" }
         },
         "hard": {
+          "mode": "custom",
           "provider": "claudeAgent",
           "model": "claude-opus-5-5",
           "options": { "effort": "high" }
@@ -41,18 +47,24 @@
     },
     {
       "leadProvider": "claudeAgent",
+      "isolation": "shared",
+      "plan": { "mode": "auto" },
+      "review": { "mode": "auto" },
       "tiers": {
         "easy": {
+          "mode": "custom",
           "provider": "antigravity",
           "model": "gemini-4-hydrogen",
           "options": { "thought_level": "low" }
         },
         "medium": {
+          "mode": "custom",
           "provider": "antigravity",
           "model": "gemini-4-hydrogen",
           "options": { "thought_level": "high" }
         },
         "hard": {
+          "mode": "custom",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "options": { "thought_level": "high" }

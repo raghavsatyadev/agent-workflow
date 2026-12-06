@@ -1,0 +1,113 @@
+export const OPTION_LABELS = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "XHigh",
+  max: "Max",
+  ultrathink: "Ultrathink",
+  false: "Off",
+  true: "On"
+};
+
+export const PLAN_ITEMS = [
+  { value: "windowed", label: "5h / Rolling limit" },
+  { value: "none", label: "No 5h limit (API)" },
+  { value: "unlimited", label: "Unlimited (Local GPU)" }
+];
+
+const CHEVRON_SVG = `<svg class="m3-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5.5 7.75 10 12.25l4.5-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const CHECK_SVG = `<svg class="m3-check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10.5 8.2 14.2 15.5 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+export function closeAllMenus(except = null) {
+  for (const el of document.querySelectorAll(".m3-select.open")) {
+    if (el === except) continue;
+    el.classList.remove("open");
+    el.querySelector(".m3-select-btn")?.setAttribute("aria-expanded", "false");
+  }
+}
+
+document.addEventListener("click", (e) => { if (!e.target.closest(".m3-select")) closeAllMenus(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAllMenus(); });
+
+export function initTheme(btnId) {
+  const btn = document.getElementById(btnId);
+  const saved = localStorage.getItem("cd-theme");
+  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const apply = (mode) => {
+    document.documentElement.dataset.theme = mode;
+    btn.textContent = mode === "dark" ? "Light mode" : "Dark mode";
+  };
+  apply(saved || (prefersDark ? "dark" : "light"));
+  btn.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    localStorage.setItem("cd-theme", next);
+    apply(next);
+  });
+}
+
+export function createM3Select({ ariaLabel, items, value, onChange }) {
+  const wrap = document.createElement("div");
+  wrap.className = "m3-select";
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "m3-select-btn";
+  btn.setAttribute("role", "combobox");
+  btn.setAttribute("aria-haspopup", "listbox");
+  btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-label", ariaLabel);
+
+  const labelEl = document.createElement("span");
+  labelEl.className = "m3-select-label";
+  const cur = items.find((i) => i.value === value) || { value, label: value || items[0]?.label || "Select" };
+  labelEl.textContent = cur.label;
+  btn.append(labelEl);
+  btn.insertAdjacentHTML("beforeend", CHEVRON_SVG);
+
+  const menu = document.createElement("div");
+  menu.className = "m3-menu";
+  menu.setAttribute("role", "listbox");
+  menu.setAttribute("aria-label", ariaLabel);
+
+  for (const item of items) {
+    const opt = document.createElement("button");
+    opt.type = "button";
+    opt.className = "m3-opt";
+    opt.setAttribute("role", "option");
+    opt.setAttribute("aria-selected", String(item.value === cur.value));
+    opt.innerHTML = `<span>${item.label}</span>${CHECK_SVG}`;
+    opt.addEventListener("click", () => {
+      closeAllMenus();
+      btn.focus();
+      onChange(item.value);
+    });
+    menu.appendChild(opt);
+  }
+
+  btn.addEventListener("click", () => {
+    const willOpen = !wrap.classList.contains("open");
+    closeAllMenus(willOpen ? wrap : null);
+    wrap.classList.toggle("open", willOpen);
+    btn.setAttribute("aria-expanded", String(willOpen));
+  });
+
+  wrap.append(btn, menu);
+  return wrap;
+}
+
+export function createSegGroup(options, value, onChange, ariaLabel) {
+  const group = document.createElement("div");
+  group.className = "seg-group";
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", ariaLabel);
+  for (const opt of options) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "seg-btn";
+    b.textContent = opt.label;
+    b.setAttribute("aria-pressed", String(opt.value === value));
+    b.addEventListener("click", () => onChange(opt.value));
+    group.appendChild(b);
+  }
+  return group;
+}

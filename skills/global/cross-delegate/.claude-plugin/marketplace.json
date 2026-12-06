@@ -12,7 +12,7 @@
       "name": "cross-delegate",
       "source": "./",
       "description": "Bidirectional Planner, Implementer, and Reviewer orchestration for T3 Code across Antigravity and Claude Code CLI. Configure via /cross-delegate-settings or the local M3E web UI.",
-      "version": "1.3.0"
+      "version": "1.4.0"
     }
   ]
 }

@@ -32,23 +32,41 @@ function mergeQuota(rawQuota, defQuota) {
   };
 }
 
-function dedupeRules(rules) {
+function normalizeRule(r, defaultIso) {
+  const tiers = {};
+  for (const k of ["easy", "medium", "hard"]) {
+    const t = r.tiers?.[k] || {};
+    tiers[k] = { mode: t.mode || "custom", ...t };
+  }
+  return {
+    leadProvider: r.leadProvider,
+    isolation: r.isolation || defaultIso || "shared",
+    plan: r.plan || { mode: "auto" },
+    review: r.review || { mode: "auto" },
+    tiers
+  };
+}
+
+function dedupeRules(rules, defaultIso) {
   const seen = new Set();
-  return rules.filter((r) => {
-    if (!r?.leadProvider || seen.has(r.leadProvider)) return false;
-    seen.add(r.leadProvider);
-    return true;
-  });
+  return rules
+    .filter((r) => {
+      if (!r?.leadProvider || seen.has(r.leadProvider)) return false;
+      seen.add(r.leadProvider);
+      return true;
+    })
+    .map((r) => normalizeRule(r, defaultIso));
 }
 
 function migrateLegacy(raw, defaults) {
   if (!raw || typeof raw !== "object") return defaults;
+  const iso = raw.defaultIsolation || defaults.defaultIsolation;
   if (Array.isArray(raw.rules) && raw.rules.length) {
     return {
       ...defaults,
       ...raw,
       quota: mergeQuota(raw.quota, defaults.quota),
-      rules: dedupeRules(raw.rules)
+      rules: dedupeRules(raw.rules, iso)
     };
   }
   // Migrate v1 fromAntigravity / fromClaude into dynamic rules[]
