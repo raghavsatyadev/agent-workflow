@@ -1,7 +1,7 @@
 /* Mobile / narrow-screen overrides. Loaded after ui.css; desktop (>768px) is untouched. */
 @media (max-width: 768px) {
-  html, body { overflow-x: hidden; max-width: 100%; }
-  body { padding: 16px 12px 108px; }
+  html, body { overflow-x: clip; max-width: 100%; }
+  body { padding: 16px 12px 132px; }
   .shell, .shell > * { min-width: 0; max-width: 100%; }
   .lead-copy, .ws-sub, .auto-note, .settings-titles p { overflow-wrap: anywhere; }
   .nowrap { white-space: normal; }
@@ -14,10 +14,10 @@
   .chip, .theme-btn { min-height: 44px; flex: 1 1 140px; justify-content: center; }
   .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  /* Provider tabs: horizontal scroll strip instead of wrapping overflow */
+  /* Provider tabs: horizontal scroll strip, single-line pills */
   .provider-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-inline: -12px; padding: 2px 12px 6px; }
   .provider-tabs::-webkit-scrollbar { display: none; }
-  .prov-tab { flex: 0 0 auto; min-height: 44px; }
+  .prov-tab { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
 
   /* Workspace + timeline */
   .workspace { padding: 14px; border-radius: 22px; gap: 14px; }
@@ -41,10 +41,12 @@
 
   /* Settings cards */
   .settings-card { padding: 16px; border-radius: 22px; }
-  .setting-row { flex-wrap: wrap; min-height: 44px; padding: 8px 0; }
-  .setting-label-wrap { flex: 1 1 140px; }
-  .setting-ctrl { flex: 1 1 140px; max-width: none; }
-  .m3-switch { min-height: 44px; }
+  .setting-row { flex-wrap: wrap; align-items: center; min-height: 44px; padding: 10px 0; gap: 8px 12px; }
+  .setting-label-wrap { flex: 1 1 160px; min-width: 0; }
+  .setting-ctrl { flex: 1 1 160px; max-width: none; }
+  .setting-row:has(.m3-switch) { flex-wrap: nowrap; justify-content: space-between; }
+  .setting-row:has(.m3-switch) .setting-label-wrap { flex: 1 1 auto; }
+  .m3-switch { flex: 0 0 auto; min-height: 44px; }
   .info-btn { min-width: 32px; min-height: 32px; }
   .info-tip, .info-wrap.align-left .info-tip, .info-wrap.align-right .info-tip { max-width: min(280px, calc(100vw - 40px)); }
 
@@ -64,23 +66,24 @@
   /* Banners + dock */
   #errorBanner { overflow-wrap: anywhere; }
   .tab-lock { flex-direction: column; align-items: stretch; }
-  .dock { left: 12px; right: 12px; bottom: 12px; transform: none; max-width: none; width: auto; padding: 8px 8px 8px 14px; gap: 8px; }
+  .dock { left: 12px; right: 12px; bottom: 12px; transform: none; max-width: none; width: auto; border-radius: 22px; padding: 10px 12px 10px 16px; gap: 8px; }
   #status { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .dock .btn, .btn, .btn.sm { min-height: 44px; padding: 10px 16px; }
 }
 
 @media (max-width: 480px) {
-  body { padding: 12px 10px 112px; }
+  body { padding: 12px 10px 140px; }
   h1 { font-size: 1.5rem; }
   .eyebrow { font-size: 0.66rem; }
   .workspace { padding: 12px; border-radius: 18px; }
   .stage { padding: 12px; }
   .settings-card, .an-kpi, .an-chart, .an-card { padding: 14px; border-radius: 18px; }
   .field-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .setting-row { flex-direction: column; align-items: stretch; gap: 8px; }
-  .setting-ctrl { flex-basis: auto; }
+  .setting-row:not(:has(.m3-switch)) { flex-direction: column; align-items: stretch; gap: 6px; }
+  .setting-row:not(:has(.m3-switch)) .setting-label-wrap,
+  .setting-row:not(:has(.m3-switch)) .setting-ctrl { flex: 0 0 auto; width: 100%; }
   .kpi-grid { grid-template-columns: minmax(0, 1fr); }
-  .dock { flex-wrap: wrap; justify-content: flex-end; }
-  #status { flex-basis: 100%; }
+  .dock { flex-wrap: wrap; justify-content: flex-end; border-radius: 20px; padding: 12px 14px; }
+  #status { flex-basis: 100%; padding-left: 2px; }
   .dock .btn { flex: 1 1 0; }
 }
