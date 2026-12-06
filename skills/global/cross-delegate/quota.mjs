@@ -61,22 +61,49 @@ function readClaudeQuotaEnv() {
   }
 }
 
-function fetchAgyQuotaJson(timeoutMs = 2500) {
+function parseAgyUsageJson(parsed) {
+  const groups = parsed?.command?.data?.groups;
+  if (Array.isArray(groups)) {
+    const gemini = groups.find((g) => /gemini/i.test(g.name || "")) || groups[0];
+    const buckets = (gemini?.buckets || []).filter((b) => !b.disabled && typeof b.remaining_fraction === "number");
+    if (buckets.length) {
+      const normalized = buckets.map((b) => ({
+        id: b.id || b.window,
+        label: b.window === "5h" ? "5-hour" : b.window === "weekly" ? "Weekly" : (b.name || b.window),
+        remainingPct: Math.max(0, Math.min(100, Math.round(b.remaining_fraction * 100))),
+        resetsAt: b.reset_time || null
+      }));
+      const tightest = normalized.reduce((a, b) => (b.remainingPct < a.remainingPct ? b : a), normalized[0]);
+      return {
+        remainingPct: tightest.remainingPct,
+        resetsAt: tightest.resetsAt,
+        buckets: normalized,
+        source: "agy-usage-json"
+      };
+    }
+  }
+  const pct = parsed?.remainingPct ?? parsed?.remaining_pct ?? (
+    typeof parsed?.usedPct === "number" ? 100 - parsed.usedPct :
+    typeof parsed?.used_percentage === "number" ? 100 - parsed.used_percentage : null
+  );
+  if (typeof pct !== "number" || !Number.isFinite(pct)) return null;
+  return {
+    remainingPct: Math.max(0, Math.min(100, Math.round(pct))),
+    resetsAt: parsed.resetsAt || parsed.resets_at || null,
+    source: "agy-usage-json"
+  };
+}
+
+function fetchAgyQuotaJson(timeoutMs = 8000) {
+  const cleanEnv = { ...process.env };
+  for (const k of Object.keys(cleanEnv)) {
+    if (/^(ANTIGRAVITY_|AGY_|GEMINI_HOME)/.test(k)) delete cleanEnv[k];
+  }
   return new Promise((resolve) => {
-    execFile("agy", ["usage", "--json"], { timeout: timeoutMs, windowsHide: true }, (err, stdout) => {
+    execFile("agy", ["usage", "--json"], { timeout: timeoutMs, windowsHide: true, env: cleanEnv }, (err, stdout) => {
       if (err || !stdout) return resolve(null);
       try {
-        const parsed = JSON.parse(stdout);
-        const pct = parsed.remainingPct ?? parsed.remaining_pct ?? (
-          typeof parsed.usedPct === "number" ? 100 - parsed.usedPct :
-          typeof parsed.used_percentage === "number" ? 100 - parsed.used_percentage : null
-        );
-        if (typeof pct !== "number" || !Number.isFinite(pct)) return resolve(null);
-        resolve({
-          remainingPct: Math.max(0, Math.min(100, Math.round(pct))),
-          resetsAt: parsed.resetsAt || parsed.resets_at || null,
-          source: "agy-usage-json"
-        });
+        resolve(parseAgyUsageJson(JSON.parse(stdout)));
       } catch {
         resolve(null);
       }
@@ -202,6 +229,7 @@ export async function getQuotaSnapshot({ force = false } = {}) {
         remainingPct: entry.remainingPct,
         usedPct: 100 - entry.remainingPct,
         resetsAt: entry.resetsAt || null,
+        buckets: Array.isArray(entry.buckets) ? entry.buckets : null,
         stale: entry.updatedAt ? (now - entry.updatedAt) > STALE_SECONDS * 1000 : false,
         source: entry.source || "recorded"
       };

@@ -114,21 +114,30 @@ function buildPacedLimits(quotaSnap, catalog) {
   for (const [id, p] of Object.entries(quotaSnap?.providers || {})) {
     const meta = catalog[id] || { label: id, tone: "slate" };
     const color = PROVIDER_COLORS[id] || PROVIDER_COLORS.ollama;
-    const pct = p.unlimited ? 100 : (typeof p.remainingPct === "number" ? p.remainingPct : null);
-    const resetStr = fmtReset(p.resetsAt);
-    const row = document.createElement("div");
-    row.className = "limit-row";
-    row.innerHTML = `
-      <div class="limit-meta">
-        <span class="limit-name"><span class="dot" style="background:${color}"></span>${meta.label}</span>
-        <span class="limit-val">${pct !== null ? `<strong>${pct}%</strong> left` : (p.planType === "none" ? "No 5h cap" : "No live meter")}</span>
-      </div>
-      <div class="paced-track">
-        ${pct !== null ? `<div class="paced-fill" style="width:${Math.max(2, pct)}%;background:${color}"></div>` : ""}
-        ${resetStr ? `<span class="reset-pill">↻ ${resetStr}</span>` : ""}
-      </div>
-    `;
-    list.appendChild(row);
+    const rows = Array.isArray(p.buckets) && p.buckets.length
+      ? p.buckets.map((b) => ({ name: `${meta.label} · ${b.label}`, pct: b.remainingPct, resetsAt: b.resetsAt }))
+      : [{
+          name: meta.label,
+          pct: p.unlimited ? 100 : (typeof p.remainingPct === "number" ? p.remainingPct : null),
+          resetsAt: p.resetsAt
+        }];
+
+    for (const r of rows) {
+      const resetStr = fmtReset(r.resetsAt);
+      const row = document.createElement("div");
+      row.className = "limit-row";
+      row.innerHTML = `
+        <div class="limit-meta">
+          <span class="limit-name"><span class="dot" style="background:${color}"></span>${r.name}</span>
+          <span class="limit-val">${r.pct !== null ? `<strong>${r.pct}%</strong> left` : (p.planType === "none" ? "No 5h cap" : "No live meter")}</span>
+        </div>
+        <div class="paced-track">
+          ${r.pct !== null ? `<div class="paced-fill" style="width:${Math.max(2, r.pct)}%;background:${color}"></div>` : ""}
+          ${resetStr ? `<span class="reset-pill">↻ ${resetStr}</span>` : ""}
+        </div>
+      `;
+      list.appendChild(row);
+    }
   }
   wrap.appendChild(list);
   return wrap;
