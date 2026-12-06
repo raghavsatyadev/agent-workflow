@@ -107,7 +107,7 @@ export function ensureConfigFile() {
   return loadConfig();
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && path.basename(process.argv[1]) === "config.mjs") {
   const cmd = process.argv[2] || "get";
   if (cmd === "get") {
     console.log(JSON.stringify(loadConfig(), null, 2));
