@@ -160,7 +160,7 @@ async function listen(tryPort) {
   server.listen(tryPort, "127.0.0.1", () => {
     const addr = server.address();
     const boundUrl = `http://127.0.0.1:${addr.port}`;
-    console.log(`cross-delegate settings UI: ${boundUrl}`);
+    console.log(`agent-workflow console: ${boundUrl}`);
     console.log(`config file: ${CONFIG_PATH}`);
     if (openBrowser && !isSidecar) openUrl(boundUrl);
   });
@@ -170,6 +170,8 @@ listen(port);
 
 for (const sig of ["SIGINT", "SIGTERM"]) {
   process.on(sig, () => {
-    server.close(() => process.exit(0));
+    server.closeAllConnections?.();
+    server.close();
+    process.exit(0);
   });
 }
