@@ -46,6 +46,79 @@ const OPTION_LABELS = {
   ultrathink: "Ultrathink"
 };
 
+const CHEVRON_SVG = `<svg class="m3-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5.5 7.75 10 12.25l4.5-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const CHECK_SVG = `<svg class="m3-check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10.5 8.2 14.2 15.5 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+function closeAllMenus(except = null) {
+  for (const el of document.querySelectorAll(".m3-select.open")) {
+    if (el === except) continue;
+    el.classList.remove("open");
+    el.querySelector(".m3-select-btn")?.setAttribute("aria-expanded", "false");
+  }
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".m3-select")) closeAllMenus();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeAllMenus();
+});
+
+function createM3Select({ ariaLabel, items, value, onChange }) {
+  const wrap = document.createElement("div");
+  wrap.className = "m3-select";
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "m3-select-btn";
+  btn.setAttribute("role", "combobox");
+  btn.setAttribute("aria-haspopup", "listbox");
+  btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-label", ariaLabel);
+
+  const labelEl = document.createElement("span");
+  labelEl.className = "m3-select-label";
+  const currentItem = items.find((i) => i.value === value) || items[0];
+  labelEl.textContent = currentItem.label;
+  btn.append(labelEl);
+  btn.insertAdjacentHTML("beforeend", CHEVRON_SVG);
+
+  const menu = document.createElement("div");
+  menu.className = "m3-menu";
+  menu.setAttribute("role", "listbox");
+  menu.setAttribute("aria-label", ariaLabel);
+
+  for (const item of items) {
+    const opt = document.createElement("button");
+    opt.type = "button";
+    opt.className = "m3-opt";
+    opt.setAttribute("role", "option");
+    opt.setAttribute("aria-selected", String(item.value === currentItem.value));
+    opt.innerHTML = `<span>${item.label}</span>${CHECK_SVG}`;
+    opt.addEventListener("click", () => {
+      labelEl.textContent = item.label;
+      for (const sibling of menu.querySelectorAll(".m3-opt")) {
+        sibling.setAttribute("aria-selected", String(sibling === opt));
+      }
+      closeAllMenus();
+      btn.focus();
+      onChange(item.value);
+    });
+    menu.appendChild(opt);
+  }
+
+  btn.addEventListener("click", () => {
+    const willOpen = !wrap.classList.contains("open");
+    closeAllMenus(willOpen ? wrap : null);
+    wrap.classList.toggle("open", willOpen);
+    btn.setAttribute("aria-expanded", String(willOpen));
+  });
+
+  wrap.append(btn, menu);
+  return wrap;
+}
+
 function buildRows(containerId, dirKey, providerKey) {
   const container = document.getElementById(containerId);
   container.innerHTML = "";
@@ -68,33 +141,25 @@ function buildRows(containerId, dirKey, providerKey) {
     badge.className = "tier-badge";
     badge.textContent = tier;
 
-    const modelSel = document.createElement("select");
-    modelSel.setAttribute("aria-label", `${dirKey} ${tier} model`);
-    for (const m of meta.models) {
-      const opt = document.createElement("option");
-      opt.value = m.id;
-      opt.textContent = m.label;
-      if (m.id === cur.model) opt.selected = true;
-      modelSel.appendChild(opt);
-    }
-    modelSel.addEventListener("change", () => {
-      state[dirKey][tier].model = modelSel.value;
-      markDirty();
+    const modelSel = createM3Select({
+      ariaLabel: `${dirKey} ${tier} model`,
+      items: meta.models.map((m) => ({ value: m.id, label: m.label })),
+      value: cur.model,
+      onChange: (val) => {
+        state[dirKey][tier].model = val;
+        markDirty();
+      }
     });
 
-    const optSel = document.createElement("select");
-    optSel.setAttribute("aria-label", `${dirKey} ${tier} ${optTitle}`);
     const curVal = cur.options?.[meta.optionKey] || meta.optionValues[1];
-    for (const val of meta.optionValues) {
-      const opt = document.createElement("option");
-      opt.value = val;
-      opt.textContent = OPTION_LABELS[val] || val;
-      if (val === curVal) opt.selected = true;
-      optSel.appendChild(opt);
-    }
-    optSel.addEventListener("change", () => {
-      state[dirKey][tier].options = { [meta.optionKey]: optSel.value };
-      markDirty();
+    const optSel = createM3Select({
+      ariaLabel: `${dirKey} ${tier} ${optTitle}`,
+      items: meta.optionValues.map((v) => ({ value: v, label: OPTION_LABELS[v] || v })),
+      value: curVal,
+      onChange: (val) => {
+        state[dirKey][tier].options = { [meta.optionKey]: val };
+        markDirty();
+      }
     });
 
     row.append(badge, modelSel, optSel);

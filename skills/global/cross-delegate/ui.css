@@ -103,8 +103,8 @@ h1 {
   font-variation-settings: "opsz" 72, "wdth" 106, "wght" 660, "ROND" 80, "GRAD" var(--font-grad);
 }
 
-.lead-copy { margin: 6px 0 0; color: var(--ink-muted); font-size: 0.94rem; max-width: 58ch; }
-.hero-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lead-copy { margin: 6px 0 0; color: var(--ink-muted); font-size: 0.94rem; max-width: 48ch; }
+.hero-tools { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; flex-shrink: 0; }
 
 .chip {
   display: inline-flex;
@@ -119,6 +119,7 @@ h1 {
 }
 
 .theme-btn {
+  min-width: 106px;
   padding: 7px 14px;
   border-radius: 999px;
   border: none;
@@ -128,6 +129,7 @@ h1 {
   font-size: 0.84rem;
   font-variation-settings: "opsz" 14, "wght" 550, "ROND" 30, "GRAD" var(--font-grad);
   cursor: pointer;
+  text-align: center;
 }
 .theme-btn:hover { background: var(--surf-high); }
 
@@ -251,7 +253,7 @@ h1 {
 
 .tier-head {
   display: grid;
-  grid-template-columns: 60px minmax(0, 1fr) 124px;
+  grid-template-columns: 60px minmax(0, 1fr) 128px;
   gap: 10px;
   padding: 0 2px;
   font-size: 0.72rem;
@@ -260,28 +262,93 @@ h1 {
   opacity: 0.75;
 }
 .tier-list { display: flex; flex-direction: column; gap: 10px; }
-.tier-row { display: grid; grid-template-columns: 60px minmax(0, 1fr) 124px; gap: 10px; align-items: center; }
+.tier-row { display: grid; grid-template-columns: 60px minmax(0, 1fr) 128px; gap: 10px; align-items: center; }
 .tier-badge {
   font-size: 0.84rem;
   text-transform: capitalize;
   font-variation-settings: "opsz" 16, "wght" 620, "ROND" 35, "GRAD" var(--font-grad);
 }
-select {
+
+/* M3E custom dropdown */
+.m3-select { position: relative; min-width: 0; }
+.m3-select-btn {
   width: 100%;
   min-width: 0;
-  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px 9px 14px;
   border-radius: 14px;
   border: none;
   font: inherit;
   font-size: 0.86rem;
   color: inherit;
   cursor: pointer;
+  text-align: left;
+  transition: filter 140ms ease, border-radius 140ms ease;
 }
-.world.claude select,
-.world.claude select option { background: var(--claude-pill); color: var(--claude-ink); }
-.world.agy select,
-.world.agy select option { background: var(--agy-pill); color: var(--agy-ink); }
-select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.m3-select-btn:hover { filter: brightness(1.06); }
+.m3-select-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.m3-select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m3-chevron {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  opacity: 0.8;
+  transition: transform 200ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+.m3-select.open .m3-chevron { transform: rotate(180deg); }
+
+.world.claude .m3-select-btn { background: var(--claude-pill); color: var(--claude-ink); }
+.world.agy .m3-select-btn { background: var(--agy-pill); color: var(--agy-ink); }
+
+.m3-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  min-width: 100%;
+  z-index: 40;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--surf-high);
+  color: var(--ink);
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+  box-shadow: 0 12px 28px oklch(0 0 0 / 0.24);
+  transform-origin: top center;
+}
+.m3-select.open .m3-menu { display: flex; animation: menuIn 160ms cubic-bezier(0.2, 0.9, 0.3, 1.05); }
+@keyframes menuIn {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.m3-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.86rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.m3-opt:hover,
+.m3-opt:focus-visible { background: var(--surf); outline: none; }
+.world.claude .m3-opt[aria-selected="true"] { background: var(--claude-pill); color: var(--claude-ink); }
+.world.agy .m3-opt[aria-selected="true"] { background: var(--agy-pill); color: var(--agy-ink); }
+.m3-check { width: 15px; height: 15px; flex-shrink: 0; opacity: 0; }
+.m3-opt[aria-selected="true"] .m3-check { opacity: 1; }
 
 .dock {
   position: fixed;
