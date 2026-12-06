@@ -5,13 +5,13 @@
     "email": "raghavsatyadev@gmail.com"
   },
   "metadata": {
-    "description": "Bidirectional T3 Code cross-provider delegation skill and M3E settings UI"
+    "description": "Multi-provider T3 Code delegation skill, quota guardrails, and M3E settings & savings console"
   },
   "plugins": [
     {
       "name": "cross-delegate",
       "source": "./",
-      "description": "Bidirectional Planner, Implementer, and Reviewer orchestration for T3 Code across Antigravity and Claude Code CLI. Configure via /cross-delegate-settings or the local M3E web UI.",
+      "description": "Multi-provider Plan -> Implement -> Review orchestration for T3 Code across Antigravity, Claude CLI, ChatGPT/Codex, OpenCode, OpenClaw, and Ollama, with live quota pacing and an M3E settings & savings UI.",
       "version": "1.5.0"
     }
   ]

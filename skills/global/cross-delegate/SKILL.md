@@ -1,12 +1,13 @@
 ---
 name: cross-delegate
 description: >-
-  Bidirectional Planner -> Implementer -> Reviewer workflow in T3 Code using
-  delegate_task across official Antigravity and Claude Code CLI providers. The
-  lead model is whatever the user selected in T3 Code's dropdown; implementation
-  is routed by complexity tier (easy/medium/hard) to the opposite provider via
-  ~/.agents/cross-delegate.json. Use when the user asks for cross-model
-  delegation, plan-and-delegate, or to open/change cross-delegate settings.
+  Multi-provider Plan -> Implement -> Review orchestration for T3 Code using
+  delegate_task across Antigravity, Claude CLI, ChatGPT/Codex, OpenCode,
+  OpenClaw, and local Ollama. Routes each stage and complexity tier
+  (Easy/Medium/Hard) via ~/.agents/cross-delegate.json with live 5-hour/weekly
+  quota pacing, model-health guardrails, local-model settings, and an M3E
+  settings & savings console. Use for cross-model delegation, plan-and-delegate,
+  quota/model routing, or opening cross-delegate settings.
 ---
 
 # Cross-Delegate (T3 Code Interactive Orchestration)
