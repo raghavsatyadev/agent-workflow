@@ -55,11 +55,10 @@ export function initTheme(btnId) {
     btn.textContent = mode === "dark" ? "Light mode" : "Dark mode";
   };
   apply(saved || (prefersDark ? "dark" : "light"));
-  btn.addEventListener("click", (e) => {
+  btn.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     localStorage.setItem("cd-theme", next);
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!document.startViewTransition || reduced) {
+    if (!document.startViewTransition) {
       apply(next);
       return;
     }
