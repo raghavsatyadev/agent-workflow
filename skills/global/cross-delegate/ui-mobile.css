@@ -1,0 +1,86 @@
+/* Mobile / narrow-screen overrides. Loaded after ui.css; desktop (>768px) is untouched. */
+@media (max-width: 768px) {
+  html, body { overflow-x: hidden; max-width: 100%; }
+  body { padding: 16px 12px 108px; }
+  .shell, .shell > * { min-width: 0; max-width: 100%; }
+  .lead-copy, .ws-sub, .auto-note, .settings-titles p { overflow-wrap: anywhere; }
+  .nowrap { white-space: normal; }
+
+  /* Header */
+  .hero { flex-direction: column; align-items: stretch; gap: 12px; }
+  .hero-tools { flex-wrap: wrap; flex-shrink: 1; width: 100%; gap: 8px; }
+  .view-switch { display: flex; width: 100%; }
+  .view-switch .seg-btn { flex: 1 1 0; min-height: 44px; padding: 8px 6px; white-space: normal; line-height: 1.2; }
+  .chip, .theme-btn { min-height: 44px; flex: 1 1 140px; justify-content: center; }
+  .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Provider tabs: horizontal scroll strip instead of wrapping overflow */
+  .provider-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-inline: -12px; padding: 2px 12px 6px; }
+  .provider-tabs::-webkit-scrollbar { display: none; }
+  .prov-tab { flex: 0 0 auto; min-height: 44px; }
+
+  /* Workspace + timeline */
+  .workspace { padding: 14px; border-radius: 22px; gap: 14px; }
+  .ws-head { align-items: flex-start; }
+  .ws-title-group { min-width: 0; }
+  .remove-btn { min-height: 44px; padding: 8px 16px; }
+  .timeline, .an-hero, .settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .stage { padding: 14px; border-radius: 18px; }
+  .stage-arrow { display: none; }
+  .field-row { grid-template-columns: 56px minmax(0, 1fr); }
+  .tier-strip { gap: 8px; }
+  .tier-summary { min-height: 36px; padding: 6px 12px; }
+  .prov-settings { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .seg-group { max-width: 100%; flex-wrap: wrap; }
+  .seg-btn { min-height: 40px; padding: 8px 14px; }
+
+  /* Selects / menus */
+  .m3-select-btn { min-height: 44px; }
+  .m3-opt { min-height: 44px; white-space: normal; }
+  .m3-menu { max-width: calc(100vw - 32px); max-height: 50vh; }
+
+  /* Settings cards */
+  .settings-card { padding: 16px; border-radius: 22px; }
+  .setting-row { flex-wrap: wrap; min-height: 44px; padding: 8px 0; }
+  .setting-label-wrap { flex: 1 1 140px; }
+  .setting-ctrl { flex: 1 1 140px; max-width: none; }
+  .m3-switch { min-height: 44px; }
+  .info-btn { min-width: 32px; min-height: 32px; }
+  .info-tip, .info-wrap.align-left .info-tip, .info-wrap.align-right .info-tip { max-width: min(280px, calc(100vw - 40px)); }
+
+  /* Analytics: KPIs, charts, quota bars, breakdown */
+  .an-kpi, .an-chart, .an-card { padding: 16px; border-radius: 22px; }
+  .an-topbar { align-items: stretch; }
+  .an-topbar .seg-group { width: 100%; }
+  .kpi-big { font-size: 2rem; }
+  .limit-group { padding: 12px; }
+  .limit-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .reset-pill { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .brk-main { flex-wrap: wrap; }
+  .brk-model { overflow-wrap: anywhere; min-width: 0; }
+  .brk-stats { flex: 1 1 100%; margin-left: 0; }
+  .an-chart { overflow-x: auto; }
+
+  /* Banners + dock */
+  #errorBanner { overflow-wrap: anywhere; }
+  .tab-lock { flex-direction: column; align-items: stretch; }
+  .dock { left: 12px; right: 12px; bottom: 12px; transform: none; max-width: none; width: auto; padding: 8px 8px 8px 14px; gap: 8px; }
+  #status { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .dock .btn, .btn, .btn.sm { min-height: 44px; padding: 10px 16px; }
+}
+
+@media (max-width: 480px) {
+  body { padding: 12px 10px 112px; }
+  h1 { font-size: 1.5rem; }
+  .eyebrow { font-size: 0.66rem; }
+  .workspace { padding: 12px; border-radius: 18px; }
+  .stage { padding: 12px; }
+  .settings-card, .an-kpi, .an-chart, .an-card { padding: 14px; border-radius: 18px; }
+  .field-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .setting-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .setting-ctrl { flex-basis: auto; }
+  .kpi-grid { grid-template-columns: minmax(0, 1fr); }
+  .dock { flex-wrap: wrap; justify-content: flex-end; }
+  #status { flex-basis: 100%; }
+  .dock .btn { flex: 1 1 0; }
+}

@@ -1,5 +1,6 @@
 import http from "node:http";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -19,6 +20,7 @@ const STATIC_ASSETS = {
   "/": { file: "ui.html", type: "text/html; charset=utf-8" },
   "/index.html": { file: "ui.html", type: "text/html; charset=utf-8" },
   "/ui.css": { file: "ui.css", type: "text/css; charset=utf-8" },
+  "/ui-mobile.css": { file: "ui-mobile.css", type: "text/css; charset=utf-8" },
   "/ui-components.js": { file: "ui-components.js", type: "application/javascript; charset=utf-8" },
   "/ui-analytics.js": { file: "ui-analytics.js", type: "application/javascript; charset=utf-8" },
   "/ui-settings.js": { file: "ui-settings.js", type: "application/javascript; charset=utf-8" },
@@ -37,6 +39,37 @@ function parseArgs(argv) {
     }
   }
   return { port: Number.isFinite(port) ? port : 47831, openBrowser, isSidecar: !!sidecarPort };
+}
+
+const HOST = process.env.CROSS_DELEGATE_HOST || "0.0.0.0";
+
+function lanAddresses() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const ni of list || []) {
+      if (ni.family === "IPv4" && !ni.internal) out.push(ni.address);
+    }
+  }
+  return out;
+}
+
+// Loopback, RFC1918 (10/8, 172.16/12, 192.168/16) and link-local (169.254/16) peers only.
+function isLocalPeer(addr) {
+  const ip = String(addr || "").replace(/^::ffff:/i, "");
+  if (ip === "::1" || /^fe80:/i.test(ip) || /^f[cd][0-9a-f]{2}:/i.test(ip)) return true;
+  const m = ip.match(/^(\d+)\.(\d+)\.\d+\.\d+$/);
+  if (!m) return false;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+}
+
+// Host header must be an IP literal, localhost, or a bare/.local/.lan name (blocks DNS rebinding via public names).
+function isAllowedHost(header) {
+  const host = String(header || "").replace(/:\d+$/, "").replace(/^\[|\]$/g, "").toLowerCase();
+  if (!host) return true;
+  if (host.includes(":") || /^\d+\.\d+\.\d+\.\d+$/.test(host)) return true;
+  return host === "localhost" || !host.includes(".") || /\.(local|lan|home\.arpa)$/.test(host);
 }
 
 function sendJson(res, status, data) {
@@ -94,6 +127,10 @@ ensureConfigFile();
 const { port, openBrowser, isSidecar } = parseArgs(process.argv.slice(2));
 
 const server = http.createServer(async (req, res) => {
+  if (!isLocalPeer(req.socket.remoteAddress) || !isAllowedHost(req.headers.host)) {
+    sendJson(res, 403, { error: "Forbidden: local network access only" });
+    return;
+  }
   const url = new URL(req.url || "/", "http://127.0.0.1");
 
   if (req.method === "GET" && STATIC_ASSETS[url.pathname]) {
@@ -157,10 +194,15 @@ async function listen(tryPort) {
       process.exit(1);
     }
   });
-  server.listen(tryPort, "127.0.0.1", () => {
+  server.listen(tryPort, HOST, () => {
     const addr = server.address();
     const boundUrl = `http://127.0.0.1:${addr.port}`;
-    console.log(`agent-workflow console: ${boundUrl}`);
+    console.log(`agent-workflow console: ${boundUrl}/`);
+    if (HOST === "0.0.0.0" || HOST === "::") {
+      for (const ip of lanAddresses()) console.log(`agent-workflow console (LAN): http://${ip}:${addr.port}/`);
+    } else if (HOST !== "127.0.0.1") {
+      console.log(`agent-workflow console (bound ${HOST}): http://${HOST}:${addr.port}/`);
+    }
     console.log(`config file: ${CONFIG_PATH}`);
     if (openBrowser && !isSidecar) openUrl(boundUrl);
   });

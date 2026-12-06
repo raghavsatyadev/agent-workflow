@@ -18,3 +18,5 @@ official **Antigravity** and **Claude Code CLI** providers.
 - **Antigravity 2.0 App:** exposed as an optional plugin sidecar (`sidecars/cross-delegate-settings/sidecar.json`)
   serving the same UI.
 - **Claude Code:** run `/cross-delegate-settings` (or the command above) to open the local settings UI in your browser.
+
+The console binds to `0.0.0.0` by default (override with `CROSS_DELEGATE_HOST`), so it is reachable from phones on the same Wi-Fi at the LAN URLs printed on startup. Requests from non-loopback/non-RFC1918 peers or public Host headers get a 403. `ui-mobile.css` holds the phone layout (<=768px); desktop styles live in `ui.css`.
