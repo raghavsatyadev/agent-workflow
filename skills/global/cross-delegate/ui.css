@@ -75,7 +75,7 @@ body {
   transition: background 180ms ease, color 180ms ease;
 }
 
-.shell { max-width: 960px; margin: 0 auto; }
+.shell { max-width: 1040px; margin: 0 auto; }
 
 .hero {
   display: flex;
@@ -249,14 +249,26 @@ h1 {
 .world.claude .world-sub { color: var(--claude-sub); }
 .world.agy .world-sub { color: var(--agy-sub); }
 
-.tier-row { display: grid; grid-template-columns: 74px minmax(0, 1fr) 128px; gap: 8px; align-items: center; }
+.tier-head {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) 124px;
+  gap: 10px;
+  padding: 0 2px;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.tier-list { display: flex; flex-direction: column; gap: 10px; }
+.tier-row { display: grid; grid-template-columns: 60px minmax(0, 1fr) 124px; gap: 10px; align-items: center; }
 .tier-badge {
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   text-transform: capitalize;
   font-variation-settings: "opsz" 16, "wght" 620, "ROND" 35, "GRAD" var(--font-grad);
 }
 select {
   width: 100%;
+  min-width: 0;
   padding: 9px 12px;
   border-radius: 14px;
   border: none;
@@ -265,8 +277,10 @@ select {
   color: inherit;
   cursor: pointer;
 }
-.world.claude select { background: var(--claude-pill); }
-.world.agy select { background: var(--agy-pill); }
+.world.claude select,
+.world.claude select option { background: var(--claude-pill); color: var(--claude-ink); }
+.world.agy select,
+.world.agy select option { background: var(--agy-pill); color: var(--agy-ink); }
 select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 .dock {
@@ -316,7 +330,8 @@ select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
   .flow-strip { grid-template-columns: 1fr; }
   .flow-arrow { display: none; }
 }
-@media (max-width: 480px) {
+@media (max-width: 520px) {
+  .tier-head { display: none; }
   .tier-row { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {

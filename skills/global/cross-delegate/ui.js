@@ -37,10 +37,27 @@ function markDirty() {
   updateFlowSummary();
 }
 
+const OPTION_LABELS = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "XHigh",
+  max: "Max",
+  ultrathink: "Ultrathink"
+};
+
 function buildRows(containerId, dirKey, providerKey) {
   const container = document.getElementById(containerId);
   container.innerHTML = "";
   const meta = catalog[providerKey];
+
+  const head = document.createElement("div");
+  head.className = "tier-head";
+  const optTitle = meta.optionKey === "thought_level" ? "Thinking" : "Effort";
+  head.innerHTML = `<span>Tier</span><span>Model</span><span>${optTitle}</span>`;
+
+  const list = document.createElement("div");
+  list.className = "tier-list";
 
   for (const tier of TIERS) {
     const cur = state[dirKey][tier];
@@ -66,12 +83,12 @@ function buildRows(containerId, dirKey, providerKey) {
     });
 
     const optSel = document.createElement("select");
-    optSel.setAttribute("aria-label", `${dirKey} ${tier} ${meta.optionKey}`);
+    optSel.setAttribute("aria-label", `${dirKey} ${tier} ${optTitle}`);
     const curVal = cur.options?.[meta.optionKey] || meta.optionValues[1];
     for (const val of meta.optionValues) {
       const opt = document.createElement("option");
       opt.value = val;
-      opt.textContent = `${meta.optionKey}: ${val}`;
+      opt.textContent = OPTION_LABELS[val] || val;
       if (val === curVal) opt.selected = true;
       optSel.appendChild(opt);
     }
@@ -81,8 +98,10 @@ function buildRows(containerId, dirKey, providerKey) {
     });
 
     row.append(badge, modelSel, optSel);
-    container.appendChild(row);
+    list.appendChild(row);
   }
+
+  container.append(head, list);
 }
 
 function render() {
