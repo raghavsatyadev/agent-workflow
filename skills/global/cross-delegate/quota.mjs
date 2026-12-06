@@ -46,13 +46,27 @@ function readClaudeQuotaEnv() {
       return { remainingPct: 100, usedPct: 0, resetsAt: null, stale: false, source: "claude-quota-env-reset" };
     }
     const stale = updated > 0 && (now - updated) > STALE_SECONDS;
-    const worstUsed = used7d !== null && Number.isFinite(used7d) ? Math.max(used5h, used7d) : used5h;
+    const has7d = used7d !== null && Number.isFinite(used7d);
+    const weekResets = Number(kv.QUOTA_WEEK_RESETS || 0);
+    const worstUsed = has7d ? Math.max(used5h, used7d) : used5h;
+    const buckets = [
+      { id: "claude-5h", label: "5-hour", remainingPct: Math.max(0, 100 - used5h), resetsAt: resets ? new Date(resets * 1000).toISOString() : null }
+    ];
+    if (has7d) {
+      buckets.push({
+        id: "claude-weekly",
+        label: "Weekly",
+        remainingPct: Math.max(0, 100 - used7d),
+        resetsAt: weekResets ? new Date(weekResets * 1000).toISOString() : null
+      });
+    }
     return {
       remainingPct: Math.max(0, 100 - worstUsed),
       usedPct: worstUsed,
       used5hPct: used5h,
       used7dPct: used7d,
       resetsAt: resets ? new Date(resets * 1000).toISOString() : null,
+      buckets,
       stale,
       source: "claude-quota-env"
     };
@@ -67,12 +81,15 @@ function parseAgyUsageJson(parsed) {
     const gemini = groups.find((g) => /gemini/i.test(g.name || "")) || groups[0];
     const buckets = (gemini?.buckets || []).filter((b) => !b.disabled && typeof b.remaining_fraction === "number");
     if (buckets.length) {
-      const normalized = buckets.map((b) => ({
-        id: b.id || b.window,
-        label: b.window === "5h" ? "5-hour" : b.window === "weekly" ? "Weekly" : (b.name || b.window),
-        remainingPct: Math.max(0, Math.min(100, Math.round(b.remaining_fraction * 100))),
-        resetsAt: b.reset_time || null
-      }));
+      const normalized = buckets
+        .map((b) => ({
+          id: b.id || b.window,
+          label: b.window === "5h" ? "5-hour" : b.window === "weekly" ? "Weekly" : (b.name || b.window),
+          order: b.window === "5h" ? 0 : b.window === "weekly" ? 1 : 2,
+          remainingPct: Math.max(0, Math.min(100, Math.round(b.remaining_fraction * 100))),
+          resetsAt: b.reset_time || null
+        }))
+        .sort((a, b) => a.order - b.order);
       const tightest = normalized.reduce((a, b) => (b.remainingPct < a.remainingPct ? b : a), normalized[0]);
       return {
         remainingPct: tightest.remainingPct,
@@ -143,10 +160,18 @@ function readCodexSessionQuota() {
           if (resetsAt && Date.parse(resetsAt) <= Date.now()) {
             return { remainingPct: 100, usedPct: 0, resetsAt: null, stale: false, source: "codex-session-reset" };
           }
+          const buckets = [
+            { id: "codex-5h", label: "5-hour", remainingPct: Math.max(0, Math.round(100 - p.used_percent)), resetsAt }
+          ];
+          if (s && typeof s.used_percent === "number") {
+            const sReset = typeof s.resets_in_seconds === "number" ? new Date(latest.mt + s.resets_in_seconds * 1000).toISOString() : null;
+            buckets.push({ id: "codex-weekly", label: "Weekly", remainingPct: Math.max(0, Math.round(100 - s.used_percent)), resetsAt: sReset });
+          }
           return {
             remainingPct: Math.max(0, Math.round(100 - worstUsed)),
             usedPct: Math.round(worstUsed),
             resetsAt,
+            buckets,
             stale: (Date.now() - latest.mt) > STALE_SECONDS * 1000,
             source: "codex-session-log"
           };

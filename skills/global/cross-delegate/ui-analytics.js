@@ -115,12 +115,16 @@ function buildPacedLimits(quotaSnap, catalog) {
     const meta = catalog[id] || { label: id, tone: "slate" };
     const color = PROVIDER_COLORS[id] || PROVIDER_COLORS.ollama;
     const rows = Array.isArray(p.buckets) && p.buckets.length
-      ? p.buckets.map((b) => ({ name: `${meta.label} · ${b.label}`, pct: b.remainingPct, resetsAt: b.resetsAt }))
+      ? p.buckets.map((b) => ({ sub: b.label, pct: b.remainingPct, resetsAt: b.resetsAt }))
       : [{
-          name: meta.label,
+          sub: p.unlimited ? "Local GPU" : (p.planType === "none" ? "No 5h cap" : "Session"),
           pct: p.unlimited ? 100 : (typeof p.remainingPct === "number" ? p.remainingPct : null),
           resetsAt: p.resetsAt
         }];
+
+    const group = document.createElement("div");
+    group.className = "limit-group";
+    group.innerHTML = `<div class="limit-group-head"><span class="dot" style="background:${color}"></span><span>${meta.label}</span></div>`;
 
     for (const r of rows) {
       const resetStr = fmtReset(r.resetsAt);
@@ -128,7 +132,7 @@ function buildPacedLimits(quotaSnap, catalog) {
       row.className = "limit-row";
       row.innerHTML = `
         <div class="limit-meta">
-          <span class="limit-name"><span class="dot" style="background:${color}"></span>${r.name}</span>
+          <span class="limit-sub">${r.sub}</span>
           <span class="limit-val">${r.pct !== null ? `<strong>${r.pct}%</strong> left` : (p.planType === "none" ? "No 5h cap" : "No live meter")}</span>
         </div>
         <div class="paced-track">
@@ -136,8 +140,9 @@ function buildPacedLimits(quotaSnap, catalog) {
           ${resetStr ? `<span class="reset-pill">↻ ${resetStr}</span>` : ""}
         </div>
       `;
-      list.appendChild(row);
+      group.appendChild(row);
     }
+    list.appendChild(group);
   }
   wrap.appendChild(list);
   return wrap;
