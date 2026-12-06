@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +10,7 @@ const CLAUDE_QUOTA_ENV = process.env.PLAN_KEEPER_QUOTA_FILE || path.join(os.home
 const QUOTA_STATE_PATH = path.join(os.homedir(), ".agents", "cross-delegate-quota.json");
 const HEALTH_STATE_PATH = path.join(os.homedir(), ".agents", "cross-delegate-health.json");
 const STALE_SECONDS = 900;
+const AGY_CACHE_MS = 300_000;
 
 function readJsonSafe(filePath, fallback = {}) {
   try {
@@ -58,6 +60,29 @@ function readClaudeQuotaEnv() {
   }
 }
 
+function fetchAgyQuotaJson(timeoutMs = 2500) {
+  return new Promise((resolve) => {
+    execFile("agy", ["usage", "--json"], { timeout: timeoutMs, windowsHide: true }, (err, stdout) => {
+      if (err || !stdout) return resolve(null);
+      try {
+        const parsed = JSON.parse(stdout);
+        const pct = parsed.remainingPct ?? parsed.remaining_pct ?? (
+          typeof parsed.usedPct === "number" ? 100 - parsed.usedPct :
+          typeof parsed.used_percentage === "number" ? 100 - parsed.used_percentage : null
+        );
+        if (typeof pct !== "number" || !Number.isFinite(pct)) return resolve(null);
+        resolve({
+          remainingPct: Math.max(0, Math.min(100, Math.round(pct))),
+          resetsAt: parsed.resetsAt || parsed.resets_at || null,
+          source: "agy-usage-json"
+        });
+      } catch {
+        resolve(null);
+      }
+    });
+  });
+}
+
 export async function getQuotaSnapshot() {
   const cfg = loadConfig();
   const catalog = await discoverCatalog();
@@ -66,6 +91,18 @@ export async function getQuotaSnapshot() {
   const plans = cfg.quota?.providerPlans || {};
   const now = Date.now();
   const out = {};
+
+  if ((plans.antigravity || "windowed") === "windowed") {
+    const prevAgy = saved.antigravity;
+    const agyFresh = prevAgy?.source === "agy-usage-json" && prevAgy.updatedAt && (now - prevAgy.updatedAt) < AGY_CACHE_MS;
+    if (!agyFresh) {
+      const liveAgy = await fetchAgyQuotaJson();
+      if (liveAgy) {
+        saved.antigravity = { ...liveAgy, updatedAt: now };
+        writeJsonSafe(QUOTA_STATE_PATH, saved);
+      }
+    }
+  }
 
   for (const [id, meta] of Object.entries(catalog)) {
     const planType = plans[id] || (id === "ollama" ? "unlimited" : "windowed");

@@ -29,10 +29,7 @@ For: yes/no and pick-one verdicts, classifying, "did this pass", short summaries
 commit messages from small diffs, template filling, simple regex/shell one-liners.
 
 - **Verdicts on logs/files:** `~/.local-model/lm-ask yesno|choice ...` (skill `local-model`, decision model `nimble`).
-- **Short generation:** Qwen 3.6 35B-A3B (`num_ctx` 8192 keeps it mostly on GPU):
-  ```bash
-  python -c "import json,sys,urllib.request as u;r=u.urlopen(u.Request('http://127.0.0.1:11434/api/generate',json.dumps({'model':'qwen3.6:35b-a3b','prompt':sys.argv[1],'stream':False,'think':False,'keep_alive':'5m','options':{'num_ctx':8192}}).encode()));print(json.load(r)['response'])" "..."
-  ```
+- **Short generation:** Qwen 3.6 35B-A3B via local Ollama (`http://localhost:11434/api/generate` with `num_ctx: 8192`, `think: false`, `keep_alive: "5m"`, or `ollama run qwen3.6:35b-a3b "..."`).
 - Verify output before using it; never send secrets. Unload when done (`ollama stop qwen3.6:35b-a3b`) so GPU VRAM stays free for `nimble`.
 
 ## Tier 1 — Cheap subagents (within your own family)

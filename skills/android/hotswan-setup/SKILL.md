@@ -22,8 +22,7 @@ a shell profile.
 
 ```bash
 hotswan --version
-# If missing (macOS / Linux / Windows Git Bash):
-curl -fsSL https://hotswan.dev/install.sh | sh
+# If missing, download the official installer from https://hotswan.dev, inspect it, and run it, then verify:
 ~/.hotswan/bin/hotswan --version
 ```
 

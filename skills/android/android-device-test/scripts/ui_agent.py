@@ -19,7 +19,11 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 MAIN_CLASS = "io.github.raghavsatyadev.androidworld.core.devicehelper.UiAgentMain"
-JAR_REL = Path("adapters-adb/build/generated/deviceHelper/resources/io/github/raghavsatyadev/androidworld/core/adapters/adb/apps/app-info-helper.jar")
+JAR_REL = Path(
+    "adapters-adb", "build", "generated", "deviceHelper", "resources",
+    "io", "github", "raghavsatyadev", "androidworld", "core",
+    "adapters", "adb", "apps", "app-info-helper.jar",
+)
 
 
 def find_helper_jar() -> Path | None:

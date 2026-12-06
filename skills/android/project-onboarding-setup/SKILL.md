@@ -44,10 +44,8 @@ falls back to junctions without it). Restart the agent afterwards.
 ## Android skills — official, from the `android` CLI
 
 ```bash
-# Install the CLI if `android --version` fails:
-#   Windows: curl -fsSL https://dl.google.com/android/cli/latest/windows_x86_64/install.cmd -o "%TEMP%\i.cmd" && "%TEMP%\i.cmd"
-#   macOS:   curl -fsSL https://dl.google.com/android/cli/latest/darwin_arm64/install.sh | bash
-#   Linux:   curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash
+# If `android --version` fails, install the official Android CLI from the official Android docs
+# (download the platform installer, review it, and run it), then install only the named skills:
 # Named skills only; never --all (adds TV, Wear, XR, Cast, billing…). Drop ones the app doesn't use.
 for s in adaptive android-cli android-intent-security android-permissions-security android-profiler appfunctions edge-to-edge ml-kit-genai-prompt-api navigation-3 navigation-event play-policy-insights r8-analyzer testing-setup; do
   [ -d ~/.claude/skills/"$s" ] || android skills add "$s" --agent=claude-code --project=.   # .claude/skills is gitignored
