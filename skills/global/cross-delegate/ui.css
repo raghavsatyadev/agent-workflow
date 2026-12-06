@@ -144,6 +144,8 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
   background: color-mix(in oklab, var(--bg) 52%, transparent);
 }
 .stage-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.stage-subslot { min-height: 34px; display: flex; align-items: center; gap: 6px; }
+.stage-subpill { padding: 5px 11px; border-radius: 999px; background: color-mix(in oklab, var(--world-pill) 55%, transparent); color: var(--world-ink); font-size: 0.76rem; opacity: 0.85; white-space: nowrap; }
 .stage-num { font-size: 0.7rem; letter-spacing: 0.07em; text-transform: uppercase; opacity: 0.75; font-variation-settings: "opsz" 14, "wght" 620, "ROND" 20, "GRAD" var(--font-grad); }
 .stage-title { margin: 2px 0 0; font-size: 0.98rem; font-variation-settings: "opsz" 24, "wght" 640, "ROND" 45, "GRAD" var(--font-grad); }
 .stage-arrow { display: flex; align-items: center; justify-content: center; font-size: 1.2rem; opacity: 0.65; user-select: none; }

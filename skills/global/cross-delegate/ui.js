@@ -12,37 +12,21 @@ import { renderGlobalSettings } from "/ui-settings.js";
 let state = null;
 let catalog = null;
 let quotaSnap = null;
-let configPath = "~/.agents/cross-delegate.json";
-let activeRuleIdx = 0;
-let activeTier = "hard";
-let activeView = "pipelines";
-let analyticsRange = "7d";
+let configPath = "~/.agents/cross-delegate.json", activeRuleIdx = 0, activeTier = "hard", activeView = "pipelines", analyticsRange = "7d";
+const $ = (id) => document.getElementById(id);
+const setStatus = (msg, kind = "") => { const el = $("status"); el.className = kind; el.textContent = msg; };
+const markDirty = () => setStatus("Unsaved changes");
 const tabGuard = createTabGuard({
   channelName: "agent-workflow-console",
   onLockChange: (locked) => {
-    document.getElementById("tabLockBanner").classList.toggle("hidden", !locked);
-    document.getElementById("pipelinesPane").classList.toggle("pane-locked", locked);
-    document.getElementById("settingsPane").classList.toggle("pane-locked", locked);
-    document.getElementById("saveBtn").disabled = locked;
-    document.getElementById("resetBtn").disabled = locked;
+    $("tabLockBanner").classList.toggle("hidden", !locked);
+    $("pipelinesPane").classList.toggle("pane-locked", locked);
+    $("settingsPane").classList.toggle("pane-locked", locked);
+    $("saveBtn").disabled = $("resetBtn").disabled = locked;
     if (locked) setStatus("Paused (another tab active)");
   },
-  onRemoteConfig: (cfg, locked) => {
-    state = cfg;
-    renderAll();
-    if (!locked) setStatus("Synced from other tab", "ok");
-  }
+  onRemoteConfig: (cfg, locked) => { state = cfg; renderAll(); if (!locked) setStatus("Synced from other tab", "ok"); }
 });
-
-function setStatus(msg, kind = "") {
-  const el = document.getElementById("status");
-  el.className = kind;
-  el.textContent = msg;
-}
-
-function markDirty() {
-  setStatus("Unsaved changes");
-}
 
 function providerMeta(id) {
   return catalog[id] || catalog.antigravity;
@@ -205,7 +189,7 @@ function renderModelControls(cfgObj, ariaPrefix, fallbackProvider) {
   return box;
 }
 
-function renderStageCard({ num, title, cfgObj, autoDesc, fallbackProvider, extraTop = null, footer = null, badge = null, dimmed = false }) {
+function renderStageCard({ num, title, cfgObj, autoDesc, fallbackProvider, extraTop = null, subLabel = null, footer = null, badge = null, dimmed = false }) {
   const card = document.createElement("div");
   card.className = "stage" + (dimmed ? " stage-dim" : "");
   const top = document.createElement("div");
@@ -226,7 +210,11 @@ function renderStageCard({ num, title, cfgObj, autoDesc, fallbackProvider, extra
     `${title} mode`
   ));
   card.appendChild(top);
-  if (extraTop) card.appendChild(extraTop);
+  const sub = document.createElement("div");
+  sub.className = "stage-subslot";
+  if (extraTop) sub.appendChild(extraTop);
+  else if (subLabel) sub.innerHTML = `<span class="stage-subpill">${subLabel}</span>`;
+  card.appendChild(sub);
 
   if ((cfgObj.mode || "auto") === "auto") {
     const note = document.createElement("div");
@@ -283,7 +271,8 @@ function renderWorkspace() {
     title: "Planner",
     cfgObj: rule.plan,
     autoDesc: `Active lead: uses whichever ${leadMeta.label} model you picked in T3 Code's dropdown.`,
-    fallbackProvider: opp
+    fallbackProvider: opp,
+    subLabel: "All tiers · spec & brief"
   });
 
   const tierTabs = createSegGroup(
@@ -314,16 +303,17 @@ function renderWorkspace() {
     badge: state.skipUnitTests ? "No unit-test TDD" : null
   });
 
+  const hasCouncil = state.autoReview && state.councilReview;
   const revCard = renderStageCard({
     num: "03 · Review",
-    title: "Reviewer",
+    title: hasCouncil ? "Review & Council" : "Reviewer",
     cfgObj: rule.review,
     autoDesc: !state.autoReview
       ? "Skipped: Auto review is off in Settings."
-      : `Active lead: reviewed by your ${leadMeta.label} lead model.${state.councilReview ? " Hard tasks also get a second Council reviewer." : ""}`,
+      : `Active lead: reviewed by your ${leadMeta.label} lead model.${hasCouncil ? " Hard tasks also get a second Council reviewer." : ""}`,
     fallbackProvider: opp,
     dimmed: !state.autoReview,
-    badge: !state.autoReview ? "Skipped" : (state.councilReview ? "+ Council (Hard)" : null)
+    subLabel: !state.autoReview ? "Skipped" : (hasCouncil ? "+ Council on Hard" : "Diff & verify")
   });
 
   const a1 = Object.assign(document.createElement("div"), { className: "stage-arrow", textContent: "→" });
