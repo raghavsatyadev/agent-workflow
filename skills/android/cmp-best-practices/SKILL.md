@@ -25,6 +25,7 @@ Logic goes in `commonMain`; platform source sets only bridge to OS APIs.
 - **Strings:** user-facing text in `composeResources/values/strings.xml`, via
   `stringResource(Res.string.x)`.
 - **Dependencies:** only through `gradle/libs.versions.toml`; never inline coordinates.
+- **Finding a library:** search https://klibs.io/ (the Kotlin Multiplatform library index) first, before GitHub or Maven Central, for anything new: shared element or container transitions, back and predictive-back animations, navigation, image loading, storage, networking. Pick one that supports every target the app ships (Android, desktop, later iOS); ask the user before adding or swapping a library.
 - **UDF:** per screen an `@Immutable` `UiState`, a sealed `UiEvent` handled by one `onEvent`,
   one-shot effects via `Channel` → `Flow`. Private `MutableStateFlow` exposed as `StateFlow`,
   updated with `update { it.copy(...) }`.

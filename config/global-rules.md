@@ -3,7 +3,7 @@
 Shared across Claude Code and Gemini / Antigravity. Machine-specific notes belong outside this repo.
 
 - **500-line file limit:** Keep every source file at or under 500 lines. Before finishing a change that pushes a file you wrote or own past that, split it by responsibility into smaller modules and keep the entry point thin. Generated files, lockfiles, vendored code and data files are exempt. In clones or forks of someone else's project, don't split upstream files; follow that project's conventions.
-- **Check OSS first:** Before building a feature you haven't built before, search GitHub for open-source projects that already do it and compare their approaches; don't start from scratch.
+- **Check OSS first:** Before building a feature you haven't built before, search GitHub for open-source projects that already do it and compare their approaches; don't start from scratch. For Kotlin/Compose Multiplatform projects, search [klibs.io](https://klibs.io/) first for any library you need (shared element transitions, back or predictive-back animations, navigation, images, storage and so on), and prefer a multiplatform library listed there over an Android-only one.
 - **Pick the search tool by question:** Code by meaning → `jgl --files`; an exact string or symbol → `rg`.
 - **Read ranges, not dumps:** Don't dump whole files through the shell (`cat`, `sed -n`, `head`). Find line numbers with `rg -n` first, then read only the needed line range. Read a whole file only when it is under ~200 lines.
 - **Quiet builds and tests:** Run builds and tests quietly (`-q`, failures only, or `| tail -40`). Send long logs to `lm-ask` instead of reading them.
