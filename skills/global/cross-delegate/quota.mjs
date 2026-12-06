@@ -194,7 +194,7 @@ export async function getQuotaSnapshot({ force = false } = {}) {
     }
 
     const entry = saved[id];
-    if (entry && (!entry.resetsAt || Date.parse(entry.resetsAt) > now)) {
+    if (entry && typeof entry.remainingPct === "number" && (!entry.resetsAt || Date.parse(entry.resetsAt) > now)) {
       out[id] = {
         provider: id,
         label: meta.label,
