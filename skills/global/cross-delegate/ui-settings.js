@@ -1,31 +1,10 @@
-import { createM3Select } from "/ui-components.js";
-
-const INFO_SVG = `<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.5"/><path d="M10 9.2v4.2M10 6.5h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+import { createInfoButton, createM3Select } from "/ui-components.js";
 
 const GROUP_ICONS = {
   workflow: `<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 6h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h7M14 4l2 2-2 2M14 16l2 2-2 2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   guardrails: `<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.8 4.2 5.2v4.5c0 3.7 2.5 6.5 5.8 7.6 3.3-1.1 5.8-3.9 5.8-7.6V5.2L10 2.8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.6 10.1 9.3 11.8 12.8 8.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   local: `<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 10h5M10 7.5v5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`
 };
-
-function createInfoButton(label, tip, align = "center") {
-  const wrap = document.createElement("span");
-  wrap.className = `info-wrap align-${align}`;
-
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "info-btn";
-  btn.setAttribute("aria-label", `About ${label}`);
-  btn.innerHTML = INFO_SVG;
-
-  const pop = document.createElement("span");
-  pop.className = "info-tip";
-  pop.setAttribute("role", "tooltip");
-  pop.textContent = tip;
-
-  wrap.append(btn, pop);
-  return wrap;
-}
 
 function createSwitchRow({ label, tip, checked, onChange, align = "center" }) {
   const row = document.createElement("div");

@@ -1,6 +1,7 @@
 import {
   OPTION_LABELS,
   PLAN_ITEMS,
+  createInfoButton,
   createM3Select,
   createSegGroup,
   createTabGuard,
@@ -334,7 +335,12 @@ function renderWorkspace() {
     ? (rule.leadProvider === "ollama" ? (leadMeta.online ? "Local · Online" : "Local · Offline") : "Unlimited")
     : planType === "none" ? "No 5h cap"
     : typeof live?.remainingPct === "number" ? `${live.remainingPct}% remaining` : "No live meter";
-  b1.innerHTML = `<div class="ps-head"><span>${leadMeta.label} billing limit</span><span>${meterText}</span></div>`;
+  b1.innerHTML = `<div class="ps-head"><span class="setting-label-wrap">${leadMeta.label} billing limit</span><span>${meterText}</span></div>`;
+  b1.querySelector(".setting-label-wrap").appendChild(createInfoButton(
+    `${leadMeta.label} billing limit`,
+    "Tells quota pacing how this provider bills: 5h/Rolling tracks window caps, No 5h limit skips cap warnings (API/BYOK), and Unlimited treats local GPU models as always available.",
+    "left"
+  ));
   if (planType === "unlimited" || typeof live?.remainingPct === "number") {
     const pct = planType === "unlimited" ? 100 : live.remainingPct;
     const low = planType !== "unlimited" && pct < (q.minRemainingPct ?? 10);
@@ -353,7 +359,12 @@ function renderWorkspace() {
 
   const b2 = document.createElement("div");
   b2.className = "ps-block";
-  b2.innerHTML = `<div class="ps-head"><span>Workspace isolation</span></div>`;
+  b2.innerHTML = `<div class="ps-head"><span class="setting-label-wrap">Workspace isolation</span></div>`;
+  b2.querySelector(".setting-label-wrap").appendChild(createInfoButton(
+    "Workspace isolation",
+    "Shared checkout edits directly in your active working tree (fast, sequential). Isolated worktree gives each delegate its own git worktree & branch (best for parallel tasks or separate PRs).",
+    "right"
+  ));
   b2.appendChild(createSegGroup(
     [{ value: "shared", label: "Shared checkout" }, { value: "worktree", label: "Isolated worktree" }],
     rule.isolation || state.defaultIsolation || "shared",

@@ -17,6 +17,23 @@ export const PLAN_ITEMS = [
 
 const CHEVRON_SVG = `<svg class="m3-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5.5 7.75 10 12.25l4.5-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const CHECK_SVG = `<svg class="m3-check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10.5 8.2 14.2 15.5 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const INFO_SVG = `<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.5"/><path d="M10 9.2v4.2M10 6.5h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+
+export function createInfoButton(label, tip, align = "center") {
+  const wrap = document.createElement("span");
+  wrap.className = `info-wrap align-${align}`;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "info-btn";
+  btn.setAttribute("aria-label", `About ${label}`);
+  btn.innerHTML = INFO_SVG;
+  const pop = document.createElement("span");
+  pop.className = "info-tip";
+  pop.setAttribute("role", "tooltip");
+  pop.textContent = tip;
+  wrap.append(btn, pop);
+  return wrap;
+}
 
 export function closeAllMenus(except = null) {
   for (const el of document.querySelectorAll(".m3-select.open")) {
