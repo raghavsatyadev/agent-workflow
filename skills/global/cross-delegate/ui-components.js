@@ -71,7 +71,7 @@ export function initTheme(btnId) {
     vt.ready.then(() => {
       document.documentElement.animate(
         { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endR}px at ${x}px ${y}px)`] },
-        { duration: 440, easing: "cubic-bezier(0.2, 0, 0, 1)", pseudoElement: "::view-transition-new(root)" }
+        { duration: 480, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "both", pseudoElement: "::view-transition-new(root)" }
       );
     }).catch(() => {});
   });

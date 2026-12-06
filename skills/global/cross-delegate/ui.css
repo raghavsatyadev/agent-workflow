@@ -52,7 +52,7 @@
 }
 
 * { box-sizing: border-box; }
-html { scrollbar-gutter: stable; }
+html { scrollbar-gutter: stable; background: var(--bg); }
 body {
   margin: 0;
   padding: 26px 20px 92px;
@@ -62,7 +62,6 @@ body {
   font-variation-settings: "opsz" 16, "wght" 450, "ROND" 18, "GRAD" var(--font-grad);
   font-variant-numeric: tabular-nums;
   line-height: 1.45;
-  transition: background 180ms ease, color 180ms ease;
 }
 .shell { max-width: 1120px; margin: 0 auto; }
 
@@ -440,4 +439,5 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(root) { z-index: 1; }
 ::view-transition-new(root) { z-index: 9999; }
