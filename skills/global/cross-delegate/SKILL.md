@@ -33,7 +33,7 @@ explicitly asks for a one-off cross-provider delegate.
 To open the visual settings UI (works in browser or T3 Code preview):
 
 ```bash
-bash ~/.cross-delegate/cross-delegate-ui --open
+node ~/.cross-delegate/server.mjs --open
 ```
 
 ## 2. Determine Lead & Opposite Provider

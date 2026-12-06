@@ -13,7 +13,7 @@ official **Antigravity** and **Claude Code CLI** providers.
 
 - **Anywhere (T3 Code / browser):**
   ```bash
-  bash ~/.cross-delegate/cross-delegate-ui --open
+  node ~/.cross-delegate/server.mjs --open
   ```
 - **Antigravity 2.0 App:** exposed as an optional plugin sidecar (`sidecars/cross-delegate-settings/sidecar.json`)
   serving the same UI.
