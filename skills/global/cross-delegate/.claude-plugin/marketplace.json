@@ -5,14 +5,14 @@
     "email": "raghavsatyadev@gmail.com"
   },
   "metadata": {
-    "description": "Bidirectional T3 Code cross-provider delegation skill and settings UI"
+    "description": "Bidirectional T3 Code cross-provider delegation skill and M3E settings UI"
   },
   "plugins": [
     {
       "name": "cross-delegate",
       "source": "./",
-      "description": "Bidirectional Planner -> Implementer -> Reviewer workflow for T3 Code across Antigravity and Claude Code CLI.",
-      "version": "1.1.0"
+      "description": "Bidirectional Planner, Implementer, and Reviewer orchestration for T3 Code across Antigravity and Claude Code CLI. Configure via /cross-delegate-settings or the local M3E web UI.",
+      "version": "1.1.1"
     }
   ]
 }

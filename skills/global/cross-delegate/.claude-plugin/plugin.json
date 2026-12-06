@@ -1,7 +1,7 @@
 {
   "name": "cross-delegate",
-  "version": "1.1.0",
-  "description": "Bidirectional Planner -> Implementer -> Reviewer workflow for T3 Code across official Antigravity and Claude Code CLI providers (~/.agents/cross-delegate.json). Open the settings UI with /cross-delegate-settings or run: node ~/.cross-delegate/server.mjs --open (PowerShell: node \"$env:USERPROFILE\\.cross-delegate\\server.mjs\" --open)",
+  "version": "1.1.1",
+  "description": "Bidirectional Planner, Implementer, and Reviewer orchestration for T3 Code across Antigravity and Claude Code CLI.\n\nLead with any model you pick in T3 Code and route implementation by complexity tier (easy, medium, hard) to the opposite provider.\n\nSettings (~/.agents/cross-delegate.json):\n- In Claude Code: run /cross-delegate-settings\n- PowerShell: node \"$env:USERPROFILE\\.cross-delegate\\server.mjs\" --open\n- Bash / macOS / Linux: node ~/.cross-delegate/server.mjs --open",
   "author": {
     "name": "Raghav",
     "email": "raghavsatyadev@gmail.com"
