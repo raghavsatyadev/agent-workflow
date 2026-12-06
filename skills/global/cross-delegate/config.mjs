@@ -65,7 +65,8 @@ function applyClaudePluginConfig(cfg) {
   if (!pc || typeof pc !== "object") return cfg;
 
   const next = structuredClone(cfg);
-  if (typeof pc.enabled === "string") next.enabled = pc.enabled.toLowerCase() !== "false";
+  if (typeof pc.enabled === "boolean") next.enabled = pc.enabled;
+  else if (typeof pc.enabled === "string") next.enabled = pc.enabled.toLowerCase() !== "false";
   if (pc.defaultIsolation === "shared" || pc.defaultIsolation === "worktree") {
     next.defaultIsolation = pc.defaultIsolation;
   }
