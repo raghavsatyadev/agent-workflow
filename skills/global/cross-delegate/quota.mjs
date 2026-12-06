@@ -132,7 +132,7 @@ function readCodexSessionQuota() {
   }
 }
 
-export async function getQuotaSnapshot() {
+export async function getQuotaSnapshot({ force = false } = {}) {
   const cfg = loadConfig();
   const catalog = await discoverCatalog();
   const saved = readJsonSafe(QUOTA_STATE_PATH, {});
@@ -148,7 +148,7 @@ export async function getQuotaSnapshot() {
     const intervalMs = (typeof prevAgy?.remainingPct === "number" && prevAgy.remainingPct < 25)
       ? MIN_POLL_MS
       : Math.max(MIN_POLL_MS, pollMin * 60_000);
-    const agyFresh = prevAgy?.updatedAt && (now - prevAgy.updatedAt) < intervalMs;
+    const agyFresh = !force && prevAgy?.updatedAt && (now - prevAgy.updatedAt) < intervalMs;
     if (!agyFresh) {
       const liveAgy = await fetchAgyQuotaJson();
       if (liveAgy) {

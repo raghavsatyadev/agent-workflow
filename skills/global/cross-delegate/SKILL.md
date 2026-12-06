@@ -104,6 +104,9 @@ never triggers quota warnings). Whenever a delegate succeeds or fails/hangs/retu
      - `task`: self-contained brief (child has no parent chat history). Include file paths, constraints,
        and note that the child should use its native skills, MCP servers, browser/device tools if verification requires them.
    - Let T3 Code wake you when the child finishes; never poll `task_status`.
+   - Record the completed run for the Savings & Limits dashboard:
+     `node ~/.cross-delegate/stats.mjs log <leadProvider> <targetProvider> <tier> <model>`
+     (and `node ~/.cross-delegate/quota.mjs ok <targetProvider> <model>` on success, or `fail` on timeout/429).
 3. **Review (Lead, when `autoReview: true`):**
    - Inspect the real diff (`git diff`) and any command/verification output from the worker.
    - Fix small nits directly yourself (never spin up a delegate for minor tweaks).

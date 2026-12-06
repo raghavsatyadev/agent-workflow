@@ -5,12 +5,15 @@ import {
   createSegGroup,
   initTheme
 } from "/ui-components.js";
+import { renderAnalyticsView } from "/ui-analytics.js";
 
 let state = null;
 let catalog = null;
 let quotaSnap = null;
 let activeRuleIdx = 0;
 let activeTier = "hard";
+let activeView = "pipelines";
+let analyticsRange = "7d";
 
 function setStatus(msg, kind = "") {
   const el = document.getElementById("status");
@@ -387,11 +390,47 @@ document.getElementById("pauseWithPlanKeeper").addEventListener("change", (e) =>
   markDirty();
 });
 
+async function loadAnalytics() {
+  const pane = document.getElementById("analyticsPane");
+  const res = await fetch(`/api/stats?range=${encodeURIComponent(analyticsRange)}`);
+  const data = await res.json();
+  if (!data.ok) return;
+  catalog = data.catalog;
+  quotaSnap = data.quota;
+  renderAnalyticsView(pane, {
+    stats: data.stats,
+    quotaSnap,
+    catalog,
+    range: analyticsRange,
+    onRangeChange: (next) => { analyticsRange = next; loadAnalytics(); }
+  });
+}
+
+function setView(view) {
+  activeView = view;
+  const isPipes = view === "pipelines";
+  document.getElementById("pipelinesPane").classList.toggle("hidden", !isPipes);
+  document.getElementById("analyticsPane").classList.toggle("hidden", isPipes);
+  document.querySelector(".dock").classList.toggle("hidden", !isPipes);
+  document.getElementById("viewPipelinesBtn").setAttribute("aria-pressed", String(isPipes));
+  document.getElementById("viewAnalyticsBtn").setAttribute("aria-pressed", String(!isPipes));
+  if (!isPipes) loadAnalytics();
+}
+
+document.getElementById("viewPipelinesBtn").addEventListener("click", () => setView("pipelines"));
+document.getElementById("viewAnalyticsBtn").addEventListener("click", () => setView("analytics"));
+
 document.getElementById("ollamaChip").addEventListener("click", async () => {
   setStatus("Refreshing…");
   const res = await fetch("/api/refresh", { method: "POST" });
   const data = await res.json();
-  if (data.ok) { catalog = data.catalog; quotaSnap = data.quota; renderAll(); setStatus("Refreshed", "ok"); }
+  if (data.ok) {
+    catalog = data.catalog;
+    quotaSnap = data.quota;
+    renderAll();
+    if (activeView === "analytics") loadAnalytics();
+    setStatus("Refreshed", "ok");
+  }
 });
 
 async function save() {

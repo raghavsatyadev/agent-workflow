@@ -12,6 +12,7 @@ import {
 } from "./config.mjs";
 import { discoverCatalog } from "./providers.mjs";
 import { getQuotaSnapshot } from "./quota.mjs";
+import { getStats } from "./stats.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STATIC_ASSETS = {
@@ -19,6 +20,7 @@ const STATIC_ASSETS = {
   "/index.html": { file: "ui.html", type: "text/html; charset=utf-8" },
   "/ui.css": { file: "ui.css", type: "text/css; charset=utf-8" },
   "/ui-components.js": { file: "ui-components.js", type: "application/javascript; charset=utf-8" },
+  "/ui-analytics.js": { file: "ui-analytics.js", type: "application/javascript; charset=utf-8" },
   "/ui.js": { file: "ui.js", type: "application/javascript; charset=utf-8" }
 };
 
@@ -107,8 +109,15 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === "POST" && url.pathname === "/api/refresh") {
+  if (req.method === "GET" && url.pathname === "/api/stats") {
+    const range = url.searchParams.get("range") || "7d";
     const [catalog, quota] = await Promise.all([discoverCatalog(), getQuotaSnapshot()]);
+    sendJson(res, 200, { ok: true, stats: getStats(range), catalog, quota });
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/refresh") {
+    const [catalog, quota] = await Promise.all([discoverCatalog(), getQuotaSnapshot({ force: true })]);
     sendJson(res, 200, { ok: true, catalog, quota });
     return;
   }

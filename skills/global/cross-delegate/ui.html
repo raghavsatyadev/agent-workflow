@@ -18,6 +18,10 @@
         <p class="lead-copy">Pick a starting provider to customize its <span class="nowrap">Plan → Implement → Review</span> timeline, Auto fallbacks, and billing limits.</p>
       </div>
       <div class="hero-tools">
+        <div class="view-switch" role="group" aria-label="Console view">
+          <button type="button" class="seg-btn" id="viewPipelinesBtn" aria-pressed="true">Pipelines</button>
+          <button type="button" class="seg-btn" id="viewAnalyticsBtn" aria-pressed="false">Savings &amp; Limits</button>
+        </div>
         <button class="chip chip-btn" id="ollamaChip" type="button" title="Refresh local Ollama models and live quotas">Ollama: checking…</button>
         <button class="theme-btn" id="themeBtn" type="button">Theme</button>
       </div>
@@ -25,24 +29,28 @@
 
     <div id="errorBanner" role="alert"></div>
 
-    <nav class="provider-tabs" id="providerTabs" aria-label="Starting provider pipelines"></nav>
+    <div id="pipelinesPane">
+      <nav class="provider-tabs" id="providerTabs" aria-label="Starting provider pipelines"></nav>
 
-    <section class="workspace" id="workspace" aria-label="Active provider pipeline"></section>
+      <section class="workspace" id="workspace" aria-label="Active provider pipeline"></section>
 
-    <section class="global-band" aria-label="Global guardrails">
-      <div class="global-row">
-        <label class="m3-switch"><input type="checkbox" id="enabled" /><span class="track"><span class="thumb"></span></span><span>Cross-delegate</span></label>
-        <label class="m3-switch"><input type="checkbox" id="autoReview" /><span class="track"><span class="thumb"></span></span><span>Auto review</span></label>
-        <label class="m3-switch"><input type="checkbox" id="councilReview" /><span class="track"><span class="thumb"></span></span><span>Council review</span></label>
-        <label class="m3-switch"><input type="checkbox" id="skipUnitTests" /><span class="track"><span class="thumb"></span></span><span>Skip unit-test TDD</span></label>
-        <label class="m3-switch"><input type="checkbox" id="pauseWithPlanKeeper" /><span class="track"><span class="thumb"></span></span><span>Pause via plan-keeper</span></label>
-      </div>
-      <div class="global-row">
-        <div class="inline-ctrl"><span class="ctrl-label">Warn below</span><div id="minQuotaSlot"></div></div>
-        <div class="inline-ctrl"><span class="ctrl-label">Unresponsive</span><div id="maxFailSlot"></div></div>
-        <span class="path-label" id="configPath">~/.agents/cross-delegate.json</span>
-      </div>
-    </section>
+      <section class="global-band" aria-label="Global guardrails">
+        <div class="global-row">
+          <label class="m3-switch"><input type="checkbox" id="enabled" /><span class="track"><span class="thumb"></span></span><span>Cross-delegate</span></label>
+          <label class="m3-switch"><input type="checkbox" id="autoReview" /><span class="track"><span class="thumb"></span></span><span>Auto review</span></label>
+          <label class="m3-switch"><input type="checkbox" id="councilReview" /><span class="track"><span class="thumb"></span></span><span>Council review</span></label>
+          <label class="m3-switch"><input type="checkbox" id="skipUnitTests" /><span class="track"><span class="thumb"></span></span><span>Skip unit-test TDD</span></label>
+          <label class="m3-switch"><input type="checkbox" id="pauseWithPlanKeeper" /><span class="track"><span class="thumb"></span></span><span>Pause via plan-keeper</span></label>
+        </div>
+        <div class="global-row">
+          <div class="inline-ctrl"><span class="ctrl-label">Warn below</span><div id="minQuotaSlot"></div></div>
+          <div class="inline-ctrl"><span class="ctrl-label">Unresponsive</span><div id="maxFailSlot"></div></div>
+          <span class="path-label" id="configPath">~/.agents/cross-delegate.json</span>
+        </div>
+      </section>
+    </div>
+
+    <div id="analyticsPane" class="analytics-view hidden"></div>
   </main>
 
   <div class="dock" role="region" aria-label="Save actions">
