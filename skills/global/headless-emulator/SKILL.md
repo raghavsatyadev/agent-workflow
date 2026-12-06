@@ -8,6 +8,9 @@ description: Run Android emulators with no window and drive them from a browser 
 `emu` (in `~/.headless-emu/`, Windows `%USERPROFILE%\.headless-emu\`; run it with bash) needs the SDK's
 `emulator` and `adb` on PATH and Node for `emu web`.
 
+**Pick the AVD first:** the "Which emulator image" table in the projects-root `AGENTS.md` (Devices section)
+names the lightest AVD for each app. Start a Play Store image only where the app needs one.
+
 ```bash
 emu up Pixel_10_Pro           # headless start, or resume one already running; prints the serial
 emu ls                        # serial, AVD, running/paused, idle minutes
