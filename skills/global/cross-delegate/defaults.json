@@ -4,6 +4,10 @@
   "autoReview": true,
   "councilReview": false,
   "skipUnitTests": true,
+  "classifier": {
+    "mode": "local",
+    "model": "nimble:latest"
+  },
   "quota": {
     "minRemainingPct": 10,
     "pollIntervalMinutes": 10,

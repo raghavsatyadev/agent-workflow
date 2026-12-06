@@ -65,6 +65,7 @@ function migrateLegacy(raw, defaults) {
     return {
       ...defaults,
       ...raw,
+      classifier: { ...(defaults.classifier || {}), ...(raw.classifier || {}) },
       quota: mergeQuota(raw.quota, defaults.quota),
       rules: dedupeRules(raw.rules, iso)
     };
