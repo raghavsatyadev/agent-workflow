@@ -7,7 +7,7 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 bin="$HOME/.cross-delegate"
 . "$here/../../../scripts/shim.sh"
-shim "$bin" "$here/cross-delegate-ui" "$here/config.mjs" "$here/server.mjs"
+shim "$bin" "$here/cross-delegate-ui" "$here/config.mjs" "$here/providers.mjs" "$here/server.mjs"
 
 # Seed ~/.agents/cross-delegate.json without overwriting existing user settings.
 mkdir -p "$HOME/.agents"

@@ -5,12 +5,12 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   CONFIG_PATH,
-  MODEL_CATALOG,
   ensureConfigFile,
   loadConfig,
   resetConfig,
   saveConfig
 } from "./config.mjs";
+import { discoverCatalog } from "./providers.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STATIC_ASSETS = {
@@ -21,7 +21,8 @@ const STATIC_ASSETS = {
 };
 
 function parseArgs(argv) {
-  let port = Number(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT || process.env.CROSS_DELEGATE_PORT || 47831);
+  const sidecarPort = process.env.ANTIGRAVITY_SIDECAR_WEB_PORT;
+  let port = Number(sidecarPort || process.env.CROSS_DELEGATE_PORT || 47831);
   let openBrowser = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--port" && argv[i + 1]) {
@@ -30,7 +31,7 @@ function parseArgs(argv) {
       openBrowser = true;
     }
   }
-  return { port: Number.isFinite(port) ? port : 47831, openBrowser };
+  return { port: Number.isFinite(port) ? port : 47831, openBrowser, isSidecar: !!sidecarPort };
 }
 
 function sendJson(res, status, data) {
@@ -85,7 +86,7 @@ function probeExisting(tryPort) {
 }
 
 ensureConfigFile();
-const { port, openBrowser } = parseArgs(process.argv.slice(2));
+const { port, openBrowser, isSidecar } = parseArgs(process.argv.slice(2));
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://127.0.0.1");
@@ -99,11 +100,14 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "GET" && url.pathname === "/api/config") {
-    sendJson(res, 200, {
-      configPath: CONFIG_PATH,
-      catalog: MODEL_CATALOG,
-      config: loadConfig()
-    });
+    const catalog = await discoverCatalog();
+    sendJson(res, 200, { configPath: CONFIG_PATH, catalog, config: loadConfig() });
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/refresh") {
+    const catalog = await discoverCatalog();
+    sendJson(res, 200, { ok: true, catalog });
     return;
   }
 
@@ -127,14 +131,14 @@ const server = http.createServer(async (req, res) => {
 });
 
 async function listen(tryPort) {
-  if (tryPort !== 0 && (await probeExisting(tryPort))) {
+  if (!isSidecar && tryPort !== 0 && (await probeExisting(tryPort))) {
     const existingUrl = `http://127.0.0.1:${tryPort}`;
     console.log(`cross-delegate settings UI already running: ${existingUrl}`);
     if (openBrowser) openUrl(existingUrl);
     process.exit(0);
   }
   server.once("error", (err) => {
-    if (err.code === "EADDRINUSE" && tryPort !== 0) {
+    if (!isSidecar && err.code === "EADDRINUSE" && tryPort !== 0) {
       listen(0);
     } else {
       console.error(err);
@@ -146,7 +150,7 @@ async function listen(tryPort) {
     const boundUrl = `http://127.0.0.1:${addr.port}`;
     console.log(`cross-delegate settings UI: ${boundUrl}`);
     console.log(`config file: ${CONFIG_PATH}`);
-    if (openBrowser) openUrl(boundUrl);
+    if (openBrowser && !isSidecar) openUrl(boundUrl);
   });
 }
 

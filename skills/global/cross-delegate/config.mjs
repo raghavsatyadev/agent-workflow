@@ -8,30 +8,6 @@ export const DEFAULTS_PATH = path.join(__dirname, "defaults.json");
 export const CONFIG_DIR = path.join(os.homedir(), ".agents");
 export const CONFIG_PATH = path.join(CONFIG_DIR, "cross-delegate.json");
 
-export const MODEL_CATALOG = {
-  claudeAgent: {
-    label: "Claude Code CLI (claudeAgent)",
-    optionKey: "effort",
-    optionValues: ["low", "medium", "high", "xhigh", "max", "ultrathink"],
-    models: [
-      { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
-      { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
-      { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
-      { id: "claude-fable-5-2", label: "Claude Fable 5.2" }
-    ]
-  },
-  antigravity: {
-    label: "Antigravity (Gemini models)",
-    optionKey: "thought_level",
-    optionValues: ["low", "medium", "high", "xhigh"],
-    models: [
-      { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
-      { id: "gemini-4-carbon", label: "Gemini 4 Carbon" },
-      { id: "gemini-4-neon", label: "Gemini 4 Neon" }
-    ]
-  }
-};
-
 function readJsonSafe(filePath) {
   try {
     if (!fs.existsSync(filePath)) return null;
@@ -45,31 +21,57 @@ export function loadDefaults() {
   return JSON.parse(fs.readFileSync(DEFAULTS_PATH, "utf8"));
 }
 
-function deepMerge(base, patch) {
-  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return base;
-  const out = { ...base };
-  for (const [k, v] of Object.entries(patch)) {
-    if (v && typeof v === "object" && !Array.isArray(v) && base[k] && typeof base[k] === "object") {
-      out[k] = deepMerge(base[k], v);
-    } else if (v !== undefined) {
-      out[k] = v;
-    }
+function migrateLegacy(raw, defaults) {
+  if (!raw || typeof raw !== "object") return defaults;
+  if (Array.isArray(raw.rules) && raw.rules.length) {
+    return { ...defaults, ...raw, rules: raw.rules };
   }
-  return out;
+  // Migrate v1 fromAntigravity / fromClaude into dynamic rules[]
+  const rules = [];
+  if (raw.fromAntigravity) {
+    const tp = raw.fromAntigravity.targetProvider || "claudeAgent";
+    rules.push({
+      leadProvider: "antigravity",
+      tiers: {
+        easy: { provider: tp, ...(raw.fromAntigravity.easy || defaults.rules[0].tiers.easy) },
+        medium: { provider: tp, ...(raw.fromAntigravity.medium || defaults.rules[0].tiers.medium) },
+        hard: { provider: tp, ...(raw.fromAntigravity.hard || defaults.rules[0].tiers.hard) }
+      }
+    });
+  }
+  if (raw.fromClaude) {
+    const tp = raw.fromClaude.targetProvider || "antigravity";
+    rules.push({
+      leadProvider: "claudeAgent",
+      tiers: {
+        easy: { provider: tp, ...(raw.fromClaude.easy || defaults.rules[1].tiers.easy) },
+        medium: { provider: tp, ...(raw.fromClaude.medium || defaults.rules[1].tiers.medium) },
+        hard: { provider: tp, ...(raw.fromClaude.hard || defaults.rules[1].tiers.hard) }
+      }
+    });
+  }
+  return {
+    enabled: raw.enabled ?? defaults.enabled,
+    defaultIsolation: raw.defaultIsolation || defaults.defaultIsolation,
+    autoReview: raw.autoReview ?? defaults.autoReview,
+    councilReview: raw.councilReview ?? defaults.councilReview,
+    skipUnitTests: raw.skipUnitTests ?? defaults.skipUnitTests,
+    rules: rules.length ? rules : defaults.rules
+  };
 }
 
 export function loadConfig() {
   const defaults = loadDefaults();
   const userCfg = readJsonSafe(CONFIG_PATH);
-  return deepMerge(defaults, userCfg || {});
+  return migrateLegacy(userCfg, defaults);
 }
 
 export function saveConfig(input) {
   const defaults = loadDefaults();
-  const merged = deepMerge(defaults, input || {});
+  const next = migrateLegacy(input, defaults);
   fs.mkdirSync(CONFIG_DIR, { recursive: true });
-  fs.writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2) + "\n", "utf8");
-  return merged;
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(next, null, 2) + "\n", "utf8");
+  return next;
 }
 
 export function resetConfig() {

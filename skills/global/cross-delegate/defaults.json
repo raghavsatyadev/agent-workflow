@@ -4,34 +4,46 @@
   "autoReview": true,
   "councilReview": false,
   "skipUnitTests": true,
-  "fromAntigravity": {
-    "targetProvider": "claudeAgent",
-    "easy": {
-      "model": "claude-haiku-5-5",
-      "options": { "effort": "medium" }
+  "rules": [
+    {
+      "leadProvider": "antigravity",
+      "tiers": {
+        "easy": {
+          "provider": "claudeAgent",
+          "model": "claude-haiku-5-5",
+          "options": { "effort": "medium" }
+        },
+        "medium": {
+          "provider": "claudeAgent",
+          "model": "claude-sonnet-5-5",
+          "options": { "effort": "high" }
+        },
+        "hard": {
+          "provider": "claudeAgent",
+          "model": "claude-opus-5-5",
+          "options": { "effort": "high" }
+        }
+      }
     },
-    "medium": {
-      "model": "claude-sonnet-5-5",
-      "options": { "effort": "high" }
-    },
-    "hard": {
-      "model": "claude-opus-5-5",
-      "options": { "effort": "high" }
+    {
+      "leadProvider": "claudeAgent",
+      "tiers": {
+        "easy": {
+          "provider": "antigravity",
+          "model": "gemini-4-hydrogen",
+          "options": { "thought_level": "low" }
+        },
+        "medium": {
+          "provider": "antigravity",
+          "model": "gemini-4-hydrogen",
+          "options": { "thought_level": "high" }
+        },
+        "hard": {
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "options": { "thought_level": "high" }
+        }
+      }
     }
-  },
-  "fromClaude": {
-    "targetProvider": "antigravity",
-    "easy": {
-      "model": "gemini-4-hydrogen",
-      "options": { "thought_level": "low" }
-    },
-    "medium": {
-      "model": "gemini-4-hydrogen",
-      "options": { "thought_level": "high" }
-    },
-    "hard": {
-      "model": "gemini-4-neon",
-      "options": { "thought_level": "high" }
-    }
-  }
+  ]
 }

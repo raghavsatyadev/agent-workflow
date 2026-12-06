@@ -1,0 +1,168 @@
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+
+export const CUSTOM_CATALOG_PATH = path.join(os.homedir(), ".agents", "cross-delegate-catalog.json");
+
+export const BASE_PROVIDERS = {
+  antigravity: {
+    id: "antigravity",
+    label: "Antigravity",
+    tone: "sapphire",
+    optionKey: "thought_level",
+    optionLabel: "Thinking",
+    optionValues: ["low", "medium", "high", "xhigh"],
+    models: [
+      { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
+      { id: "gemini-4-carbon", label: "Gemini 4 Carbon" },
+      { id: "gemini-4-neon", label: "Gemini 4 Neon" }
+    ]
+  },
+  claudeAgent: {
+    id: "claudeAgent",
+    label: "Claude CLI",
+    tone: "terracotta",
+    optionKey: "effort",
+    optionLabel: "Effort",
+    optionValues: ["low", "medium", "high", "xhigh", "max", "ultrathink"],
+    models: [
+      { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
+      { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+      { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
+      { id: "claude-fable-5-2", label: "Claude Fable 5.2" }
+    ]
+  },
+  codex: {
+    id: "codex",
+    label: "ChatGPT / Codex",
+    tone: "sage",
+    optionKey: "reasoning_effort",
+    optionLabel: "Reasoning",
+    optionValues: ["low", "medium", "high"],
+    models: [
+      { id: "gpt-5.4", label: "GPT-5.4" },
+      { id: "gpt-5.4-mini", label: "GPT-5.4 Mini" },
+      { id: "o4-mini", label: "o4-mini" },
+      { id: "codex-mini", label: "Codex Mini" }
+    ]
+  },
+  opencode: {
+    id: "opencode",
+    label: "OpenCode",
+    tone: "plum",
+    optionKey: "effort",
+    optionLabel: "Effort",
+    optionValues: ["low", "medium", "high"],
+    models: [
+      { id: "default", label: "OpenCode Default" },
+      { id: "anthropic/claude-sonnet-5-5", label: "Anthropic Sonnet 5.5" },
+      { id: "openai/gpt-5.4", label: "OpenAI GPT-5.4" },
+      { id: "google/gemini-4-neon", label: "Google Gemini 4 Neon" }
+    ]
+  },
+  openclaw: {
+    id: "openclaw",
+    label: "OpenClaw",
+    tone: "amber",
+    optionKey: "effort",
+    optionLabel: "Effort",
+    optionValues: ["low", "medium", "high"],
+    models: [
+      { id: "default", label: "OpenClaw Default" },
+      { id: "fast", label: "OpenClaw Fast" },
+      { id: "reasoning", label: "OpenClaw Reasoning" }
+    ]
+  },
+  ollama: {
+    id: "ollama",
+    label: "Ollama (Local)",
+    tone: "slate",
+    optionKey: "think",
+    optionLabel: "Think",
+    optionValues: ["false", "true"],
+    models: [],
+    online: false
+  }
+};
+
+function fetchOllamaModels(timeoutMs = 900) {
+  return new Promise((resolve) => {
+    const req = http.get("http://127.0.0.1:11434/api/tags", { timeout: timeoutMs }, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        resolve({ online: false, models: [] });
+        return;
+      }
+      let raw = "";
+      res.on("data", (c) => { raw += c; });
+      res.on("end", () => {
+        try {
+          const parsed = JSON.parse(raw);
+          const list = (parsed.models || []).map((m) => ({
+            id: m.name,
+            label: m.name
+          }));
+          resolve({ online: true, models: list });
+        } catch {
+          resolve({ online: false, models: [] });
+        }
+      });
+    });
+    req.on("error", () => resolve({ online: false, models: [] }));
+    req.on("timeout", () => {
+      req.destroy();
+      resolve({ online: false, models: [] });
+    });
+  });
+}
+
+function readCustomCatalog() {
+  try {
+    if (!fs.existsSync(CUSTOM_CATALOG_PATH)) return null;
+    return JSON.parse(fs.readFileSync(CUSTOM_CATALOG_PATH, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+export async function discoverCatalog() {
+  const catalog = structuredClone(BASE_PROVIDERS);
+  const ollama = await fetchOllamaModels();
+  catalog.ollama.online = ollama.online;
+  catalog.ollama.models = ollama.models.length
+    ? ollama.models
+    : [{ id: "qwen3.6:35b-a3b", label: "qwen3.6:35b-a3b (fallback)" }];
+
+  const custom = readCustomCatalog();
+  if (custom && typeof custom === "object") {
+    for (const [id, entry] of Object.entries(custom)) {
+      if (!entry || typeof entry !== "object") continue;
+      if (!catalog[id]) {
+        catalog[id] = {
+          id,
+          label: entry.label || id,
+          tone: entry.tone || "slate",
+          optionKey: entry.optionKey || "effort",
+          optionLabel: entry.optionLabel || "Effort",
+          optionValues: entry.optionValues || ["low", "medium", "high"],
+          models: Array.isArray(entry.models) ? entry.models : []
+        };
+      } else {
+        if (Array.isArray(entry.models) && entry.models.length) {
+          const seen = new Set(catalog[id].models.map((m) => m.id));
+          for (const m of entry.models) {
+            if (m?.id && !seen.has(m.id)) {
+              catalog[id].models.push({ id: m.id, label: m.label || m.id });
+              seen.add(m.id);
+            }
+          }
+        }
+        if (Array.isArray(entry.optionValues) && entry.optionValues.length) {
+          catalog[id].optionValues = entry.optionValues;
+        }
+      }
+    }
+  }
+  return catalog;
+}

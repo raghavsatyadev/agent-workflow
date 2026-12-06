@@ -15,10 +15,10 @@
       <div>
         <div class="eyebrow">T3 Code · Cross-Provider Dispatch</div>
         <h1>Cross-Delegate</h1>
-        <p class="lead-copy">Plan &amp; review with whichever model you picked in T3 Code; route implementation by complexity to the opposite official harness.</p>
+        <p class="lead-copy">Plan &amp; review with whichever model you picked; route Easy, Medium, and Hard implementation to any provider &amp; model.</p>
       </div>
       <div class="hero-tools">
-        <span class="chip" id="configPath">~/.agents/cross-delegate.json</span>
+        <button class="chip chip-btn" id="ollamaChip" type="button" title="Refresh local Ollama models">Ollama: checking…</button>
         <button class="theme-btn" id="themeBtn" type="button">Theme</button>
       </div>
     </header>
@@ -28,12 +28,12 @@
     <section class="flow-strip" aria-label="Delegation loop">
       <div class="flow-node active">
         <span class="flow-step">01 · Plan</span>
-        <span class="flow-label">Selected T3 dropdown model</span>
+        <span class="flow-label">Selected dropdown model</span>
       </div>
       <span class="flow-arrow" aria-hidden="true">→</span>
       <div class="flow-node">
         <span class="flow-step">02 · Implement</span>
-        <span class="flow-label" id="flowSummary">Opposite provider by tier</span>
+        <span class="flow-label" id="flowSummary">Routed by tier</span>
       </div>
       <span class="flow-arrow" aria-hidden="true">→</span>
       <div class="flow-node">
@@ -46,7 +46,7 @@
       <div class="switch-grid">
         <label class="m3-switch"><input type="checkbox" id="enabled" /><span class="track"><span class="thumb"></span></span><span>Cross-delegate</span></label>
         <label class="m3-switch"><input type="checkbox" id="autoReview" /><span class="track"><span class="thumb"></span></span><span>Lead diff review</span></label>
-        <label class="m3-switch"><input type="checkbox" id="councilReview" /><span class="track"><span class="thumb"></span></span><span>Council second-opinion</span></label>
+        <label class="m3-switch"><input type="checkbox" id="councilReview" /><span class="track"><span class="thumb"></span></span><span>Council review</span></label>
         <label class="m3-switch"><input type="checkbox" id="skipUnitTests" /><span class="track"><span class="thumb"></span></span><span>Skip unit-test TDD</span></label>
       </div>
       <div class="seg-group" role="group" aria-label="Default isolation">
@@ -55,25 +55,12 @@
       </div>
     </section>
 
-    <section class="worlds">
-      <article class="world claude">
-        <div class="world-head">
-          <h2>Antigravity → Claude CLI</h2>
-          <span class="world-tag">claudeAgent</span>
-        </div>
-        <p class="world-sub">When your thread starts in Antigravity, delegate implementation to official Claude Code CLI.</p>
-        <div id="fromAntigravityRows"></div>
-      </article>
+    <div class="section-bar">
+      <span class="path-label" id="configPath">~/.agents/cross-delegate.json</span>
+      <button class="btn tonal sm" id="addRuleBtn" type="button">+ Add routing rule</button>
+    </div>
 
-      <article class="world agy">
-        <div class="world-head">
-          <h2>Claude CLI → Antigravity</h2>
-          <span class="world-tag">antigravity</span>
-        </div>
-        <p class="world-sub">When your thread starts in Claude Code, delegate implementation to official Gemini models.</p>
-        <div id="fromClaudeRows"></div>
-      </article>
-    </section>
+    <section class="worlds" id="rulesGrid" aria-label="Routing rules"></section>
   </main>
 
   <div class="dock" role="region" aria-label="Save actions">

@@ -36,26 +36,28 @@ To open the visual settings UI (works in browser or T3 Code preview):
 node ~/.cross-delegate/server.mjs --open
 ```
 
-## 2. Determine Lead & Opposite Provider
+## 2. Determine Lead & Dynamic Routing Rule
 
 1. Call `orchestrator_capabilities` once per thread before your first `delegate_task`.
 2. **Lead (Planner + Reviewer)** = whatever model the user started the thread with
    (`inheritedProviderInstanceId` + `inheritedModel`). Never switch away from it.
-3. **Implementer** = the **opposite official provider** (and never Antigravity's bundled Claude models):
-   - Started in `antigravity` → delegate implementation to `claudeAgent` (`claude-haiku-5-5`, `claude-sonnet-5-5`, or `claude-opus-5-5`).
-   - Started in `claudeAgent` → delegate implementation to `antigravity` (`gemini-4-hydrogen`, `gemini-4-carbon`, or `gemini-4-neon`).
+3. Find the matching entry in `rules[]` where `rule.leadProvider === inheritedProviderInstanceId`.
+   Each rule defines `tiers.easy`, `tiers.medium`, and `tiers.hard`, and **each tier specifies its own
+   `provider`, `model`, and `options`** (supporting `claudeAgent`, `antigravity`, `codex`, `opencode`,
+   `openclaw`, `ollama`, or any custom provider/model configured in `~/.agents/cross-delegate.json`).
+   Never route to Antigravity's bundled Claude models when `claudeAgent` is the intended Claude CLI target.
 
 ## 3. Pick Complexity Tier
 
-| Tier | When to use | Default (`antigravity` → `claudeAgent`) | Default (`claudeAgent` → `antigravity`) |
+| Tier | When to use | Default (`antigravity` lead) | Default (`claudeAgent` lead) |
 | --- | --- | --- | --- |
 | **trivial** | Yes/no verdict, tiny lookup, 1-line edit | Local Ollama (`lm-ask`) or own cheap subagent — do not cross-delegate | Local Ollama (`lm-ask`) or own cheap subagent — do not cross-delegate |
-| **easy** | Clear spec, mechanical change, 1–2 files | `fromAntigravity.easy` (`claude-haiku-5-5`, `effort: medium`) | `fromClaude.easy` (`gemini-4-hydrogen`, `thought_level: low`) |
-| **medium** | Standard feature, multi-file edit, moderate logic | `fromAntigravity.medium` (`claude-sonnet-5-5`, `effort: high`) | `fromClaude.medium` (`gemini-4-hydrogen`, `thought_level: high`) |
-| **hard** | Complex architecture, tricky debugging, deep refactor | `fromAntigravity.hard` (`claude-opus-5-5`, `effort: high`) | `fromClaude.hard` (`gemini-4-neon`, `thought_level: high`) |
+| **easy** | Clear spec, mechanical change, 1–2 files | `rules[lead].tiers.easy` (default `claudeAgent` · `claude-haiku-5-5`) | `rules[lead].tiers.easy` (default `antigravity` · `gemini-4-hydrogen` low) |
+| **medium** | Standard feature, multi-file edit, moderate logic | `rules[lead].tiers.medium` (default `claudeAgent` · `claude-sonnet-5-5`) | `rules[lead].tiers.medium` (default `antigravity` · `gemini-4-hydrogen` high) |
+| **hard** | Complex architecture, tricky debugging, deep refactor | `rules[lead].tiers.hard` (default `claudeAgent` · `claude-opus-5-5`) | `rules[lead].tiers.hard` (default `antigravity` · `gemini-4-neon` high) |
 
-Always use the exact model ID and `options` from `~/.agents/cross-delegate.json` (verified against
-`orchestrator_capabilities`).
+If a tier targets `ollama`, run it via the local Ollama endpoint/tooling (`local-model` skill);
+for T3 Code providers (`claudeAgent`, `antigravity`, `codex`, `opencode`, etc.), pass `{ providerInstanceId: tier.provider, model: tier.model, options: tier.options }` to `delegate_task` (verified against `orchestrator_capabilities`).
 
 ## 4. Workflow (Plan → Implement → Review → Verify)
 
