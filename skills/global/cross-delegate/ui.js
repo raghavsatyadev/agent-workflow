@@ -213,7 +213,7 @@ function renderStageCard({ num, title, cfgObj, autoDesc, fallbackProvider, extra
   const badgeHtml = badge ? `<span class="stage-badge">${badge}</span>` : "";
   top.innerHTML = `<div><div class="stage-num">${num}${badgeHtml}</div><h3 class="stage-title">${title}</h3></div>`;
   top.appendChild(createSegGroup(
-    [{ value: "auto", label: "Auto" }, { value: "custom", label: "Custom" }],
+    [{ value: "auto", label: "Active lead" }, { value: "custom", label: "Delegate" }],
     cfgObj.mode || "auto",
     (mode) => {
       cfgObj.mode = mode;
@@ -282,8 +282,8 @@ function renderWorkspace() {
     num: "01 · Plan",
     title: "Planner",
     cfgObj: rule.plan,
-    autoDesc: `Auto: uses whichever ${leadMeta.label} model you picked in T3 Code's dropdown.`,
-    fallbackProvider: rule.leadProvider
+    autoDesc: `Active lead: uses whichever ${leadMeta.label} model you picked in T3 Code's dropdown.`,
+    fallbackProvider: opp
   });
 
   const tierTabs = createSegGroup(
@@ -307,7 +307,7 @@ function renderWorkspace() {
     num: "02 · Implement",
     title: `Implementer (${activeTier})`,
     cfgObj: rule.tiers[activeTier],
-    autoDesc: `Auto: keeps ${activeTier} tasks on ${leadMeta.label} (no cross-provider hop).`,
+    autoDesc: `Active lead: keeps ${activeTier} tasks on your ${leadMeta.label} model (no delegation).`,
     fallbackProvider: opp,
     extraTop: tierTabs,
     footer: tierFooter,
@@ -320,8 +320,8 @@ function renderWorkspace() {
     cfgObj: rule.review,
     autoDesc: !state.autoReview
       ? "Skipped: Auto review is off in Settings."
-      : `Auto: reviewed by the same Planner model that drafted the spec.${state.councilReview ? " Hard tasks also get a second Council reviewer." : ""}`,
-    fallbackProvider: rule.leadProvider,
+      : `Active lead: reviewed by your ${leadMeta.label} lead model.${state.councilReview ? " Hard tasks also get a second Council reviewer." : ""}`,
+    fallbackProvider: opp,
     dimmed: !state.autoReview,
     badge: !state.autoReview ? "Skipped" : (state.councilReview ? "+ Council (Hard)" : null)
   });
