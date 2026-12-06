@@ -46,8 +46,6 @@ for d in "$REPO"/skills/global/*/; do
   s="$(basename "$d")"
   count=$((count + 1))
   for t in "${skill_roots[@]}"; do
-    # Claude Code loads local-model's skill through its token-saver plugin; a link too would list it twice.
-    [ -f "$d/.claude-plugin/plugin.json" ] && [ "$t" = "$HOME/.claude/skills" ] && continue
     link_dir "${d%/}" "$t/$s"
   done
 done
@@ -68,7 +66,8 @@ echo "  linked $count global skills across Claude, Antigravity, Gemini CLI, and 
 
 if [ "$TOOLS" = 1 ]; then
   echo "Tools"
-  for i in "$REPO"/skills/global/*/install.sh; do bash "$i" | sed 's/^/  /'; done
+  for i in "$REPO"/skills/global/*/install.sh; do AW_UNIFIED_PLUGIN=1 bash "$i" | sed 's/^/  /'; done
+  bash "$REPO/plugins/agent-workflow/install.sh" | sed 's/^/  /'
 fi
 
 echo "Config"
@@ -83,18 +82,16 @@ fi
 git_excludes "$REPO/config/git/ignore"
 
 echo "Antigravity plugins"
-link_dir "$REPO/plugins/plan-keeper/plugins/plan-keeper" "$HOME/.gemini/config/plugins/plan-keeper"
-link_dir "$REPO/skills/global/local-model" "$HOME/.gemini/config/plugins/token-saver"
-link_dir "$REPO/skills/global/cross-delegate" "$HOME/.gemini/config/plugins/cross-delegate"
-echo "  symlinked plan-keeper, token-saver, and cross-delegate into ~/.gemini/config/plugins/"
+for legacy in plan-keeper token-saver cross-delegate; do
+  [ -L "$HOME/.gemini/config/plugins/$legacy" ] && unlink_entry "$HOME/.gemini/config/plugins/$legacy"
+done
+link_dir "$REPO/plugins/agent-workflow" "$HOME/.gemini/config/plugins/agent-workflow"
+echo "  symlinked unified agent-workflow plugin into ~/.gemini/config/plugins/agent-workflow"
 
 if [ "${AW_NO_CLI:-0}" != 1 ] && command -v claude >/dev/null 2>&1; then
   echo "Claude Code plugins"
-  claude plugin marketplace list 2>/dev/null | grep -q raghav-plugins ||
-    claude plugin marketplace add "$(winpath "$REPO/plugins/plan-keeper")" >/dev/null 2>&1 || true
-  claude plugin marketplace update raghav-plugins >/dev/null 2>&1 || true
   for p in commit-commands@claude-plugins-official code-review@claude-plugins-official \
-    kotlin-lsp@claude-plugins-official plan-keeper@raghav-plugins; do
+    kotlin-lsp@claude-plugins-official; do
     claude plugin install "$p" >/dev/null 2>&1 || true
     claude plugin update "$p" >/dev/null 2>&1 || true
     echo "  $p"

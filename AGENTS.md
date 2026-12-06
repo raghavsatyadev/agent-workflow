@@ -12,7 +12,7 @@ Break something here and you break every session on the machine.
 | `config/global-rules.md` | Rules every agent loads in every project | Symlink `~/.gemini/GEMINI.md`; `@import` in `~/.claude/CLAUDE.md` |
 | `config/claude/` | Claude-only addendum (`CLAUDE.md`) and `settings.base.json` | `@import` / merged into `~/.claude/settings.json` |
 | `config/git/ignore` | Global git excludes (plans, hook state) | git `core.excludesFile` |
-| `skills/global/<name>/` | Skills for every project (`local-model`, `headless-emulator`, `agent-routing`, `ats`, ...) | `install.sh` links into `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, `~/.gemini/config/skills` |
+| `skills/global/<name>/` | Skills for every project (`local-model`, `headless-emulator`, `cross-delegate`, `ats`, ...) | `install.sh` links into `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, `~/.gemini/config/skills` |
 | `skills/android/`, `rules/android/` | Android / CMP project kit | `scripts/link-project.sh` per project |
 | `plugins/plan-keeper/` | Cross-agent plugin; edit the **inner** `plugins/plan-keeper/plugins/plan-keeper/` | Claude marketplace + `~/.gemini/config/plugins/` symlink |
 | `skills/global/local-model/` | Tools (`lm-*`, `jgl`) and the `token-saver` plugin | Shims in `~/.local-model/`, plugin links |

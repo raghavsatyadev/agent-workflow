@@ -6,13 +6,18 @@
   "skipUnitTests": true,
   "decisionModel": {
     "backend": "local",
-    "model": "nimble:latest"
+    "model": "nimble:latest",
+    "gateEnabled": true,
+    "sessionThreshold": 100000
   },
   "quota": {
     "minRemainingPct": 10,
     "pollIntervalMinutes": 10,
     "maxConsecutiveFailures": 2,
     "pauseWithPlanKeeper": true,
+    "handoffPct": 90,
+    "finalStopPct": 95,
+    "quotaCheckMode": "auto",
     "providerPlans": {
       "antigravity": "windowed",
       "claudeAgent": "windowed",

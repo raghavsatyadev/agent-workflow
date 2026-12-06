@@ -29,6 +29,10 @@
     </header>
 
     <div id="errorBanner" role="alert"></div>
+    <div id="tabLockBanner" class="tab-lock hidden" role="status">
+      <span>Opened in another tab — editing paused here to prevent unsynced settings.</span>
+      <button type="button" class="btn sm primary" id="takeOverBtn">Take over here</button>
+    </div>
 
     <div id="pipelinesPane">
       <nav class="provider-tabs" id="providerTabs" aria-label="Starting provider pipelines"></nav>

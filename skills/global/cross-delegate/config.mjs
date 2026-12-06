@@ -10,6 +10,9 @@ export const CONFIG_PATH = path.join(CONFIG_DIR, "cross-delegate.json");
 const LOCAL_MODEL_DIR = path.join(os.homedir(), ".local-model");
 const LOCAL_BACKEND_PATH = path.join(LOCAL_MODEL_DIR, "backend");
 const LOCAL_MODEL_PATH = path.join(LOCAL_MODEL_DIR, "model");
+const LOCAL_GATE_PATH = path.join(LOCAL_MODEL_DIR, "gate-enabled");
+const LOCAL_SESSION_PATH = path.join(LOCAL_MODEL_DIR, "session-threshold");
+const PLAN_KEEPER_ENV_PATH = path.join(os.homedir(), ".plan-keeper.env");
 
 function readTextSafe(filePath) {
   try {
@@ -22,9 +25,14 @@ function readTextSafe(filePath) {
 function readDecisionModel(fallback) {
   const b = readTextSafe(LOCAL_BACKEND_PATH);
   const m = readTextSafe(LOCAL_MODEL_PATH);
+  const g = readTextSafe(LOCAL_GATE_PATH);
+  const s = readTextSafe(LOCAL_SESSION_PATH);
+  const parsedThresh = s !== "" && Number.isFinite(Number(s)) ? Number(s) : null;
   return {
     backend: b === "jev" ? "jev" : (fallback?.backend || "local"),
-    model: m || fallback?.model || "nimble:latest"
+    model: m || fallback?.model || "nimble:latest",
+    gateEnabled: g === "0" ? false : (g === "1" ? true : (fallback?.gateEnabled ?? true)),
+    sessionThreshold: parsedThresh !== null ? parsedThresh : (fallback?.sessionThreshold ?? 100000)
   };
 }
 
@@ -38,6 +46,44 @@ function syncDecisionModel(dm) {
     if (dm.model) {
       fs.writeFileSync(LOCAL_MODEL_PATH, String(dm.model).trim() + "\n", "utf8");
     }
+    if (typeof dm.gateEnabled === "boolean") {
+      fs.writeFileSync(LOCAL_GATE_PATH, (dm.gateEnabled ? "1" : "0") + "\n", "utf8");
+    }
+    if (typeof dm.sessionThreshold === "number" && Number.isFinite(dm.sessionThreshold)) {
+      fs.writeFileSync(LOCAL_SESSION_PATH, String(dm.sessionThreshold) + "\n", "utf8");
+    }
+  } catch {}
+}
+
+function readPlanKeeperEnv(quota) {
+  const txt = readTextSafe(PLAN_KEEPER_ENV_PATH);
+  if (!txt) return quota;
+  const out = { ...quota };
+  for (const line of txt.split(/\r?\n/)) {
+    const m = line.match(/^(PLAN_KEEPER_[A-Z_]+)=(.*)$/);
+    if (!m) continue;
+    const [, k, v] = m;
+    if (k === "PLAN_KEEPER_QUOTA_HANDOFF" && Number.isFinite(Number(v))) out.handoffPct = Number(v);
+    if (k === "PLAN_KEEPER_QUOTA_FINAL" && Number.isFinite(Number(v))) out.finalStopPct = Number(v);
+    if (k === "PLAN_KEEPER_QUOTA_ASK" && ["auto", "1", "0"].includes(v.trim())) {
+      out.quotaCheckMode = v.trim() === "1" ? "ask" : v.trim() === "0" ? "off" : "auto";
+    }
+  }
+  return out;
+}
+
+function syncPlanKeeperEnv(quota) {
+  if (!quota || typeof quota !== "object") return;
+  try {
+    const handoff = Number(quota.handoffPct ?? 90);
+    const finalStop = Number(quota.finalStopPct ?? 95);
+    const mode = quota.quotaCheckMode === "ask" ? "1" : quota.quotaCheckMode === "off" ? "0" : "auto";
+    const body = [
+      `PLAN_KEEPER_QUOTA_HANDOFF=${handoff}`,
+      `PLAN_KEEPER_QUOTA_FINAL=${finalStop}`,
+      `PLAN_KEEPER_QUOTA_ASK=${mode}`
+    ].join("\n") + "\n";
+    fs.writeFileSync(PLAN_KEEPER_ENV_PATH, body, "utf8");
   } catch {}
 }
 
@@ -143,6 +189,7 @@ export function loadConfig() {
   const userCfg = readJsonSafe(CONFIG_PATH);
   const cfg = migrateLegacy(userCfg, defaults);
   cfg.decisionModel = readDecisionModel(cfg.decisionModel);
+  cfg.quota = readPlanKeeperEnv(cfg.quota);
   return cfg;
 }
 
@@ -152,6 +199,7 @@ export function saveConfig(input) {
   fs.mkdirSync(CONFIG_DIR, { recursive: true });
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(next, null, 2) + "\n", "utf8");
   syncDecisionModel(next.decisionModel);
+  syncPlanKeeperEnv(next.quota);
   return next;
 }
 
@@ -159,6 +207,8 @@ export function resetConfig() {
   const defaults = loadDefaults();
   fs.mkdirSync(CONFIG_DIR, { recursive: true });
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(defaults, null, 2) + "\n", "utf8");
+  syncDecisionModel(defaults.decisionModel);
+  syncPlanKeeperEnv(defaults.quota);
   return defaults;
 }
 

@@ -20,6 +20,15 @@ if [ -e "$ROOT/.claude/PLAN.md" ] && [ ! -e "$DIR/PLAN.md" ]; then
   done
 fi
 PLAN="$DIR/PLAN.md"
+if [ -f "$HOME/.plan-keeper.env" ]; then
+  while IFS='=' read -r _k _v; do
+    case "$_k" in
+      PLAN_KEEPER_QUOTA_HANDOFF) [ -z "${PLAN_KEEPER_QUOTA_HANDOFF:-}" ] && PLAN_KEEPER_QUOTA_HANDOFF="$_v" ;;
+      PLAN_KEEPER_QUOTA_FINAL)   [ -z "${PLAN_KEEPER_QUOTA_FINAL:-}" ]   && PLAN_KEEPER_QUOTA_FINAL="$_v" ;;
+      PLAN_KEEPER_QUOTA_ASK)     [ -z "${PLAN_KEEPER_QUOTA_ASK:-}" ]     && PLAN_KEEPER_QUOTA_ASK="$_v" ;;
+    esac
+  done < "$HOME/.plan-keeper.env"
+fi
 CACHE="${PLAN_KEEPER_QUOTA_FILE:-$HOME/.claude/quota.env}"
 STATE="$HOME/.claude/quota-handoff"
 CREDS="$HOME/.claude/.credentials.json"

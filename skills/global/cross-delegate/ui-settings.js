@@ -172,6 +172,40 @@ export function renderGlobalSettings(container, { state, catalog, configPath, on
           value: String(q.maxConsecutiveFailures ?? 2),
           onChange: (v) => { q.maxConsecutiveFailures = Number(v); onMutate(false); }
         })
+      }),
+      createControlRow({
+        label: "Handoff at",
+        tip: "plan-keeper 5-hour usage percentage that tells working sessions to write a handoff to PLAN.md (PLAN_KEEPER_QUOTA_HANDOFF).",
+        controlEl: createM3Select({
+          ariaLabel: "plan-keeper handoff percentage",
+          items: [80, 85, 90, 95].map((v) => ({ value: String(v), label: `${v}% used` })),
+          value: String(q.handoffPct ?? 90),
+          onChange: (v) => { q.handoffPct = Number(v); onMutate(false); }
+        })
+      }),
+      createControlRow({
+        label: "Final stop at",
+        tip: "plan-keeper 5-hour usage percentage that forces a final wind-down before hitting 100% (PLAN_KEEPER_QUOTA_FINAL).",
+        controlEl: createM3Select({
+          ariaLabel: "plan-keeper final stop percentage",
+          items: [90, 95, 98].map((v) => ({ value: String(v), label: `${v}% used` })),
+          value: String(q.finalStopPct ?? 95),
+          onChange: (v) => { q.finalStopPct = Number(v); onMutate(false); }
+        })
+      }),
+      createControlRow({
+        label: "Quota check",
+        tip: "How plan-keeper refreshes stale usage when no statusline data exists (auto = desktop only, ask = always prompt, off = never).",
+        controlEl: createM3Select({
+          ariaLabel: "plan-keeper quota check mode",
+          items: [
+            { value: "auto", label: "Auto" },
+            { value: "ask", label: "Always ask" },
+            { value: "off", label: "Off" }
+          ],
+          value: q.quotaCheckMode || "auto",
+          onChange: (v) => { q.quotaCheckMode = v; onMutate(false); }
+        })
       })
     ]
   }));
@@ -209,6 +243,32 @@ export function renderGlobalSettings(container, { state, catalog, configPath, on
     }));
   }
 
+  localRows.push(
+    createSwitchRow({
+      label: "Output compression",
+      tip: "Compress long Bash/build/test output via lm-gate before the agent reads it. Full output is still saved in ~/.local-model/gate/.",
+      checked: dm.gateEnabled !== false,
+      align: "right",
+      onChange: (v) => { dm.gateEnabled = v; onMutate(false); }
+    }),
+    createControlRow({
+      label: "Session warning",
+      tip: "Warn via session-size hook when conversation context exceeds this token budget so unrelated tasks move to a fresh session.",
+      align: "right",
+      controlEl: createM3Select({
+        ariaLabel: "Session size warning threshold",
+        items: [
+          { value: "100000", label: "100k tokens" },
+          { value: "150000", label: "150k tokens" },
+          { value: "200000", label: "200k tokens" },
+          { value: "0", label: "Off" }
+        ],
+        value: String(dm.sessionThreshold ?? 100000),
+        onChange: (v) => { dm.sessionThreshold = Number(v); onMutate(false); }
+      })
+    })
+  );
+
   grid.appendChild(createGroupCard({
     title: "Local Decision Model",
     subtitle: "Powers local-model (lm-ask, hooks & ranking)",
@@ -219,7 +279,7 @@ export function renderGlobalSettings(container, { state, catalog, configPath, on
 
   const foot = document.createElement("div");
   foot.className = "settings-foot";
-  foot.innerHTML = `<span>Synced to <code>${configPath || "~/.agents/cross-delegate.json"}</code> &amp; <code>~/.local-model/</code></span>`;
+  foot.innerHTML = `<span>Synced to <code>${configPath || "~/.agents/cross-delegate.json"}</code>, <code>~/.plan-keeper.env</code> &amp; <code>~/.local-model/</code></span>`;
 
   container.append(grid, foot);
 }

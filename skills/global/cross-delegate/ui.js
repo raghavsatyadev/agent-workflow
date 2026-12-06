@@ -16,6 +16,34 @@ let activeRuleIdx = 0;
 let activeTier = "hard";
 let activeView = "pipelines";
 let analyticsRange = "7d";
+const tabId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+let isTabLocked = false;
+const tabChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("agent-workflow-console") : null;
+
+function setTabLocked(locked) {
+  isTabLocked = locked;
+  document.getElementById("tabLockBanner").classList.toggle("hidden", !locked);
+  document.getElementById("pipelinesPane").classList.toggle("pane-locked", locked);
+  document.getElementById("settingsPane").classList.toggle("pane-locked", locked);
+  document.getElementById("saveBtn").disabled = locked;
+  document.getElementById("resetBtn").disabled = locked;
+  if (locked) setStatus("Paused (another tab active)");
+}
+
+if (tabChannel) {
+  tabChannel.onmessage = (e) => {
+    const msg = e.data || {};
+    if (msg.tabId === tabId) return;
+    if (msg.type === "tab-claim") {
+      setTabLocked(true);
+    } else if (msg.type === "config-saved" && msg.config) {
+      state = msg.config;
+      renderAll();
+      if (!isTabLocked) setStatus("Synced from other tab", "ok");
+    }
+  };
+  tabChannel.postMessage({ type: "tab-claim", tabId });
+}
 
 function setStatus(msg, kind = "") {
   const el = document.getElementById("status");
@@ -415,23 +443,42 @@ document.getElementById("ollamaChip").addEventListener("click", async () => {
 });
 
 async function save() {
-  if (!state) return;
+  if (!state || isTabLocked) return;
   const res = await fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) });
   const data = await res.json();
-  if (res.ok && data.ok) { state = data.config; renderAll(); setStatus("Saved & synced", "ok"); }
-  else setStatus(data.error || "Save failed", "err");
+  if (res.ok && data.ok) {
+    state = data.config;
+    renderAll();
+    setStatus("Saved & synced", "ok");
+    tabChannel?.postMessage({ type: "config-saved", tabId, config: state });
+  } else {
+    setStatus(data.error || "Save failed", "err");
+  }
 }
 
 document.getElementById("saveBtn").addEventListener("click", save);
 document.getElementById("resetBtn").addEventListener("click", async () => {
+  if (isTabLocked) return;
   const res = await fetch("/api/reset", { method: "POST" });
   const data = await res.json();
-  if (res.ok && data.ok) { state = data.config; activeRuleIdx = 0; renderAll(); setStatus("Reset to defaults", "ok"); }
+  if (res.ok && data.ok) {
+    state = data.config;
+    activeRuleIdx = 0;
+    renderAll();
+    setStatus("Reset to defaults", "ok");
+    tabChannel?.postMessage({ type: "config-saved", tabId, config: state });
+  }
+});
+document.getElementById("takeOverBtn").addEventListener("click", async () => {
+  setTabLocked(false);
+  tabChannel?.postMessage({ type: "tab-claim", tabId });
+  await init(false);
+  setStatus("Active here · synced", "ok");
 });
 window.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
 
-async function init() {
-  initTheme("themeBtn");
+async function init(setupTheme = true) {
+  if (setupTheme) initTheme("themeBtn");
   try {
     const res = await fetch("/api/config");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

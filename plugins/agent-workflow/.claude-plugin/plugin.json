@@ -1,0 +1,17 @@
+{
+  "name": "agent-workflow",
+  "version": "1.0.0",
+  "description": "Unified Agent Workflow plugin combining Cross-Delegate (multi-provider Plan -> Implement -> Review orchestration), Plan-Keeper (PLAN.md & quota handoff hooks), and Token-Saver (local-model compression, tool guard, and session-size hooks) with a shared Material 3 Expressive settings & savings console.\n\nOpen console:\n- In Claude Code: /agent-workflow-settings\n- PowerShell: node \"$env:USERPROFILE\\.cross-delegate\\server.mjs\" --open\n- Bash / macOS / Linux: node ~/.cross-delegate/server.mjs --open",
+  "author": {
+    "name": "Raghav Satyadev",
+    "email": "raghavsatyadev@gmail.com"
+  },
+  "keywords": [
+    "t3-code",
+    "cross-delegate",
+    "plan-keeper",
+    "token-saver",
+    "local-model",
+    "orchestration"
+  ]
+}

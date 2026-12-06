@@ -31,7 +31,10 @@ import { compress } from "./lm-compress.mjs";
 
 const home = path.join(os.homedir(), ".local-model");
 const env = process.env;
-if (env.LOCAL_MODEL_HOOKS === "0" || env.LOCAL_MODEL_GATE === "0") process.exit(0);
+const gateFile = (() => {
+  try { return fs.readFileSync(path.join(home, "gate-enabled"), "utf8").trim(); } catch { return ""; }
+})();
+if (env.LOCAL_MODEL_HOOKS === "0" || env.LOCAL_MODEL_GATE === "0" || (!env.LOCAL_MODEL_GATE && gateFile === "0")) process.exit(0);
 
 const VERDICT_CMD =
   /(^|[\s;&|(\/])(gradlew(\.bat)?|gradle|gradle-agent\.sh|ci-local\.sh|mvnw?|make|ctest|pytest|tox|mypy|ruff|tsc|eslint|jest|vitest)(\s|$)|\b(npm|pnpm|yarn|bun) (test|run|ci|install|build)\b|\bcargo (build|test|check|clippy)\b|\bgo (build|test|vet)\b|\bdotnet (build|test)\b|\bflutter (build|test)\b|\bmaestro test\b|\bam instrument\b/;

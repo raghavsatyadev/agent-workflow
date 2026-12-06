@@ -18,11 +18,17 @@ if ((Test-Path "$root/.claude/PLAN.md") -and -not (Test-Path "$dir/PLAN.md")) {
 }
 $plan = "$dir/PLAN.md"
 $home_ = $env:USERPROFILE
+$pkCfg = @{}
+if (Test-Path "$home_/.plan-keeper.env") {
+  foreach ($line in (Get-Content "$home_/.plan-keeper.env")) {
+    if ($line -match '^(PLAN_KEEPER_[A-Z_]+)=(.*)$') { $pkCfg[$matches[1]] = $matches[2].Trim() }
+  }
+}
 $cache = if ($env:PLAN_KEEPER_QUOTA_FILE) { $env:PLAN_KEEPER_QUOTA_FILE } else { "$home_/.claude/quota.env" }
 $state = "$home_/.claude/quota-handoff"
 $creds = "$home_/.claude/.credentials.json"
-$at1 = if ($env:PLAN_KEEPER_QUOTA_HANDOFF) { [int]$env:PLAN_KEEPER_QUOTA_HANDOFF } else { 90 }
-$at2 = if ($env:PLAN_KEEPER_QUOTA_FINAL) { [int]$env:PLAN_KEEPER_QUOTA_FINAL } else { 95 }
+$at1 = if ($env:PLAN_KEEPER_QUOTA_HANDOFF) { [int]$env:PLAN_KEEPER_QUOTA_HANDOFF } elseif ($pkCfg['PLAN_KEEPER_QUOTA_HANDOFF']) { [int]$pkCfg['PLAN_KEEPER_QUOTA_HANDOFF'] } else { 90 }
+$at2 = if ($env:PLAN_KEEPER_QUOTA_FINAL) { [int]$env:PLAN_KEEPER_QUOTA_FINAL } elseif ($pkCfg['PLAN_KEEPER_QUOTA_FINAL']) { [int]$pkCfg['PLAN_KEEPER_QUOTA_FINAL'] } else { 95 }
 $backstop = if ($env:PLAN_KEEPER_QUOTA_BACKSTOP) { [int]$env:PLAN_KEEPER_QUOTA_BACKSTOP } else { 15 }
 $stale = 600; $fetchEvery = 300; $askEvery = 600
 $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
@@ -84,7 +90,7 @@ function Write-Hook($msg) {
 }
 # No fresh data: ask this session (one at a time, every $askEvery s) to read the app's usage card.
 function Request-Usage {
-  $a = if ($env:PLAN_KEEPER_QUOTA_ASK) { $env:PLAN_KEEPER_QUOTA_ASK } else { 'auto' }
+  $a = if ($env:PLAN_KEEPER_QUOTA_ASK) { $env:PLAN_KEEPER_QUOTA_ASK } elseif ($pkCfg['PLAN_KEEPER_QUOTA_ASK']) { $pkCfg['PLAN_KEEPER_QUOTA_ASK'] } else { 'auto' }
   if ($a -eq 'auto') { $a = if ($env:CLAUDE_CODE_ENTRYPOINT -eq 'claude-desktop') { '1' } else { '0' } }
   if ($a -ne '1' -or ($Hook -ne 'post' -and $Hook -ne 'prompt')) { return }
   New-Item -ItemType Directory -Force $state | Out-Null

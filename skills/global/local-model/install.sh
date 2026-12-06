@@ -46,9 +46,8 @@ delete s.enabledPlugins?.["lm-savings@local-model"];
 delete s.extraKnownMarketplaces?.["local-model"];
 fs.writeFileSync(f, JSON.stringify(s, null, 2) + "\n");
 JS
-# The plugin: this folder is its own marketplace. Updated every run (add and install do not pick up a
-# new version on a re-run).
-if [ "${AW_NO_CLI:-0}" != 1 ] && command -v claude >/dev/null 2>&1; then
+# The plugin: this folder is its own marketplace when installed standalone (skipped when AW_UNIFIED_PLUGIN=1).
+if [ "${AW_UNIFIED_PLUGIN:-0}" != 1 ] && [ "${AW_NO_CLI:-0}" != 1 ] && command -v claude >/dev/null 2>&1; then
   mp="$here"; command -v cygpath >/dev/null 2>&1 && mp="$(cygpath -w "$mp")"
   claude plugin uninstall lm-savings@local-model >/dev/null 2>&1 || true
   claude plugin marketplace remove local-model >/dev/null 2>&1 || true
@@ -57,4 +56,4 @@ if [ "${AW_NO_CLI:-0}" != 1 ] && command -v claude >/dev/null 2>&1; then
   claude plugin install token-saver@token-saver >/dev/null 2>&1 || true
   claude plugin update token-saver@token-saver >/dev/null 2>&1 || true
 fi
-echo "Installed: shims in $bin, plugin token-saver@token-saver (hooks, /tool-savings), backend $(bash "$here/lm-backend")"
+echo "Installed: shims in $bin, backend $(bash "$here/lm-backend")"

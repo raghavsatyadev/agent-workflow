@@ -28,7 +28,7 @@ powershell -ExecutionPolicy ByPass -File scripts/setup-env.ps1   # Windows, if t
 
 ## agent-workflow — ask the user first
 
-Global skills (`local-model`, `headless-emulator`, `agent-routing`, …) and the shared project kit
+Global skills (`local-model`, `headless-emulator`, `cross-delegate`, …) and the shared project kit
 (these skills and rules) come from https://github.com/raghavsatyadev/agent-workflow. On a yes:
 
 ```bash

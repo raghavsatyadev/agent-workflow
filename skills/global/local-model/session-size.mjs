@@ -16,7 +16,11 @@ import path from "node:path";
 import { usage } from "./lm-client.mjs";
 
 const env = process.env;
-const CTX = Number(env.LM_SESSION_CTX) || 100000;
+const cfgThreshold = (() => {
+  try { return fs.readFileSync(path.join(os.homedir(), ".local-model", "session-threshold"), "utf8").trim(); } catch { return ""; }
+})();
+const CTX = Number(env.LM_SESSION_CTX || cfgThreshold) || 100000;
+const CFG_OFF = !env.LM_SESSION_CTX && !env.LOCAL_MODEL_SESSION && cfgThreshold === "0";
 const HOURS = Number(env.LM_SESSION_HOURS) || 3;
 const EVERY = Number(env.LM_SESSION_EVERY) || 5;
 
@@ -63,7 +67,7 @@ function contextTokens(f) {
 }
 
 function main() {
-  if (env.LOCAL_MODEL_HOOKS === "0" || env.LOCAL_MODEL_SESSION === "0") return;
+  if (env.LOCAL_MODEL_HOOKS === "0" || env.LOCAL_MODEL_SESSION === "0" || CFG_OFF) return;
   const input = JSON.parse(fs.readFileSync(0, "utf8"));
   const f = input.transcript_path;
   if (!f || !fs.existsSync(f)) return;
