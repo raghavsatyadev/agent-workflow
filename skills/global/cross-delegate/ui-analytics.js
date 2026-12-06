@@ -208,7 +208,7 @@ export function renderAnalyticsView(container, { stats, quotaSnap, catalog, rang
   brk.className = "an-card";
   brk.innerHTML = `<div class="an-head"><h3>Model Breakdown</h3><span class="an-sub">Share of routed tokens &amp; savings vs. hard frontier</span></div>`;
   if (!stats.breakdown.length) {
-    brk.insertAdjacentHTML("beforeend", `<div class="empty-an">No cross-delegate runs logged yet in this window. Runs are recorded automatically via <code>node ~/.cross-delegate/stats.mjs log &lt;lead&gt; &lt;target&gt; &lt;tier&gt; &lt;model&gt;</code>.</div>`);
+    brk.insertAdjacentHTML("beforeend", `<div class="empty-an">No cross-delegate runs logged yet in this window. Runs are recorded automatically via <code>node ~/.agent-workflow/stats.mjs log &lt;lead&gt; &lt;target&gt; &lt;tier&gt; &lt;model&gt;</code>.</div>`);
   } else {
     const tbl = document.createElement("div");
     tbl.className = "brk-list";

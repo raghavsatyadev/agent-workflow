@@ -25,7 +25,7 @@ interactive user session. Never extract/proxy consumer OAuth tokens or run unatt
 Read the effective config (falls back to `defaults.json` if `~/.agents/cross-delegate.json` is absent):
 
 ```bash
-node ~/.cross-delegate/config.mjs get
+node ~/.agent-workflow/config.mjs get
 ```
 
 If `enabled` is `false`, stay within your own model family (see Section 6 below) unless the user
@@ -34,7 +34,7 @@ explicitly asks for a one-off cross-provider delegate.
 To open the visual settings UI (works in browser or T3 Code preview):
 
 ```bash
-node ~/.cross-delegate/server.mjs --open
+node ~/.agent-workflow/server.mjs --open
 ```
 
 ## 2. Determine Lead & Dynamic Routing Rule
@@ -69,13 +69,13 @@ for T3 Code providers (`claudeAgent`, `antigravity`, `codex`, `opencode`, etc.),
 Run the quota & health check before delegating:
 
 ```bash
-node ~/.cross-delegate/quota.mjs check <leadProvider> <targetProvider> <targetModel>
+node ~/.agent-workflow/quota.mjs check <leadProvider> <targetProvider> <targetModel>
 ```
 
 **Plan types:** respect `quota.providerPlans` in `~/.agents/cross-delegate.json` — `windowed` (e.g.
 5-hour / 7-day rolling limits), `none` (no 5h window), and `unlimited` (local GPU like Ollama —
 never triggers quota warnings). Whenever a delegate succeeds or fails/hangs/returns 429, record it:
-`node ~/.cross-delegate/quota.mjs ok|fail <provider> <model> [reason]` (and `record <provider> <remainingPct> [resetsAt]` when a provider reports remaining quota).
+`node ~/.agent-workflow/quota.mjs ok|fail <provider> <model> [reason]` (and `record <provider> <remainingPct> [resetsAt]` when a provider reports remaining quota).
 
 **Always present choices using your host's native questions UI** (`ask_question` in Antigravity/T3 Code,
 `AskUserQuestion` in Claude Code, or the native interactive prompt UI in OpenCode / OpenClaw):
@@ -110,8 +110,8 @@ never triggers quota warnings). Whenever a delegate succeeds or fails/hangs/retu
        and note that the child should use its native skills, MCP servers, browser/device tools if verification requires them.
    - Let T3 Code wake you when the child finishes; never poll `task_status`.
    - Record the completed run for the Savings & Limits dashboard:
-     `node ~/.cross-delegate/stats.mjs log <leadProvider> <targetProvider> <tier> <model>`
-     (and `node ~/.cross-delegate/quota.mjs ok <targetProvider> <model>` on success, or `fail` on timeout/429).
+     `node ~/.agent-workflow/stats.mjs log <leadProvider> <targetProvider> <tier> <model>`
+     (and `node ~/.agent-workflow/quota.mjs ok <targetProvider> <model>` on success, or `fail` on timeout/429).
 3. **Review (Lead, when `autoReview: true`):**
    - Inspect the real diff (`git diff`) and any command/verification output from the worker.
    - Fix small nits directly yourself (never spin up a delegate for minor tweaks).
