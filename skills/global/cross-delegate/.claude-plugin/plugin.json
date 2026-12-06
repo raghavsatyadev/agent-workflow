@@ -1,0 +1,50 @@
+{
+  "name": "cross-delegate",
+  "version": "1.0.0",
+  "description": "Bidirectional Planner -> Implementer -> Reviewer workflow for T3 Code across official Antigravity and Claude Code CLI providers, with shared ~/.agents/cross-delegate.json settings.",
+  "author": {
+    "name": "Raghav",
+    "email": "raghavsatyadev@gmail.com"
+  },
+  "keywords": [
+    "t3-code",
+    "delegate_task",
+    "orchestration",
+    "antigravity",
+    "claude-code"
+  ],
+  "userConfig": {
+    "enabled": {
+      "description": "Enable cross-provider delegation (true/false)",
+      "sensitive": false
+    },
+    "defaultIsolation": {
+      "description": "Default delegate_task isolation (shared or worktree)",
+      "sensitive": false
+    },
+    "easyClaudeModel": {
+      "description": "Claude CLI model for easy tasks (e.g. claude-haiku-5-5)",
+      "sensitive": false
+    },
+    "mediumClaudeModel": {
+      "description": "Claude CLI model for medium tasks (e.g. claude-sonnet-5-5)",
+      "sensitive": false
+    },
+    "hardClaudeModel": {
+      "description": "Claude CLI model for hard tasks (e.g. claude-opus-5-5)",
+      "sensitive": false
+    },
+    "easyGeminiModel": {
+      "description": "Antigravity model for easy tasks (e.g. gemini-4-hydrogen)",
+      "sensitive": false
+    },
+    "mediumGeminiModel": {
+      "description": "Antigravity model for medium tasks (e.g. gemini-4-hydrogen)",
+      "sensitive": false
+    },
+    "hardGeminiModel": {
+      "description": "Antigravity model for hard tasks (e.g. gemini-4-neon)",
+      "sensitive": false
+    }
+  }
+}

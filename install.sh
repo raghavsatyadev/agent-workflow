@@ -8,6 +8,7 @@
 #   skills/global/*/install.sh      tool shims in ~/.local-model, ~/.headless-emu; Claude token-saver plugin
 #   plugins/plan-keeper             Claude Code marketplace "raghav-plugins" + Antigravity symlink ~/.gemini/config/plugins/plan-keeper
 #   skills/global/local-model       Claude Code plugin "token-saver" + Antigravity symlink ~/.gemini/config/plugins/token-saver
+#   skills/global/cross-delegate    Claude Code plugin "cross-delegate" + Antigravity symlink ~/.gemini/config/plugins/cross-delegate
 #   config/global-rules.md          symlinked to ~/.gemini/GEMINI.md; @imported by ~/.claude/CLAUDE.md (+ config/claude/CLAUDE.md)
 #   config/claude/settings.base.json merged into ~/.claude/settings.json (your values win)
 #   config/git/ignore               git core.excludesFile (plans, hook state)
@@ -84,7 +85,8 @@ git_excludes "$REPO/config/git/ignore"
 echo "Antigravity plugins"
 link_dir "$REPO/plugins/plan-keeper/plugins/plan-keeper" "$HOME/.gemini/config/plugins/plan-keeper"
 link_dir "$REPO/skills/global/local-model" "$HOME/.gemini/config/plugins/token-saver"
-echo "  symlinked plan-keeper and token-saver into ~/.gemini/config/plugins/"
+link_dir "$REPO/skills/global/cross-delegate" "$HOME/.gemini/config/plugins/cross-delegate"
+echo "  symlinked plan-keeper, token-saver, and cross-delegate into ~/.gemini/config/plugins/"
 
 if [ "${AW_NO_CLI:-0}" != 1 ] && command -v claude >/dev/null 2>&1; then
   echo "Claude Code plugins"

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Opens or runs the local cross-delegate settings UI server.
+set -eu
+here="$(cd "$(dirname "$0")" && pwd)"
+exec node "$here/server.mjs" "$@"

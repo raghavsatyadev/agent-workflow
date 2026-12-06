@@ -1,9 +1,9 @@
 ---
 name: agent-routing
 description: >-
-  Pick the cheapest model within your own model family (plus local Ollama models)
-  before delegating subtasks. Never cross-route between Claude and Gemini/Antigravity.
-  Use before spawning any subagent or delegating work.
+  Pick the cheapest model (local Ollama first, then own-family subagents, or
+  interactive T3 Code cross-provider delegation via cross-delegate) before
+  delegating subtasks. Use before spawning any subagent or delegating work.
 ---
 
 # Agent routing: local models first, then own model family
@@ -12,10 +12,10 @@ Goal: minimize frontier model usage by sending tiny jobs to local Ollama models 
 subagents inside **your own provider's model family**, escalating only when the lower tier fails or
 the task clearly needs deeper judgment.
 
-**Strict ToS rule — never cross-route providers:**
-- Claude routes **only** to local Ollama + Claude models (Haiku / Sonnet / Opus).
-- Gemini / Antigravity routes **only** to local Ollama + Gemini models (`flash_lite` / `flash` / `pro` / `inherit`).
-- **Never invoke `agy -p`, `claude -p`, or any headless cross-provider CLI call** from another agent, hook, or script (violates ToS / risks an account ban).
+**Cross-provider & ToS boundary:**
+- For routine subagents, stay within **local Ollama + your own provider's model family**.
+- For cross-provider **Planner → Implementer → Reviewer** work in **interactive T3 Code** sessions, use the `cross-delegate` skill (`delegate_task` across the official `antigravity` and `claudeAgent` providers, configured in `~/.agents/cross-delegate.json`).
+- **Never** extract/proxy consumer OAuth tokens or run unattended headless `agy -p` / `claude -p` loops from hooks or background scripts.
 
 | Work | Tier 0 (Local Ollama) | Tier 1 (Cheap subagent) | Tier 2 (Lead / heavy subagent) |
 | --- | --- | --- | --- |
@@ -51,6 +51,7 @@ For planning, architecture, implementation needing judgment, code review, and tr
 
 ## Log
 
+- 2026-12-07: Allowed interactive T3 Code cross-provider delegation via `cross-delegate` skill (official ACP/CLI harnesses); kept ban on OAuth proxying and unattended headless `agy -p`/`claude -p` loops.
 - 2026-11-29: Generalized for both Claude and Gemini/Antigravity — strict own-family routing + local Ollama only; no cross-provider routing (ToS).
 - 2026-11-28: Removed headless `agy -p` from routing and plan-keeper (account-ban risk).
 - 2026-10-29: Evaluated LFM2.5-24B-A2B vs `qwen3.6:35b-a3b` — kept Qwen (`num_ctx` 8192, Python instead of `jq`). Report: `~/.local-model/lfm25-24b-eval-2026-10-29.md`.

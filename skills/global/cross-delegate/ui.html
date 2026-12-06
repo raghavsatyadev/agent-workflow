@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cross-Delegate Settings</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #161922;
+      --border: #262b38;
+      --text: #e8ecf4;
+      --muted: #94a0b8;
+      --accent: #6ea8fe;
+      --accent-hover: #8bb9fe;
+      --danger: #f07178;
+      --ok: #6ee7b7;
+      --input: #10131a;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f6f7fb;
+        --card: #ffffff;
+        --border: #dfe4ee;
+        --text: #151923;
+        --muted: #5a657d;
+        --accent: #2563eb;
+        --accent-hover: #1d4ed8;
+        --danger: #dc2626;
+        --ok: #059669;
+        --input: #f9fafc;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 780px; margin: 0 auto; }
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .path { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.78rem; color: var(--muted); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .card h2 { font-size: 0.96rem; margin: 0 0 4px 0; }
+    .sub { font-size: 0.82rem; color: var(--muted); margin: 0 0 12px 0; }
+    .toggles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    label.toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 90px 1fr 140px;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .row:last-child { margin-bottom: 0; }
+    .tier { font-weight: 600; font-size: 0.85rem; text-transform: capitalize; }
+    select {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--input);
+      color: var(--text);
+      font-size: 0.86rem;
+    }
+    .inline-select { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+    .inline-select select { width: auto; min-width: 160px; }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    button {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--card);
+      color: var(--text);
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #0b1020;
+    }
+    button.primary:hover { background: var(--accent-hover); }
+    button.danger { color: var(--danger); }
+    #status { font-size: 0.84rem; color: var(--ok); margin-left: auto; }
+    @media (max-width: 520px) {
+      .row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Cross-Delegate Settings</h1>
+      <span class="path" id="configPath">Loading...</span>
+    </header>
+
+    <section class="card">
+      <h2>General</h2>
+      <p class="sub">Lead (Planner + Reviewer) is always whatever model you selected in T3 Code's dropdown.</p>
+      <div class="toggles">
+        <label class="toggle"><input type="checkbox" id="enabled" /> Enable cross-provider delegation</label>
+        <label class="toggle"><input type="checkbox" id="autoReview" /> Lead reviews every delegated diff</label>
+        <label class="toggle"><input type="checkbox" id="councilReview" /> Extra cross-model council review</label>
+        <label class="toggle"><input type="checkbox" id="skipUnitTests" /> Skip unit-test TDD (global rule)</label>
+      </div>
+      <div class="inline-select">
+        <label for="defaultIsolation" class="tier" style="width:auto">Default isolation</label>
+        <select id="defaultIsolation">
+          <option value="shared">shared (current checkout)</option>
+          <option value="worktree">worktree (isolated branch)</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Started in Antigravity &rarr; Delegates to Claude Code CLI</h2>
+      <p class="sub">Uses official <code>claudeAgent</code> provider (never Antigravity's bundled Claude models).</p>
+      <div id="fromAntigravityRows"></div>
+    </section>
+
+    <section class="card">
+      <h2>Started in Claude Code CLI &rarr; Delegates to Antigravity</h2>
+      <p class="sub">Uses official <code>antigravity</code> Gemini models.</p>
+      <div id="fromClaudeRows"></div>
+    </section>
+
+    <div class="actions">
+      <button class="primary" id="saveBtn">Save Settings</button>
+      <button class="danger" id="resetBtn">Reset Defaults</button>
+      <span id="status"></span>
+    </div>
+  </div>
+
+  <script>
+    const TIERS = ["easy", "medium", "hard"];
+    let state = null;
+    let catalog = null;
+
+    function buildRows(containerId, directionKey, providerKey) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = "";
+      const meta = catalog[providerKey];
+      for (const tier of TIERS) {
+        const cur = state[directionKey][tier];
+        const row = document.createElement("div");
+        row.className = "row";
+
+        const label = document.createElement("div");
+        label.className = "tier";
+        label.textContent = tier;
+
+        const modelSel = document.createElement("select");
+        modelSel.dataset.dir = directionKey;
+        modelSel.dataset.tier = tier;
+        modelSel.dataset.kind = "model";
+        for (const m of meta.models) {
+          const opt = document.createElement("option");
+          opt.value = m.id;
+          opt.textContent = m.label;
+          if (m.id === cur.model) opt.selected = true;
+          modelSel.appendChild(opt);
+        }
+
+        const optSel = document.createElement("select");
+        optSel.dataset.dir = directionKey;
+        optSel.dataset.tier = tier;
+        optSel.dataset.kind = "option";
+        const curOpt = cur.options?.[meta.optionKey] || meta.optionValues[1];
+        for (const val of meta.optionValues) {
+          const opt = document.createElement("option");
+          opt.value = val;
+          opt.textContent = `${meta.optionKey}: ${val}`;
+          if (val === curOpt) opt.selected = true;
+          optSel.appendChild(opt);
+        }
+
+        row.append(label, modelSel, optSel);
+        container.appendChild(row);
+      }
+    }
+
+    function render() {
+      document.getElementById("enabled").checked = !!state.enabled;
+      document.getElementById("autoReview").checked = !!state.autoReview;
+      document.getElementById("councilReview").checked = !!state.councilReview;
+      document.getElementById("skipUnitTests").checked = !!state.skipUnitTests;
+      document.getElementById("defaultIsolation").value = state.defaultIsolation || "shared";
+      buildRows("fromAntigravityRows", "fromAntigravity", "claudeAgent");
+      buildRows("fromClaudeRows", "fromClaude", "antigravity");
+    }
+
+    function collect() {
+      const next = structuredClone(state);
+      next.enabled = document.getElementById("enabled").checked;
+      next.autoReview = document.getElementById("autoReview").checked;
+      next.councilReview = document.getElementById("councilReview").checked;
+      next.skipUnitTests = document.getElementById("skipUnitTests").checked;
+      next.defaultIsolation = document.getElementById("defaultIsolation").value;
+
+      for (const sel of document.querySelectorAll("select[data-dir]")) {
+        const dir = sel.dataset.dir;
+        const tier = sel.dataset.tier;
+        const providerKey = dir === "fromAntigravity" ? "claudeAgent" : "antigravity";
+        const optKey = catalog[providerKey].optionKey;
+        if (sel.dataset.kind === "model") {
+          next[dir][tier].model = sel.value;
+        } else {
+          next[dir][tier].options = { [optKey]: sel.value };
+        }
+      }
+      return next;
+    }
+
+    function flash(msg, isErr = false) {
+      const el = document.getElementById("status");
+      el.style.color = isErr ? "var(--danger)" : "var(--ok)";
+      el.textContent = msg;
+      setTimeout(() => { if (el.textContent === msg) el.textContent = ""; }, 3000);
+    }
+
+    async function init() {
+      const res = await fetch("/api/config");
+      const data = await res.json();
+      document.getElementById("configPath").textContent = data.configPath;
+      catalog = data.catalog;
+      state = data.config;
+      render();
+    }
+
+    document.getElementById("saveBtn").addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(collect())
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Save failed");
+        state = data.config;
+        render();
+        flash("Saved to ~/.agents/cross-delegate.json");
+      } catch (err) {
+        flash(err.message, true);
+      }
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", async () => {
+      const res = await fetch("/api/reset", { method: "POST" });
+      const data = await res.json();
+      state = data.config;
+      render();
+      flash("Reset to defaults");
+    });
+
+    init();
+  </script>
+</body>
+</html>

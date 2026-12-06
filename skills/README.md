@@ -11,8 +11,9 @@ Each skill is a folder with a `SKILL.md`. Skills are symlinks, so an edit here i
 
 | Skill | What it does | Entry point | Installs |
 | --- | --- | --- | --- |
-| [agent-routing](global/agent-routing/SKILL.md) | Routes subtasks to local Ollama first, then cheaper models strictly within each agent's own family (no cross-provider routing) | — | — |
+| [agent-routing](global/agent-routing/SKILL.md) | Routes subtasks to local Ollama first, then cheaper own-family subagents (or hands off to `cross-delegate` for interactive T3 Code cross-provider work) | — | — |
 | [ats](global/ats/SKILL.md) | Scripted 0–100 ATS resume score + optional recruiter-grade review, verdict, and before/after rewrite plan | `/ats` or natural prompt | — |
+| [cross-delegate](global/cross-delegate/SKILL.md) | Bidirectional Planner → Implementer → Reviewer workflow in T3 Code across official Antigravity and Claude Code CLI providers, with shared settings UI ([README](global/cross-delegate/README.md)) | `cross-delegate-ui` | `~/.cross-delegate/`, `~/.agents/cross-delegate.json`, `cross-delegate` plugin |
 | [headless-emulator](global/headless-emulator/SKILL.md) | Android emulators with no window, viewed in a browser tab | `emu up/shot/web/down/idle` | `~/.headless-emu/emu` |
 | [local-model](global/local-model/SKILL.md) | Local Ollama model for verdicts on long output, search by meaning, file ranking, diff checks. Also ships the `token-saver` plugin for Claude Code + Antigravity ([README](global/local-model/README.md)) | `lm-ask`, `jgl`, `lm-rank`, `lm-diffcheck`, `lm-savings` | `~/.local-model/`, `token-saver` plugin |
 | [readme-craft](global/readme-craft/SKILL.md) | Plain, human-readable GitHub READMEs with zero AI jargon/tells, normalized uniform screenshot grids, and visual layout checks | — | — |

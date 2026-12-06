@@ -1,0 +1,18 @@
+{
+  "name": "cross-delegate",
+  "owner": {
+    "name": "Raghav",
+    "email": "raghavsatyadev@gmail.com"
+  },
+  "metadata": {
+    "description": "Bidirectional T3 Code cross-provider delegation skill and settings UI"
+  },
+  "plugins": [
+    {
+      "name": "cross-delegate",
+      "source": "./",
+      "description": "Bidirectional Planner -> Implementer -> Reviewer workflow for T3 Code across Antigravity and Claude Code CLI.",
+      "version": "1.0.0"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "command": "node",
+  "args": ["../../server.mjs"],
+  "restart_policy": "on-failure",
+  "display_name": "Cross-Delegate Settings",
+  "description": "Configure bidirectional T3 Code cross-provider model routing (~/.agents/cross-delegate.json)"
+}
