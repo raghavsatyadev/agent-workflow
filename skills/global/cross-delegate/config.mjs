@@ -21,10 +21,26 @@ export function loadDefaults() {
   return JSON.parse(fs.readFileSync(DEFAULTS_PATH, "utf8"));
 }
 
+function mergeQuota(rawQuota, defQuota) {
+  return {
+    ...defQuota,
+    ...(rawQuota || {}),
+    providerPlans: {
+      ...(defQuota?.providerPlans || {}),
+      ...(rawQuota?.providerPlans || {})
+    }
+  };
+}
+
 function migrateLegacy(raw, defaults) {
   if (!raw || typeof raw !== "object") return defaults;
   if (Array.isArray(raw.rules) && raw.rules.length) {
-    return { ...defaults, ...raw, rules: raw.rules };
+    return {
+      ...defaults,
+      ...raw,
+      quota: mergeQuota(raw.quota, defaults.quota),
+      rules: raw.rules
+    };
   }
   // Migrate v1 fromAntigravity / fromClaude into dynamic rules[]
   const rules = [];
@@ -56,6 +72,7 @@ function migrateLegacy(raw, defaults) {
     autoReview: raw.autoReview ?? defaults.autoReview,
     councilReview: raw.councilReview ?? defaults.councilReview,
     skipUnitTests: raw.skipUnitTests ?? defaults.skipUnitTests,
+    quota: mergeQuota(raw.quota, defaults.quota),
     rules: rules.length ? rules : defaults.rules
   };
 }

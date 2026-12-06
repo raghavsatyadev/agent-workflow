@@ -11,6 +11,7 @@ import {
   saveConfig
 } from "./config.mjs";
 import { discoverCatalog } from "./providers.mjs";
+import { getQuotaSnapshot } from "./quota.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STATIC_ASSETS = {
@@ -100,14 +101,14 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "GET" && url.pathname === "/api/config") {
-    const catalog = await discoverCatalog();
-    sendJson(res, 200, { configPath: CONFIG_PATH, catalog, config: loadConfig() });
+    const [catalog, quota] = await Promise.all([discoverCatalog(), getQuotaSnapshot()]);
+    sendJson(res, 200, { configPath: CONFIG_PATH, catalog, quota, config: loadConfig() });
     return;
   }
 
   if (req.method === "POST" && url.pathname === "/api/refresh") {
-    const catalog = await discoverCatalog();
-    sendJson(res, 200, { ok: true, catalog });
+    const [catalog, quota] = await Promise.all([discoverCatalog(), getQuotaSnapshot()]);
+    sendJson(res, 200, { ok: true, catalog, quota });
     return;
   }
 

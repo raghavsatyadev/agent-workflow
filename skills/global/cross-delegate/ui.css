@@ -192,6 +192,40 @@ h1 {
 }
 .seg-btn[aria-pressed="true"] { background: var(--primary-container); color: var(--on-primary-container); }
 
+.quota-band {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 15px 20px;
+  border-radius: 24px;
+  background: var(--surf-low);
+  margin-bottom: 16px;
+  --world-pill: var(--surf);
+  --world-ink: var(--ink);
+}
+.quota-top { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+.quota-inline { display: inline-flex; align-items: center; gap: 8px; }
+.quota-label { font-size: 0.84rem; color: var(--ink-muted); }
+.quota-inline .m3-select { min-width: 96px; }
+.plan-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.plan-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: none;
+  background: var(--surf);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.plan-chip:hover { background: var(--surf-high); }
+.plan-chip .plan-meta { font-family: "Google Sans Code", ui-monospace, Consolas, monospace; font-size: 0.72rem; color: var(--ink-muted); }
+.plan-chip.low .plan-meta { color: var(--err); }
+.plan-chip.unlimited .plan-meta { color: var(--ok); }
+
 .section-bar {
   display: flex;
   align-items: center;

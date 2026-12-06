@@ -87,8 +87,9 @@ export const BASE_PROVIDERS = {
 };
 
 function fetchOllamaModels(timeoutMs = 900) {
+  const base = (process.env.OLLAMA_HOST || "http://localhost:11434").replace(/\/+$/, "");
   return new Promise((resolve) => {
-    const req = http.get("http://127.0.0.1:11434/api/tags", { timeout: timeoutMs }, (res) => {
+    const req = http.get(`${base}/api/tags`, { timeout: timeoutMs }, (res) => {
       if (res.statusCode !== 200) {
         res.resume();
         resolve({ online: false, models: [] });

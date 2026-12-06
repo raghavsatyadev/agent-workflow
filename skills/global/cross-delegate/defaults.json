@@ -4,6 +4,19 @@
   "autoReview": true,
   "councilReview": false,
   "skipUnitTests": true,
+  "quota": {
+    "minRemainingPct": 10,
+    "maxConsecutiveFailures": 2,
+    "pauseWithPlanKeeper": true,
+    "providerPlans": {
+      "antigravity": "windowed",
+      "claudeAgent": "windowed",
+      "codex": "windowed",
+      "opencode": "none",
+      "openclaw": "none",
+      "ollama": "unlimited"
+    }
+  },
   "rules": [
     {
       "leadProvider": "antigravity",

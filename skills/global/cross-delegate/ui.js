@@ -12,8 +12,12 @@ const OPTION_LABELS = {
 const CHEVRON_SVG = `<svg class="m3-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5.5 7.75 10 12.25l4.5-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const CHECK_SVG = `<svg class="m3-check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10.5 8.2 14.2 15.5 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
+const PLAN_CYCLE = ["windowed", "none", "unlimited"];
+const PLAN_LABELS = { windowed: "5h window", none: "No 5h limit", unlimited: "Unlimited" };
+
 let state = null;
 let catalog = null;
+let quotaSnap = null;
 
 function initTheme() {
   const saved = localStorage.getItem("cd-theme");
@@ -254,6 +258,58 @@ function renderRules() {
   state.rules.forEach((rule, idx) => grid.appendChild(renderRuleCard(rule, idx)));
 }
 
+function renderQuotaBand() {
+  if (!state.quota) state.quota = { minRemainingPct: 10, maxConsecutiveFailures: 2, pauseWithPlanKeeper: true, providerPlans: {} };
+  const q = state.quota;
+
+  const minSlot = document.getElementById("minQuotaSlot");
+  minSlot.innerHTML = "";
+  minSlot.appendChild(createM3Select({
+    ariaLabel: "Low quota threshold",
+    items: [5, 10, 15, 20].map((v) => ({ value: String(v), label: `${v}%` })),
+    value: String(q.minRemainingPct ?? 10),
+    onChange: (v) => { q.minRemainingPct = Number(v); markDirty(); renderQuotaBand(); }
+  }));
+
+  const failSlot = document.getElementById("maxFailSlot");
+  failSlot.innerHTML = "";
+  failSlot.appendChild(createM3Select({
+    ariaLabel: "Unresponsive failure limit",
+    items: [1, 2, 3].map((v) => ({ value: String(v), label: `${v} ${v === 1 ? "fail" : "fails"}` })),
+    value: String(q.maxConsecutiveFailures ?? 2),
+    onChange: (v) => { q.maxConsecutiveFailures = Number(v); markDirty(); renderQuotaBand(); }
+  }));
+
+  document.getElementById("pauseWithPlanKeeper").checked = q.pauseWithPlanKeeper !== false;
+
+  const chips = document.getElementById("planChips");
+  chips.innerHTML = "";
+  for (const [id, meta] of Object.entries(catalog)) {
+    const planType = q.providerPlans?.[id] || (id === "ollama" ? "unlimited" : "windowed");
+    const live = quotaSnap?.providers?.[id];
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "plan-chip";
+    btn.title = "Click to cycle plan limit type (5h window / No 5h limit / Unlimited)";
+    let badgeText = PLAN_LABELS[planType] || planType;
+    if (planType === "unlimited") {
+      btn.classList.add("unlimited");
+      badgeText = id === "ollama" ? "Unlimited · GPU" : "Unlimited";
+    } else if (planType === "windowed" && typeof live?.remainingPct === "number") {
+      badgeText = `${live.remainingPct}% left`;
+      if (live.remainingPct < (q.minRemainingPct ?? 10)) btn.classList.add("low");
+    }
+    btn.innerHTML = `<span>${meta.label}</span><span class="plan-meta">${badgeText}</span>`;
+    btn.addEventListener("click", () => {
+      const next = PLAN_CYCLE[(PLAN_CYCLE.indexOf(planType) + 1) % PLAN_CYCLE.length];
+      q.providerPlans = { ...(q.providerPlans || {}), [id]: next };
+      markDirty();
+      renderQuotaBand();
+    });
+    chips.appendChild(btn);
+  }
+}
+
 function render() {
   for (const id of ["enabled", "autoReview", "councilReview", "skipUnitTests"]) {
     document.getElementById(id).checked = !!state[id];
@@ -261,6 +317,7 @@ function render() {
   for (const btn of document.querySelectorAll(".seg-btn")) {
     btn.setAttribute("aria-pressed", String(btn.dataset.iso === (state.defaultIsolation || "shared")));
   }
+  renderQuotaBand();
   renderRules();
   updateSummary();
 }
@@ -301,6 +358,12 @@ document.getElementById("addRuleBtn").addEventListener("click", () => {
   renderRules();
 });
 
+document.getElementById("pauseWithPlanKeeper").addEventListener("change", (e) => {
+  if (!state) return;
+  state.quota = { ...(state.quota || {}), pauseWithPlanKeeper: e.target.checked };
+  markDirty();
+});
+
 document.getElementById("ollamaChip").addEventListener("click", async () => {
   try {
     setStatus("Refreshing models…");
@@ -308,8 +371,9 @@ document.getElementById("ollamaChip").addEventListener("click", async () => {
     const data = await res.json();
     if (data.ok) {
       catalog = data.catalog;
+      quotaSnap = data.quota;
       render();
-      setStatus("Models refreshed", "ok");
+      setStatus("Models & quotas refreshed", "ok");
     }
   } catch (err) {
     setStatus(err.message, "err");
@@ -360,6 +424,7 @@ async function init() {
     const data = await res.json();
     document.getElementById("configPath").textContent = data.configPath;
     catalog = data.catalog;
+    quotaSnap = data.quota;
     state = data.config;
     render();
     setStatus("Synced", "ok");

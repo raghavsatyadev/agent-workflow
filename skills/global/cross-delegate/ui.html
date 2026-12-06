@@ -55,6 +55,21 @@
       </div>
     </section>
 
+    <section class="quota-band" aria-label="Quota and health guardrails">
+      <div class="quota-top">
+        <div class="quota-inline">
+          <span class="quota-label">Ask to switch below</span>
+          <div id="minQuotaSlot"></div>
+        </div>
+        <div class="quota-inline">
+          <span class="quota-label">Unresponsive after</span>
+          <div id="maxFailSlot"></div>
+        </div>
+        <label class="m3-switch"><input type="checkbox" id="pauseWithPlanKeeper" /><span class="track"><span class="thumb"></span></span><span>Pause via plan-keeper</span></label>
+      </div>
+      <div class="plan-chips" id="planChips" aria-label="Provider plan limits (click to cycle)"></div>
+    </section>
+
     <div class="section-bar">
       <span class="path-label" id="configPath">~/.agents/cross-delegate.json</span>
       <button class="btn tonal sm" id="addRuleBtn" type="button">+ Add routing rule</button>

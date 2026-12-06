@@ -1,0 +1,195 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadConfig } from "./config.mjs";
+import { discoverCatalog } from "./providers.mjs";
+
+const CLAUDE_QUOTA_ENV = process.env.PLAN_KEEPER_QUOTA_FILE || path.join(os.homedir(), ".claude", "quota.env");
+const QUOTA_STATE_PATH = path.join(os.homedir(), ".agents", "cross-delegate-quota.json");
+const HEALTH_STATE_PATH = path.join(os.homedir(), ".agents", "cross-delegate-health.json");
+const STALE_SECONDS = 900;
+
+function readJsonSafe(filePath, fallback = {}) {
+  try {
+    if (!fs.existsSync(filePath)) return fallback;
+    return JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonSafe(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + "\n", "utf8");
+}
+
+function readClaudeQuotaEnv() {
+  try {
+    if (!fs.existsSync(CLAUDE_QUOTA_ENV)) return null;
+    const raw = fs.readFileSync(CLAUDE_QUOTA_ENV, "utf8");
+    const kv = {};
+    for (const line of raw.split(/\r?\n/)) {
+      const m = line.match(/^(\w+)=(.*)$/);
+      if (m) kv[m[1]] = m[2].trim();
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const updated = Number(kv.QUOTA_UPDATED || 0);
+    const resets = Number(kv.QUOTA_RESETS || 0);
+    const used5h = kv.QUOTA_PCT !== undefined ? Number(kv.QUOTA_PCT) : null;
+    const used7d = kv.QUOTA_WEEK_PCT !== undefined ? Number(kv.QUOTA_WEEK_PCT) : null;
+    if (used5h === null || !Number.isFinite(used5h)) return null;
+    if (resets && now >= resets) {
+      return { remainingPct: 100, usedPct: 0, resetsAt: null, stale: false, source: "claude-quota-env-reset" };
+    }
+    const stale = updated > 0 && (now - updated) > STALE_SECONDS;
+    const worstUsed = used7d !== null && Number.isFinite(used7d) ? Math.max(used5h, used7d) : used5h;
+    return {
+      remainingPct: Math.max(0, 100 - worstUsed),
+      usedPct: worstUsed,
+      used5hPct: used5h,
+      used7dPct: used7d,
+      resetsAt: resets ? new Date(resets * 1000).toISOString() : null,
+      stale,
+      source: "claude-quota-env"
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function getQuotaSnapshot() {
+  const cfg = loadConfig();
+  const catalog = await discoverCatalog();
+  const saved = readJsonSafe(QUOTA_STATE_PATH, {});
+  const health = readJsonSafe(HEALTH_STATE_PATH, {});
+  const plans = cfg.quota?.providerPlans || {};
+  const now = Date.now();
+  const out = {};
+
+  for (const [id, meta] of Object.entries(catalog)) {
+    const planType = plans[id] || (id === "ollama" ? "unlimited" : "windowed");
+    if (planType === "unlimited") {
+      out[id] = {
+        provider: id,
+        label: meta.label,
+        planType: "unlimited",
+        remainingPct: 100,
+        unlimited: true,
+        online: id === "ollama" ? !!meta.online : true,
+        source: "local-unlimited"
+      };
+      continue;
+    }
+
+    if (id === "claudeAgent") {
+      const cq = readClaudeQuotaEnv();
+      if (cq) {
+        out[id] = { provider: id, label: meta.label, planType, ...cq };
+        continue;
+      }
+    }
+
+    const entry = saved[id];
+    if (entry && (!entry.resetsAt || Date.parse(entry.resetsAt) > now)) {
+      out[id] = {
+        provider: id,
+        label: meta.label,
+        planType,
+        remainingPct: entry.remainingPct,
+        usedPct: 100 - entry.remainingPct,
+        resetsAt: entry.resetsAt || null,
+        stale: entry.updatedAt ? (now - entry.updatedAt) > STALE_SECONDS * 1000 : false,
+        source: entry.source || "recorded"
+      };
+    } else {
+      out[id] = {
+        provider: id,
+        label: meta.label,
+        planType,
+        remainingPct: null,
+        resetsAt: null,
+        source: "unknown"
+      };
+    }
+  }
+
+  return { thresholdPct: cfg.quota?.minRemainingPct ?? 10, maxFailures: cfg.quota?.maxConsecutiveFailures ?? 2, providers: out, health };
+}
+
+export function recordQuota(provider, remainingPct, resetsAt = null, source = "agent") {
+  const saved = readJsonSafe(QUOTA_STATE_PATH, {});
+  saved[provider] = {
+    remainingPct: Math.max(0, Math.min(100, Number(remainingPct))),
+    resetsAt: resetsAt || null,
+    updatedAt: Date.now(),
+    source
+  };
+  writeJsonSafe(QUOTA_STATE_PATH, saved);
+  return saved[provider];
+}
+
+export function recordHealth(provider, model, ok, reason = "") {
+  const health = readJsonSafe(HEALTH_STATE_PATH, {});
+  const key = `${provider}:${model}`;
+  if (ok) {
+    delete health[key];
+  } else {
+    const prev = health[key]?.consecutiveFailures || 0;
+    health[key] = {
+      provider,
+      model,
+      consecutiveFailures: prev + 1,
+      lastReason: reason || "unresponsive",
+      updatedAt: Date.now()
+    };
+  }
+  writeJsonSafe(HEALTH_STATE_PATH, health);
+  return health[key] || { provider, model, consecutiveFailures: 0 };
+}
+
+export async function checkRoute(leadProvider, targetProvider, targetModel = "") {
+  const snap = await getQuotaSnapshot();
+  const threshold = snap.thresholdPct;
+  const lead = snap.providers[leadProvider] || { provider: leadProvider, remainingPct: null, planType: "unknown" };
+  const target = snap.providers[targetProvider] || { provider: targetProvider, remainingPct: null, planType: "unknown" };
+
+  const isLow = (p) => p.planType === "windowed" && typeof p.remainingPct === "number" && p.remainingPct < threshold;
+  const leadLow = isLow(lead);
+  const targetLow = isLow(target);
+
+  const healthKey = `${targetProvider}:${targetModel}`;
+  const failCount = snap.health[healthKey]?.consecutiveFailures || 0;
+  const alternatives = Object.values(snap.providers)
+    .filter((p) => p.provider !== targetProvider && (p.unlimited ? p.online !== false : !isLow(p)))
+    .map((p) => ({ provider: p.provider, label: p.label, planType: p.planType, remainingPct: p.remainingPct }));
+
+  if (targetModel && failCount >= snap.maxFailures) {
+    return { status: "model_unresponsive", failCount, lead, target, targetModel, alternatives, action: "ask_user_switch_or_pause" };
+  }
+  if (leadLow && targetLow) {
+    return { status: "both_low", threshold, lead, target, alternatives, action: "pause_with_plan_keeper_unless_user_insists" };
+  }
+  if (targetLow) {
+    return { status: "implementer_low", threshold, lead, target, alternatives, action: "ask_user_switch_or_use_lead" };
+  }
+  return { status: "ok", threshold, lead, target };
+}
+
+if (process.argv[1] && path.basename(process.argv[1]) === "quota.mjs") {
+  const [cmd, a, b, c, d] = process.argv.slice(2);
+  if (cmd === "status" || !cmd) {
+    console.log(JSON.stringify(await getQuotaSnapshot(), null, 2));
+  } else if (cmd === "check" && a && b) {
+    console.log(JSON.stringify(await checkRoute(a, b, c || ""), null, 2));
+  } else if (cmd === "record" && a && b !== undefined) {
+    console.log(JSON.stringify(recordQuota(a, Number(b), c || null), null, 2));
+  } else if (cmd === "fail" && a && b) {
+    console.log(JSON.stringify(recordHealth(a, b, false, c || "unresponsive"), null, 2));
+  } else if (cmd === "ok" && a && b) {
+    console.log(JSON.stringify(recordHealth(a, b, true), null, 2));
+  } else {
+    console.error("Usage: node quota.mjs [status | check <lead> <target> [model] | record <provider> <remainingPct> [resetsAt] | fail <provider> <model> [reason] | ok <provider> <model>]");
+    process.exit(2);
+  }
+}
