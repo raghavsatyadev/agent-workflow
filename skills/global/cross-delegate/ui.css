@@ -192,10 +192,9 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
 
 /* Grouped Global Settings (3-card M3E grid + info popovers) */
 .settings-section {
-  margin-top: 18px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   --world-pill: var(--surf);
   --world-ink: var(--ink);
 }
@@ -213,14 +212,6 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
   border-radius: 26px;
   background: var(--surf-low);
   overflow: visible;
-}
-.settings-card.energy-on::before {
-  content: "";
-  position: absolute;
-  inset: 0 28px auto 28px;
-  height: 2px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, oklch(0.66 0.14 252 / 0.1), oklch(0.72 0.16 252), oklch(0.68 0.14 295), oklch(0.66 0.14 252 / 0.1));
 }
 .settings-card-head { display: flex; align-items: center; gap: 11px; }
 .settings-icon {
@@ -348,7 +339,7 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
 .m3-select.open .m3-chevron { transform: rotate(180deg); }
 .m3-menu { position: absolute; top: calc(100% + 6px); left: 0; min-width: 100%; max-height: 240px; overflow-y: auto; z-index: 50; padding: 6px; border-radius: 18px; background: var(--surf-high); color: var(--ink); display: none; flex-direction: column; gap: 3px; box-shadow: 0 12px 28px oklch(0 0 0 / 0.24); }
 .m3-select.open .m3-menu { display: flex; }
-.settings-section .m3-menu { top: auto; bottom: calc(100% + 6px); }
+.settings-section .m3-menu { top: calc(100% + 6px); bottom: auto; }
 .m3-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 11px; border-radius: 12px; border: none; background: transparent; color: inherit; font: inherit; font-size: 0.84rem; white-space: nowrap; text-align: left; cursor: pointer; }
 .m3-opt:hover { background: var(--surf); }
 .m3-opt[aria-selected="true"] { background: var(--world-pill); color: var(--world-ink); }

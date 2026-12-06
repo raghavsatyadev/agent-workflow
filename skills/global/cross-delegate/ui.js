@@ -385,15 +385,20 @@ async function loadAnalytics() {
 function setView(view) {
   activeView = view;
   const isPipes = view === "pipelines";
+  const isSettings = view === "settings";
+  const isAnalytics = view === "analytics";
   document.getElementById("pipelinesPane").classList.toggle("hidden", !isPipes);
-  document.getElementById("analyticsPane").classList.toggle("hidden", isPipes);
-  document.querySelector(".dock").classList.toggle("hidden", !isPipes);
+  document.getElementById("settingsPane").classList.toggle("hidden", !isSettings);
+  document.getElementById("analyticsPane").classList.toggle("hidden", !isAnalytics);
+  document.querySelector(".dock").classList.toggle("hidden", isAnalytics);
   document.getElementById("viewPipelinesBtn").setAttribute("aria-pressed", String(isPipes));
-  document.getElementById("viewAnalyticsBtn").setAttribute("aria-pressed", String(!isPipes));
-  if (!isPipes) loadAnalytics();
+  document.getElementById("viewSettingsBtn").setAttribute("aria-pressed", String(isSettings));
+  document.getElementById("viewAnalyticsBtn").setAttribute("aria-pressed", String(isAnalytics));
+  if (isAnalytics) loadAnalytics();
 }
 
 document.getElementById("viewPipelinesBtn").addEventListener("click", () => setView("pipelines"));
+document.getElementById("viewSettingsBtn").addEventListener("click", () => setView("settings"));
 document.getElementById("viewAnalyticsBtn").addEventListener("click", () => setView("analytics"));
 
 document.getElementById("ollamaChip").addEventListener("click", async () => {

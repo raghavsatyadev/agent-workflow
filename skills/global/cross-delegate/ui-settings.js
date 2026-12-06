@@ -71,9 +71,9 @@ function createControlRow({ label, tip, controlEl, align = "center" }) {
   return row;
 }
 
-function createGroupCard({ title, subtitle, icon, tone, activeEnergy = false, rows }) {
+function createGroupCard({ title, subtitle, icon, tone, rows }) {
   const card = document.createElement("div");
-  card.className = `settings-card tone-${tone}${activeEnergy ? " energy-on" : ""}`;
+  card.className = `settings-card tone-${tone}`;
 
   const head = document.createElement("div");
   head.className = "settings-card-head";

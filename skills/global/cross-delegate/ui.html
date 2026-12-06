@@ -20,6 +20,7 @@
       <div class="hero-tools">
         <div class="view-switch" role="group" aria-label="Console view">
           <button type="button" class="seg-btn" id="viewPipelinesBtn" aria-pressed="true">Pipelines</button>
+          <button type="button" class="seg-btn" id="viewSettingsBtn" aria-pressed="false">Settings</button>
           <button type="button" class="seg-btn" id="viewAnalyticsBtn" aria-pressed="false">Savings &amp; Limits</button>
         </div>
         <button class="chip chip-btn" id="ollamaChip" type="button" title="Refresh local Ollama models and live quotas">Ollama: checking…</button>
@@ -33,7 +34,9 @@
       <nav class="provider-tabs" id="providerTabs" aria-label="Starting provider pipelines"></nav>
 
       <section class="workspace" id="workspace" aria-label="Active provider pipeline"></section>
+    </div>
 
+    <div id="settingsPane" class="hidden">
       <section class="settings-section" id="globalSettings" aria-label="Global settings"></section>
     </div>
 
