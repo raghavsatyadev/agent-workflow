@@ -55,10 +55,25 @@ export function initTheme(btnId) {
     btn.textContent = mode === "dark" ? "Light mode" : "Dark mode";
   };
   apply(saved || (prefersDark ? "dark" : "light"));
-  btn.addEventListener("click", () => {
+  btn.addEventListener("click", (e) => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     localStorage.setItem("cd-theme", next);
-    apply(next);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!document.startViewTransition || reduced) {
+      apply(next);
+      return;
+    }
+    const r = btn.getBoundingClientRect();
+    const x = e.clientX || (r.left + r.width / 2);
+    const y = e.clientY || (r.top + r.height / 2);
+    const endR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    const vt = document.startViewTransition(() => apply(next));
+    vt.ready.then(() => {
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endR}px at ${x}px ${y}px)`] },
+        { duration: 440, easing: "cubic-bezier(0.2, 0, 0, 1)", pseudoElement: "::view-transition-new(root)" }
+      );
+    }).catch(() => {});
   });
 }
 
