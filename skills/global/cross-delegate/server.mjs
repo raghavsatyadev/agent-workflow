@@ -21,6 +21,7 @@ const STATIC_ASSETS = {
   "/ui.css": { file: "ui.css", type: "text/css; charset=utf-8" },
   "/ui-components.js": { file: "ui-components.js", type: "application/javascript; charset=utf-8" },
   "/ui-analytics.js": { file: "ui-analytics.js", type: "application/javascript; charset=utf-8" },
+  "/ui-settings.js": { file: "ui-settings.js", type: "application/javascript; charset=utf-8" },
   "/ui.js": { file: "ui.js", type: "application/javascript; charset=utf-8" }
 };
 

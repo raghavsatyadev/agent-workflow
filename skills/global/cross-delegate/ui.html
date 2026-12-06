@@ -34,21 +34,7 @@
 
       <section class="workspace" id="workspace" aria-label="Active provider pipeline"></section>
 
-      <section class="global-band" aria-label="Global guardrails">
-        <div class="global-row">
-          <label class="m3-switch"><input type="checkbox" id="enabled" /><span class="track"><span class="thumb"></span></span><span>Cross-delegate</span></label>
-          <label class="m3-switch"><input type="checkbox" id="autoReview" /><span class="track"><span class="thumb"></span></span><span>Auto review</span></label>
-          <label class="m3-switch"><input type="checkbox" id="councilReview" /><span class="track"><span class="thumb"></span></span><span>Council review</span></label>
-          <label class="m3-switch"><input type="checkbox" id="skipUnitTests" /><span class="track"><span class="thumb"></span></span><span>Skip unit-test TDD</span></label>
-          <label class="m3-switch"><input type="checkbox" id="pauseWithPlanKeeper" /><span class="track"><span class="thumb"></span></span><span>Pause via plan-keeper</span></label>
-        </div>
-        <div class="global-row">
-          <div class="inline-ctrl"><span class="ctrl-label">Decision model</span><div id="clsModeSlot"></div><div id="clsModelSlot"></div></div>
-          <div class="inline-ctrl"><span class="ctrl-label">Warn below</span><div id="minQuotaSlot"></div></div>
-          <div class="inline-ctrl"><span class="ctrl-label">Unresponsive</span><div id="maxFailSlot"></div></div>
-          <span class="path-label" id="configPath">~/.agents/cross-delegate.json</span>
-        </div>
-      </section>
+      <section class="settings-section" id="globalSettings" aria-label="Global settings"></section>
     </div>
 
     <div id="analyticsPane" class="analytics-view hidden"></div>

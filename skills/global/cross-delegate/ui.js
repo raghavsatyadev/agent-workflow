@@ -6,10 +6,12 @@ import {
   initTheme
 } from "/ui-components.js";
 import { renderAnalyticsView } from "/ui-analytics.js";
+import { renderGlobalSettings } from "/ui-settings.js";
 
 let state = null;
 let catalog = null;
 let quotaSnap = null;
+let configPath = "~/.agents/cross-delegate.json";
 let activeRuleIdx = 0;
 let activeTier = "hard";
 let activeView = "pipelines";
@@ -345,52 +347,16 @@ function renderWorkspace() {
 }
 
 function renderGlobal() {
-  for (const id of ["enabled", "autoReview", "councilReview", "skipUnitTests"]) {
-    document.getElementById(id).checked = !!state[id];
-  }
-  const q = state.quota || {};
-  document.getElementById("pauseWithPlanKeeper").checked = q.pauseWithPlanKeeper !== false;
-
-  const dm = state.decisionModel || (state.decisionModel = { backend: "local", model: "nimble:latest" });
-  const clsModeSlot = document.getElementById("clsModeSlot");
-  clsModeSlot.innerHTML = "";
-  clsModeSlot.appendChild(createM3Select({
-    ariaLabel: "Decision model backend (local-model)",
-    items: [{ value: "local", label: "Local (Ollama)" }, { value: "jev", label: "TypeSafe Jev" }],
-    value: dm.backend || "local",
-    onChange: (v) => { dm.backend = v; markDirty(); renderGlobal(); }
-  }));
-
-  const clsModelSlot = document.getElementById("clsModelSlot");
-  clsModelSlot.innerHTML = "";
-  if (dm.backend !== "jev") {
-    const olModels = (catalog?.ollama?.models || []).map((m) => ({ value: m.id, label: m.label }));
-    if (!olModels.some((m) => m.value === dm.model)) olModels.unshift({ value: dm.model, label: dm.model });
-    clsModelSlot.appendChild(createM3Select({
-      ariaLabel: "Local decision model (lm-ask / hooks)",
-      items: olModels,
-      value: dm.model || "nimble:latest",
-      onChange: (v) => { dm.model = v; markDirty(); renderGlobal(); }
-    }));
-  }
-
-  const minSlot = document.getElementById("minQuotaSlot");
-  minSlot.innerHTML = "";
-  minSlot.appendChild(createM3Select({
-    ariaLabel: "Low quota threshold",
-    items: [5, 10, 15, 20].map((v) => ({ value: String(v), label: `${v}%` })),
-    value: String(q.minRemainingPct ?? 10),
-    onChange: (v) => { state.quota.minRemainingPct = Number(v); markDirty(); renderAll(); }
-  }));
-
-  const failSlot = document.getElementById("maxFailSlot");
-  failSlot.innerHTML = "";
-  failSlot.appendChild(createM3Select({
-    ariaLabel: "Unresponsive failure limit",
-    items: [1, 2, 3].map((v) => ({ value: String(v), label: `${v} ${v === 1 ? "fail" : "fails"}` })),
-    value: String(q.maxConsecutiveFailures ?? 2),
-    onChange: (v) => { state.quota.maxConsecutiveFailures = Number(v); markDirty(); renderGlobal(); }
-  }));
+  renderGlobalSettings(document.getElementById("globalSettings"), {
+    state,
+    catalog,
+    configPath,
+    onMutate: (refreshWorkspace) => {
+      markDirty();
+      if (refreshWorkspace) renderAll();
+      else renderGlobal();
+    }
+  });
 }
 
 function renderAll() {
@@ -399,19 +365,6 @@ function renderAll() {
   renderWorkspace();
   renderGlobal();
 }
-
-for (const id of ["enabled", "autoReview", "councilReview", "skipUnitTests"]) {
-  document.getElementById(id).addEventListener("change", (e) => {
-    if (!state) return;
-    state[id] = e.target.checked;
-    markDirty();
-  });
-}
-document.getElementById("pauseWithPlanKeeper").addEventListener("change", (e) => {
-  if (!state) return;
-  state.quota = { ...(state.quota || {}), pauseWithPlanKeeper: e.target.checked };
-  markDirty();
-});
 
 async function loadAnalytics() {
   const pane = document.getElementById("analyticsPane");
@@ -478,7 +431,7 @@ async function init() {
     const res = await fetch("/api/config");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
-    document.getElementById("configPath").textContent = data.configPath;
+    configPath = data.configPath || configPath;
     catalog = data.catalog;
     quotaSnap = data.quota;
     state = data.config;
