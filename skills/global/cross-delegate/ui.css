@@ -52,6 +52,7 @@
 }
 
 * { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }
 body {
   margin: 0;
   padding: 26px 20px 92px;
@@ -226,6 +227,7 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
 .m3-select.open .m3-chevron { transform: rotate(180deg); }
 .m3-menu { position: absolute; top: calc(100% + 6px); left: 0; min-width: 100%; max-height: 240px; overflow-y: auto; z-index: 50; padding: 6px; border-radius: 18px; background: var(--surf-high); color: var(--ink); display: none; flex-direction: column; gap: 3px; box-shadow: 0 12px 28px oklch(0 0 0 / 0.24); }
 .m3-select.open .m3-menu { display: flex; }
+.global-band .m3-menu { top: auto; bottom: calc(100% + 6px); }
 .m3-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 11px; border-radius: 12px; border: none; background: transparent; color: inherit; font: inherit; font-size: 0.84rem; white-space: nowrap; text-align: left; cursor: pointer; }
 .m3-opt:hover { background: var(--surf); }
 .m3-opt[aria-selected="true"] { background: var(--world-pill); color: var(--world-ink); }
