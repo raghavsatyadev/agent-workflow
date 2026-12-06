@@ -1,9 +1,4 @@
----
-name: hotswan-setup
-description: Install the `hotswan` CLI and opt a Jetpack Compose or Compose Multiplatform project into Compose HotSwan (`debugOnly = true`) so agents can use the `hotswan` hot-reload loop. Ask the user before adding the Gradle plugin or bumping Kotlin/AGP/Gradle.
----
-
-# Set Up Compose HotSwan (`hotswan`) in a Project
+﻿# Set Up Compose HotSwan (`hotswan`) in a Project
 
 Follow this skill when `hotswan` is not installed or `hotswan doctor --json` reports that a project
 does not apply the HotSwan Gradle plugin yet.
@@ -14,7 +9,7 @@ a shell profile.
 ## 1. Requirements
 
 - Java 17+ and `adb` on `PATH`.
-- Kotlin `2.3.20`–`2.5.0` and AGP `9.x` (Compose Desktop hot reload is not yet verified on Kotlin
+- Kotlin `2.3.20`â€“`2.5.0` and AGP `9.x` (Compose Desktop hot reload is not yet verified on Kotlin
   `2.5.x`).
 - Release builds are unaffected (`debugOnly = true` is the default).
 
@@ -54,7 +49,7 @@ Use the installed CLI version (`hotswan --version`) for `<version>` (e.g. `2.4.0
      alias(libs.plugins.hotswan.compiler) apply false
    }
    ```
-3. **App module (`:app` / `:androidCMP`) — and in CMP apps, `:composeApp` if `hotswan doctor` says
+3. **App module (`:app` / `:androidCMP`) â€” and in CMP apps, `:composeApp` if `hotswan doctor` says
    it was configured too early to be reached automatically**:
    ```kotlin
    plugins {
@@ -77,3 +72,4 @@ Use the installed CLI version (`hotswan --version`) for `<version>` (e.g. `2.4.0
 3. Make a small visible Compose edit, run `hotswan reload --json`, confirm `outcome: "APPLIED"` and
    `screen.changed: true`, then revert the test edit and reload back.
 4. Switch to the `hotswan` skill for normal UI iteration.
+

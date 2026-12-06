@@ -1,6 +1,6 @@
 ---
 name: hotswan
-description: Hot reload a running Jetpack Compose / CMP debug app in seconds with the `hotswan` CLI and verify the change with before/after visual diffs. Use during iterative Compose UI work instead of full rebuild + APK reinstall. Check `hotswan doctor` first; if the project does not apply HotSwan yet, use `hotswan-setup`.
+description: Hot reload a running Jetpack Compose / CMP debug app in seconds with the `hotswan` CLI and verify the change with before/after visual diffs. Use during iterative Compose UI work instead of full rebuild + APK reinstall. Check `hotswan doctor` first; if the project does not apply HotSwan yet, follow `references/setup.md`.
 ---
 
 # HotSwan: Fast Compose Edit → Reload → Verify Loop

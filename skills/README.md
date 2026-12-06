@@ -27,14 +27,10 @@ in `~/.<tool>`. **Add one:** `skills/global/<name>/SKILL.md` (plus optional `ins
 | Skill | Use when |
 | --- | --- |
 | [android-device-test](android/android-device-test/SKILL.md) | Checking a change or reproducing a bug on a phone: Maestro/Mobly flows, ARTEMIS (+ 429 key rotation in `references/`), ADB and `scripts/dev.sh` |
-| [cmp-best-practices](android/cmp-best-practices/SKILL.md) | Writing or reviewing shared Kotlin / Compose Multiplatform code |
+| [cmp-best-practices](android/cmp-best-practices/SKILL.md) | Writing or reviewing shared Kotlin / Compose Multiplatform code (including Nav3 predictive back in `references/`) |
 | [compose-screenshot-test](android/compose-screenshot-test/SKILL.md) | Rendering an ad-hoc `@Preview` via Android CLI, adding a `@PreviewTest`, or updating reference goldens |
-| [fix-issue](android/fix-issue/SKILL.md) | Given a GitHub issue: repro on device, fix, verify, commit or PR |
-| [hotswan](android/hotswan/SKILL.md) | Live Compose hot reload (`hotswan reload --json`) with state preserved and before/after visual diffs on running debug apps |
-| [hotswan-setup](android/hotswan-setup/SKILL.md) | Install the `hotswan` CLI and opt a Jetpack Compose / CMP project into the HotSwan Gradle plugin (`debugOnly = true`) |
+| [hotswan](android/hotswan/SKILL.md) | Live Compose hot reload (`hotswan reload --json`) with state preserved and before/after visual diffs (one-time setup in `references/setup.md`) |
 | [material3-expressive](android/material3-expressive/SKILL.md) | Material 3 Expressive design taste, OKLCH colour & MaterialKolor overrides, variable typography pairing, anti-slop Bento/desktop layouts, motion roles, container transforms, and visual critique |
-| [project-onboarding-setup](android/project-onboarding-setup/SKILL.md) | Setting up a developer machine, or a tool is missing |
-| [workspace-cleanup](android/workspace-cleanup/SKILL.md) | Deciding where agent files go (`tmp/` vs `memory/`) or cleaning them |
 
 Links inside these skills (`../other-skill/`, `../../rules/x.md`) are written for the linked
 project's `.agents/` layout, where skills and rules sit side by side.

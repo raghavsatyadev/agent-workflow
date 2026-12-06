@@ -77,19 +77,12 @@ fun rememberNavMotion(animationsEnabled: Boolean): NavMotion =
 > Reference constants (`NavigationEvent.SwipeEdge`): `EDGE_LEFT = 0`, `EDGE_RIGHT = 1`, `EDGE_NONE = 2`.
 > If you don't need custom motion, omitting `predictivePopTransitionSpec` falls back to Nav3's `defaultPredictivePopTransitionSpec()`, which is better than a broken spring/fade override.
 
-## 4. Why Hardware / 3-Button Back Skips Shared Elements & Exit Animations (Root Cause + Fix)
+## 4. Matching In-App Back, Hardware Back Key, and Edge Swipe (API 36+/37+)
 
-In `navigation3-ui` (`NavDisplay.kt`), `NavDisplay` computes:
-
-```kotlin
-val inPredictiveBack = gestureTransition is InProgress && previousScene != null
-```
-
-without checking `swipeEdge != NavigationEvent.EDGE_NONE`. On Android 16+, pressing the **hardware / 3-button Back button** fires `onBackStarted(progress = 0f, swipeEdge = EDGE_NONE)` on key-down, followed milliseconds later by `onBackCompleted` on key-up:
-
-1. `NavDisplay` enters `if (inPredictiveBack)` and calls `transitionState.seekTo(0f, previousScene)`.
-2. When `onBackCompleted` pops `backStack`, `NavDisplay` finishes via `animate(fraction, 1f, tween(remainingDuration))` calling `transitionState.seekTo(value)` + `transitionState.snapTo(scene)` — **not** `transitionState.animateTo(scene)`.
-3. **`SharedTransitionScope` (`sharedBounds` / `sharedElement`) does not run bounds animations under `seekTo` + `snapTo`**, and `transition.totalDurationNanos` is `0` for spring / shared-element-only transitions, causing `snapTo(scene)` to cut immediately with **zero exit animation and zero shared-element transform** — even when `popTransitionSpec` and `predictivePopTransitionSpec` are identical and even when `LocalPredictiveBackInProgress` is `false`.
+On Android 16+ (API 36+), pressing the **hardware / 3-button Back button** fires
+`onBackStarted(progress = 0f, swipeEdge = EDGE_NONE)` on key-down, followed milliseconds later by
+`onBackCompleted` on key-up, so `NavDisplay` routes **all** system backs (both edge swipes and
+hardware/3-button Back) through `predictivePopTransitionSpec`.
 
 ### Canonical Fix: one `backEventState`, one back transform
 

@@ -1,11 +1,9 @@
----
-name: project-onboarding-setup
-description: Set up a developer machine for an Android project — toolchain, agent-workflow global skills and project kit, official Android skills, ARTEMIS and its model, GitHub CLI. Use when setup-env reports a failure or a tool is missing.
----
+# Machine & Project Onboarding
 
-# Onboarding
+Read this guide when setting up a new developer machine or when `setup-env` reports a missing tool.
+**Agent rule:** Always ask the user for permission before cloning repos, installing CLIs/SDKs, editing shell profiles/environment variables, or registering MCP servers.
 
-Run the doctor first; it checks the table below, offers fixes and prints what it can't do.
+Run the project doctor first; it checks the table below, offers fixes, and prints what it can't do:
 
 ```bash
 bash scripts/setup-env.sh                                         # macOS / Linux / Git Bash
@@ -26,27 +24,23 @@ powershell -ExecutionPolicy ByPass -File scripts/setup-env.ps1   # Windows, if t
 | ARTEMIS | cloned, MCP registered, Gemini key in its `.env` |
 | Device | physical phone, `adb devices -l` shows `device`; emulator (`emu up`) only if none or asked |
 
-## agent-workflow — ask the user first
+## 1. `agent-workflow` — ask the user first
 
-Global skills (`local-model`, `headless-emulator`, `cross-delegate`, …) and the shared project kit
-(these skills and rules) come from https://github.com/raghavsatyadev/agent-workflow. On a yes:
+Global skills (`local-model`, `headless-emulator`, `cross-delegate`, …), the unified `agent-workflow` plugin, and the Android project kit live in https://github.com/raghavsatyadev/agent-workflow. On a yes:
 
 ```bash
 git clone --recurse-submodules https://github.com/raghavsatyadev/agent-workflow.git ../agent-workflow  # once
-bash ../agent-workflow/install.sh                 # global skills; re-run after a pull
+bash ../agent-workflow/install.sh                 # global skills + unified plugin; re-run after a pull
 bash ../agent-workflow/scripts/link-project.sh .  # project kit: relative, gitignored links in .agents/
 ```
 
-The project keeps only its own files in `.agents/` (`rules/project.md`, `flows/`, project-only
-rules/skills); everything shared is a link. Windows needs Developer Mode for symlinks (the linker
-falls back to junctions without it). Restart the agent afterwards.
+Each project keeps only its own files in `.agents/` (`rules/project.md`, `flows/`, project-only rules/skills); everything shared is a symlink. Windows needs Developer Mode for symlinks (the linker falls back to junctions without it). Restart Claude Code / Antigravity afterwards.
 
-## Android skills — official, from the `android` CLI
+## 2. Official Android skills (`android` CLI) — ask the user first
+
+If `android --version` fails, install the official Android CLI from the official Android docs (download the platform installer, review it, and run it), then install only the named skills the project uses (never `--all`):
 
 ```bash
-# If `android --version` fails, install the official Android CLI from the official Android docs
-# (download the platform installer, review it, and run it), then install only the named skills:
-# Named skills only; never --all (adds TV, Wear, XR, Cast, billing…). Drop ones the app doesn't use.
 for s in adaptive android-cli android-intent-security android-permissions-security android-profiler appfunctions edge-to-edge ml-kit-genai-prompt-api navigation-3 navigation-event play-policy-insights r8-analyzer testing-setup; do
   [ -d ~/.claude/skills/"$s" ] || android skills add "$s" --agent=claude-code --project=.   # .claude/skills is gitignored
   android skills add "$s" --agent=gemini
@@ -54,7 +48,7 @@ done
 android skills update --project=.   # later
 ```
 
-## ARTEMIS
+## 3. ARTEMIS — ask the user first
 
 Own clone, found at `$ARTEMIS_HOME`, else `../artemis`.
 
@@ -65,13 +59,11 @@ uv run artemis mcp --install claude   # or codex / antigravity / all
 ```
 
 Put `GEMINI_API_KEY=` in `../artemis/.env` (two keys? see
-[artemis-key-rotation](../android-device-test/references/artemis-key-rotation.md)), restart the
+[artemis-key-rotation](../skills/android/android-device-test/references/artemis-key-rotation.md)), restart the
 agent, then `mobile_diagnose` must say `ready` or `degraded`. If the project ships its own
 `.mcp.json` pointing at `$ARTEMIS_HOME`, set it as a user env var
 (PowerShell: `[Environment]::SetEnvironmentVariable('ARTEMIS_HOME','<abs path>','User')`), restart
-the IDE, approve the server, and **don't** also run `--install claude` (a second user-scoped server
-plus its rules in every session). `.mcp.json` also avoids Claude Code keying servers by exact path
-case (`C:/` vs `c:/`).
+the IDE, approve the server, and **don't** also run `--install claude` (avoids a duplicate user-scoped server).
 
 ### Gemini or local Qwen
 
@@ -81,7 +73,7 @@ Gemini only. If the project has `scripts/artemis_model.py`: `gemini` (Qwen on 42
 (local only), `status`; restart ARTEMIS once after the first switch. Qwen handles short explicit
 steps but loops on open-ended exploration. Blank `OPENAI_API_KEY=` silently falls back to Gemini.
 
-## Decision model (optional)
+## 4. Decision model (optional)
 
 Yes/no and pick-one helpers for the hooks: see the global `local-model` skill. No model → the
 hooks stay silent.
