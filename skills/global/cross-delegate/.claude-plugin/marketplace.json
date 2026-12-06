@@ -1,7 +1,7 @@
 {
   "name": "cross-delegate",
   "owner": {
-    "name": "Raghav",
+    "name": "Raghav Satyadev",
     "email": "raghavsatyadev@gmail.com"
   },
   "metadata": {
@@ -12,7 +12,7 @@
       "name": "cross-delegate",
       "source": "./",
       "description": "Bidirectional Planner, Implementer, and Reviewer orchestration for T3 Code across Antigravity and Claude Code CLI. Configure via /cross-delegate-settings or the local M3E web UI.",
-      "version": "1.1.1"
+      "version": "1.1.2"
     }
   ]
 }
