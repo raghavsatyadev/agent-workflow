@@ -213,7 +213,7 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
 .m3-switch input:checked + .track { background: var(--primary); border-color: var(--primary); }
 .m3-switch input:checked + .track .thumb { width: 17px; height: 17px; background: var(--on-primary); transform: translate(16px, -50%); }
 
-.seg-group { display: inline-flex; padding: 3px; border-radius: 999px; background: color-mix(in oklab, var(--world-pill) 55%, transparent); gap: 3px; }
+.seg-group { display: inline-flex; align-self: flex-start; width: fit-content; padding: 3px; border-radius: 999px; background: color-mix(in oklab, var(--world-pill) 55%, transparent); gap: 3px; }
 .seg-btn { padding: 5px 11px; border-radius: 999px; border: none; background: transparent; color: inherit; opacity: 0.76; font: inherit; font-size: 0.78rem; font-variation-settings: "opsz" 14, "wght" 580, "ROND" 30, "GRAD" var(--font-grad); cursor: pointer; }
 .seg-btn[aria-pressed="true"] { background: var(--world-pill); opacity: 1; }
 
