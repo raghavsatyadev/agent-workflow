@@ -68,7 +68,8 @@ body {
 .hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .eyebrow { font-size: 0.7rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-muted); font-variation-settings: "opsz" 14, "wght" 600, "ROND" 20, "GRAD" var(--font-grad); margin-bottom: 4px; }
 h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em; line-height: 1.12; font-variation-settings: "opsz" 72, "wdth" 106, "wght" 660, "ROND" 80, "GRAD" var(--font-grad); }
-.lead-copy { margin: 6px 0 0; color: var(--ink-muted); font-size: 0.94rem; max-width: 54ch; }
+.lead-copy { margin: 6px 0 0; color: var(--ink-muted); font-size: 0.94rem; max-width: 68ch; }
+.nowrap { white-space: nowrap; }
 .hero-tools { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; flex-shrink: 0; }
 
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; background: var(--surf); color: var(--ink-muted); font-family: "Google Sans Code", ui-monospace, Consolas, monospace; font-size: 0.76rem; border: none; }
