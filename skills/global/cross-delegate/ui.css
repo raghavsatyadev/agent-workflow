@@ -327,8 +327,8 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
 .m3-switch input:checked + .track { background: var(--primary); border-color: var(--primary); }
 .m3-switch input:checked + .track .thumb { width: 17px; height: 17px; background: var(--on-primary); transform: translate(16px, -50%); }
 
-.seg-group { display: inline-flex; align-self: flex-start; width: fit-content; padding: 3px; border-radius: 999px; background: color-mix(in oklab, var(--world-pill) 55%, transparent); gap: 3px; }
-.seg-btn { padding: 5px 11px; border-radius: 999px; border: none; background: transparent; color: inherit; opacity: 0.76; font: inherit; font-size: 0.78rem; font-variation-settings: "opsz" 14, "wght" 580, "ROND" 30, "GRAD" var(--font-grad); cursor: pointer; }
+.seg-group { display: inline-flex; flex-shrink: 0; align-self: flex-start; width: fit-content; padding: 3px; border-radius: 999px; background: color-mix(in oklab, var(--world-pill) 55%, transparent); gap: 3px; }
+.seg-btn { padding: 5px 11px; border-radius: 999px; border: none; background: transparent; color: inherit; opacity: 0.76; font: inherit; font-size: 0.78rem; white-space: nowrap; font-variation-settings: "opsz" 14, "wght" 580, "ROND" 30, "GRAD" var(--font-grad); cursor: pointer; }
 .seg-btn[aria-pressed="true"] { background: var(--world-pill); opacity: 1; }
 
 .m3-select { position: relative; min-width: 0; }
@@ -359,7 +359,8 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
 #errorBanner { display: none; margin-bottom: 16px; padding: 12px 16px; border-radius: 16px; background: var(--surf-high); color: var(--err); font-size: 0.88rem; }
 .tab-lock { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 10px 14px 10px 16px; border-radius: 18px; background: var(--surf-high); color: var(--ink); font-size: 0.85rem; }
 .pane-locked { opacity: 0.52; pointer-events: none; user-select: none; }
-.stage-badge { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: var(--world-pill); color: var(--world-ink); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.01em; text-transform: none; }
+.stage-num { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.stage-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--world-pill); color: var(--world-ink); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.01em; text-transform: none; white-space: nowrap; }
 .stage-dim, .tl-paused { opacity: 0.54; }
 .paused-pill { align-self: flex-start; padding: 6px 12px; border-radius: 999px; background: var(--world-pill); color: var(--world-ink); font-size: 0.8rem; }
 

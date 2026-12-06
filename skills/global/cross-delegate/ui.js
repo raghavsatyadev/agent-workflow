@@ -213,7 +213,7 @@ function renderStageCard({ num, title, cfgObj, autoDesc, fallbackProvider, extra
   const badgeHtml = badge ? `<span class="stage-badge">${badge}</span>` : "";
   top.innerHTML = `<div><div class="stage-num">${num}${badgeHtml}</div><h3 class="stage-title">${title}</h3></div>`;
   top.appendChild(createSegGroup(
-    [{ value: "auto", label: "Active lead" }, { value: "custom", label: "Delegate" }],
+    [{ value: "auto", label: "Lead" }, { value: "custom", label: "Delegate" }],
     cfgObj.mode || "auto",
     (mode) => {
       cfgObj.mode = mode;
