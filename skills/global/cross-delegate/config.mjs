@@ -32,6 +32,15 @@ function mergeQuota(rawQuota, defQuota) {
   };
 }
 
+function dedupeRules(rules) {
+  const seen = new Set();
+  return rules.filter((r) => {
+    if (!r?.leadProvider || seen.has(r.leadProvider)) return false;
+    seen.add(r.leadProvider);
+    return true;
+  });
+}
+
 function migrateLegacy(raw, defaults) {
   if (!raw || typeof raw !== "object") return defaults;
   if (Array.isArray(raw.rules) && raw.rules.length) {
@@ -39,7 +48,7 @@ function migrateLegacy(raw, defaults) {
       ...defaults,
       ...raw,
       quota: mergeQuota(raw.quota, defaults.quota),
-      rules: raw.rules
+      rules: dedupeRules(raw.rules)
     };
   }
   // Migrate v1 fromAntigravity / fromClaude into dynamic rules[]

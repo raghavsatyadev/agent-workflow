@@ -143,6 +143,10 @@ function renderRuleCard(rule, idx) {
   card.dataset.tone = leadMeta.tone || "slate";
 
   const providerItems = Object.values(catalog).map((p) => ({ value: p.id, label: p.label }));
+  const usedByOthers = new Set(
+    state.rules.filter((_, i) => i !== idx).map((r) => r.leadProvider)
+  );
+  const leadItems = providerItems.filter((p) => p.value === rule.leadProvider || !usedByOthers.has(p.value));
 
   const head = document.createElement("div");
   head.className = "world-head";
@@ -154,7 +158,7 @@ function renderRuleCard(rule, idx) {
   prefix.textContent = "Started in";
   const leadSel = createM3Select({
     ariaLabel: `Rule ${idx + 1} lead provider`,
-    items: providerItems,
+    items: leadItems,
     value: rule.leadProvider,
     onChange: (val) => {
       rule.leadProvider = val;
@@ -256,6 +260,12 @@ function renderRules() {
   const grid = document.getElementById("rulesGrid");
   grid.innerHTML = "";
   state.rules.forEach((rule, idx) => grid.appendChild(renderRuleCard(rule, idx)));
+
+  const addBtn = document.getElementById("addRuleBtn");
+  const used = new Set(state.rules.map((r) => r.leadProvider));
+  const remaining = Object.keys(catalog || {}).filter((id) => !used.has(id));
+  addBtn.disabled = remaining.length === 0;
+  addBtn.textContent = remaining.length === 0 ? "All providers configured" : "+ Add routing rule";
 }
 
 function renderQuotaBand() {
@@ -344,7 +354,8 @@ for (const btn of document.querySelectorAll(".seg-btn")) {
 document.getElementById("addRuleBtn").addEventListener("click", () => {
   if (!state || !catalog) return;
   const used = new Set(state.rules.map((r) => r.leadProvider));
-  const nextLead = Object.keys(catalog).find((id) => !used.has(id)) || "codex";
+  const nextLead = Object.keys(catalog).find((id) => !used.has(id));
+  if (!nextLead) return;
   const target = nextLead === "claudeAgent" ? "antigravity" : "claudeAgent";
   state.rules.push({
     leadProvider: nextLead,
