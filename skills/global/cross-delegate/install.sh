@@ -26,7 +26,15 @@ if [ "${AW_NO_CLI:-0}" != 1 ] && command -v claude >/dev/null 2>&1; then
   mp="$here"; command -v cygpath >/dev/null 2>&1 && mp="$(cygpath -w "$mp")"
   claude plugin marketplace add "$mp" >/dev/null 2>&1 || true
   claude plugin marketplace update cross-delegate >/dev/null 2>&1 || true
-  claude plugin install cross-delegate@cross-delegate >/dev/null 2>&1 || true
+  claude plugin install cross-delegate@cross-delegate \
+    --config enabled=true \
+    --config defaultIsolation=shared \
+    --config easyClaudeModel=claude-haiku-5-5 \
+    --config mediumClaudeModel=claude-sonnet-5-5 \
+    --config hardClaudeModel=claude-opus-5-5 \
+    --config easyGeminiModel=gemini-4-hydrogen \
+    --config mediumGeminiModel=gemini-4-hydrogen \
+    --config hardGeminiModel=gemini-4-neon >/dev/null 2>&1 || true
   claude plugin update cross-delegate@cross-delegate >/dev/null 2>&1 || true
 fi
 echo "Installed: shims in $bin, config ~/.agents/cross-delegate.json, plugin cross-delegate@cross-delegate"

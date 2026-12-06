@@ -1,7 +1,7 @@
 {
   "name": "cross-delegate",
-  "version": "1.0.1",
-  "description": "Bidirectional Planner -> Implementer -> Reviewer workflow for T3 Code across official Antigravity and Claude Code CLI providers, with shared ~/.agents/cross-delegate.json settings.",
+  "version": "1.0.2",
+  "description": "Bidirectional Planner -> Implementer -> Reviewer workflow for T3 Code across official Antigravity and Claude Code CLI providers, with shared ~/.agents/cross-delegate.json settings. For dropdown UI, run: node ~/.cross-delegate/server.mjs --open",
   "author": {
     "name": "Raghav",
     "email": "raghavsatyadev@gmail.com"
@@ -17,49 +17,49 @@
     "enabled": {
       "type": "boolean",
       "title": "Enable cross-provider delegation",
-      "description": "Route implementation tasks to the opposite official provider in T3 Code",
+      "description": "Route implementation tasks to the opposite official provider in T3 Code (default: true)",
       "default": true
     },
     "defaultIsolation": {
       "type": "string",
       "title": "Default isolation",
-      "description": "Default delegate_task isolation mode: shared or worktree",
+      "description": "Options: shared | worktree  (default: shared)",
       "default": "shared"
     },
     "easyClaudeModel": {
       "type": "string",
       "title": "Easy task model (Claude CLI)",
-      "description": "Claude CLI model for easy tasks when started from Antigravity",
+      "description": "Options: claude-haiku-5-5 | claude-sonnet-5-5 | claude-opus-5-5 | claude-fable-5-2  (default: claude-haiku-5-5)",
       "default": "claude-haiku-5-5"
     },
     "mediumClaudeModel": {
       "type": "string",
       "title": "Medium task model (Claude CLI)",
-      "description": "Claude CLI model for medium tasks when started from Antigravity",
+      "description": "Options: claude-haiku-5-5 | claude-sonnet-5-5 | claude-opus-5-5 | claude-fable-5-2  (default: claude-sonnet-5-5)",
       "default": "claude-sonnet-5-5"
     },
     "hardClaudeModel": {
       "type": "string",
       "title": "Hard task model (Claude CLI)",
-      "description": "Claude CLI model for hard tasks when started from Antigravity",
+      "description": "Options: claude-haiku-5-5 | claude-sonnet-5-5 | claude-opus-5-5 | claude-fable-5-2  (default: claude-opus-5-5)",
       "default": "claude-opus-5-5"
     },
     "easyGeminiModel": {
       "type": "string",
       "title": "Easy task model (Antigravity)",
-      "description": "Antigravity Gemini model for easy tasks when started from Claude CLI",
+      "description": "Options: gemini-4-hydrogen | gemini-4-carbon | gemini-4-neon  (default: gemini-4-hydrogen)",
       "default": "gemini-4-hydrogen"
     },
     "mediumGeminiModel": {
       "type": "string",
       "title": "Medium task model (Antigravity)",
-      "description": "Antigravity Gemini model for medium tasks when started from Claude CLI",
+      "description": "Options: gemini-4-hydrogen | gemini-4-carbon | gemini-4-neon  (default: gemini-4-hydrogen)",
       "default": "gemini-4-hydrogen"
     },
     "hardGeminiModel": {
       "type": "string",
       "title": "Hard task model (Antigravity)",
-      "description": "Antigravity Gemini model for hard tasks when started from Claude CLI",
+      "description": "Options: gemini-4-hydrogen | gemini-4-carbon | gemini-4-neon  (default: gemini-4-neon)",
       "default": "gemini-4-neon"
     }
   }

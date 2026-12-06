@@ -12,7 +12,7 @@
       "name": "cross-delegate",
       "source": "./",
       "description": "Bidirectional Planner -> Implementer -> Reviewer workflow for T3 Code across Antigravity and Claude Code CLI.",
-      "version": "1.0.1"
+      "version": "1.0.2"
     }
   ]
 }
