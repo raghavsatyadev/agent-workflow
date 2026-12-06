@@ -1,5 +1,8 @@
 {
   "description": "Unified Agent Workflow hooks (plan-keeper + token-saver) invoking shims in ~/.plan-keeper and ~/.local-model.",
+  "modules": [
+    "./register.js"
+  ],
   "hooks": {
     "SessionStart": [
       {

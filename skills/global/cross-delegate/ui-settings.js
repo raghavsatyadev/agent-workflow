@@ -114,97 +114,83 @@ export function renderGlobalSettings(container, { state, catalog, configPath, on
         tip: "Master switch for automatic cross-provider delegation. Turn off to keep every stage on your current lead model.",
         checked: state.enabled,
         align: "left",
-        onChange: (v) => { state.enabled = v; onMutate(false); }
+        onChange: (v) => { state.enabled = v; onMutate(true); }
       }),
       createSwitchRow({
         label: "Auto review",
         tip: "Automatically send implemented diffs to the Reviewer stage before handing the result back to you.",
         checked: state.autoReview,
         align: "left",
-        onChange: (v) => { state.autoReview = v; onMutate(false); }
+        onChange: (v) => { state.autoReview = v; onMutate(true); }
       }),
       createSwitchRow({
         label: "Council review",
         tip: "Run a second independent reviewer model on Hard tasks to catch subtle architectural or edge-case bugs.",
         checked: state.councilReview,
         align: "left",
-        onChange: (v) => { state.councilReview = v; onMutate(false); }
+        onChange: (v) => { state.councilReview = v; onMutate(true); }
       }),
       createSwitchRow({
         label: "Skip unit-test TDD",
         tip: "Instruct implementers not to add new unit tests unless asked; verify via E2E, screenshot, or smoke checks instead.",
         checked: state.skipUnitTests,
         align: "left",
-        onChange: (v) => { state.skipUnitTests = v; onMutate(false); }
+        onChange: (v) => { state.skipUnitTests = v; onMutate(true); }
       })
     ]
   }));
 
   // 2. Quota & Health Guardrails
+  const warnLeft = q.minRemainingPct ?? 10;
+  const hardStopLeft = Math.max(1, 100 - (q.finalStopPct ?? 95));
   grid.appendChild(createGroupCard({
     title: "Quota & Health",
-    subtitle: "Pacing thresholds and model failover",
+    subtitle: "Consistent % remaining limits & failover",
     icon: GROUP_ICONS.guardrails,
     tone: "amber",
     rows: [
       createSwitchRow({
-        label: "Pause via plan-keeper",
-        tip: "When a provider hits its quota cap, save progress to PLAN.md and pause cleanly instead of silently switching providers.",
+        label: "Pause on limit",
+        tip: "When quota runs low, save progress to PLAN.md via plan-keeper and pause cleanly instead of silently switching providers.",
         checked: q.pauseWithPlanKeeper !== false,
         onChange: (v) => { q.pauseWithPlanKeeper = v; onMutate(false); }
       }),
       createControlRow({
-        label: "Warn below",
-        tip: "Remaining 5-hour or weekly quota percentage that triggers a low-quota warning before dispatching a delegate.",
+        label: "Warn & handoff below",
+        tip: "Remaining 5-hour or weekly quota that triggers a low-quota warning and tells plan-keeper to write a handoff to PLAN.md.",
         controlEl: createM3Select({
-          ariaLabel: "Low quota threshold",
-          items: [5, 10, 15, 20].map((v) => ({ value: String(v), label: `${v}%` })),
-          value: String(q.minRemainingPct ?? 10),
-          onChange: (v) => { q.minRemainingPct = Number(v); onMutate(true); }
+          ariaLabel: "Warn and handoff below remaining percentage",
+          items: [5, 10, 15, 20].map((v) => ({ value: String(v), label: `${v}% left` })),
+          value: String(warnLeft),
+          onChange: (v) => {
+            const left = Number(v);
+            q.minRemainingPct = left;
+            q.handoffPct = 100 - left;
+            onMutate(true);
+          }
         })
       }),
       createControlRow({
-        label: "Unresponsive limit",
+        label: "Hard stop below",
+        tip: "Remaining quota floor where plan-keeper forces a final wind-down so you never hit 0% mid-edit.",
+        controlEl: createM3Select({
+          ariaLabel: "Hard stop below remaining percentage",
+          items: [2, 5, 10].map((v) => ({ value: String(v), label: `${v}% left` })),
+          value: String(hardStopLeft),
+          onChange: (v) => {
+            q.finalStopPct = 100 - Number(v);
+            onMutate(false);
+          }
+        })
+      }),
+      createControlRow({
+        label: "Unresponsive after",
         tip: "Consecutive timeouts or errors before marking a model unhealthy and asking whether to route around it.",
         controlEl: createM3Select({
           ariaLabel: "Unresponsive failure limit",
           items: [1, 2, 3].map((v) => ({ value: String(v), label: `${v} ${v === 1 ? "fail" : "fails"}` })),
           value: String(q.maxConsecutiveFailures ?? 2),
           onChange: (v) => { q.maxConsecutiveFailures = Number(v); onMutate(false); }
-        })
-      }),
-      createControlRow({
-        label: "Handoff at",
-        tip: "plan-keeper 5-hour usage percentage that tells working sessions to write a handoff to PLAN.md (PLAN_KEEPER_QUOTA_HANDOFF).",
-        controlEl: createM3Select({
-          ariaLabel: "plan-keeper handoff percentage",
-          items: [80, 85, 90, 95].map((v) => ({ value: String(v), label: `${v}% used` })),
-          value: String(q.handoffPct ?? 90),
-          onChange: (v) => { q.handoffPct = Number(v); onMutate(false); }
-        })
-      }),
-      createControlRow({
-        label: "Final stop at",
-        tip: "plan-keeper 5-hour usage percentage that forces a final wind-down before hitting 100% (PLAN_KEEPER_QUOTA_FINAL).",
-        controlEl: createM3Select({
-          ariaLabel: "plan-keeper final stop percentage",
-          items: [90, 95, 98].map((v) => ({ value: String(v), label: `${v}% used` })),
-          value: String(q.finalStopPct ?? 95),
-          onChange: (v) => { q.finalStopPct = Number(v); onMutate(false); }
-        })
-      }),
-      createControlRow({
-        label: "Quota check",
-        tip: "How plan-keeper refreshes stale usage when no statusline data exists (auto = desktop only, ask = always prompt, off = never).",
-        controlEl: createM3Select({
-          ariaLabel: "plan-keeper quota check mode",
-          items: [
-            { value: "auto", label: "Auto" },
-            { value: "ask", label: "Always ask" },
-            { value: "off", label: "Off" }
-          ],
-          value: q.quotaCheckMode || "auto",
-          onChange: (v) => { q.quotaCheckMode = v; onMutate(false); }
         })
       })
     ]

@@ -3,6 +3,7 @@ import {
   PLAN_ITEMS,
   createM3Select,
   createSegGroup,
+  createTabGuard,
   initTheme
 } from "/ui-components.js";
 import { renderAnalyticsView } from "/ui-analytics.js";
@@ -16,34 +17,22 @@ let activeRuleIdx = 0;
 let activeTier = "hard";
 let activeView = "pipelines";
 let analyticsRange = "7d";
-const tabId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-let isTabLocked = false;
-const tabChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("agent-workflow-console") : null;
-
-function setTabLocked(locked) {
-  isTabLocked = locked;
-  document.getElementById("tabLockBanner").classList.toggle("hidden", !locked);
-  document.getElementById("pipelinesPane").classList.toggle("pane-locked", locked);
-  document.getElementById("settingsPane").classList.toggle("pane-locked", locked);
-  document.getElementById("saveBtn").disabled = locked;
-  document.getElementById("resetBtn").disabled = locked;
-  if (locked) setStatus("Paused (another tab active)");
-}
-
-if (tabChannel) {
-  tabChannel.onmessage = (e) => {
-    const msg = e.data || {};
-    if (msg.tabId === tabId) return;
-    if (msg.type === "tab-claim") {
-      setTabLocked(true);
-    } else if (msg.type === "config-saved" && msg.config) {
-      state = msg.config;
-      renderAll();
-      if (!isTabLocked) setStatus("Synced from other tab", "ok");
-    }
-  };
-  tabChannel.postMessage({ type: "tab-claim", tabId });
-}
+const tabGuard = createTabGuard({
+  channelName: "agent-workflow-console",
+  onLockChange: (locked) => {
+    document.getElementById("tabLockBanner").classList.toggle("hidden", !locked);
+    document.getElementById("pipelinesPane").classList.toggle("pane-locked", locked);
+    document.getElementById("settingsPane").classList.toggle("pane-locked", locked);
+    document.getElementById("saveBtn").disabled = locked;
+    document.getElementById("resetBtn").disabled = locked;
+    if (locked) setStatus("Paused (another tab active)");
+  },
+  onRemoteConfig: (cfg, locked) => {
+    state = cfg;
+    renderAll();
+    if (!locked) setStatus("Synced from other tab", "ok");
+  }
+});
 
 function setStatus(msg, kind = "") {
   const el = document.getElementById("status");
@@ -216,12 +205,13 @@ function renderModelControls(cfgObj, ariaPrefix, fallbackProvider) {
   return box;
 }
 
-function renderStageCard({ num, title, cfgObj, autoDesc, fallbackProvider, extraTop = null, footer = null }) {
+function renderStageCard({ num, title, cfgObj, autoDesc, fallbackProvider, extraTop = null, footer = null, badge = null, dimmed = false }) {
   const card = document.createElement("div");
-  card.className = "stage";
+  card.className = "stage" + (dimmed ? " stage-dim" : "");
   const top = document.createElement("div");
   top.className = "stage-top";
-  top.innerHTML = `<div><div class="stage-num">${num}</div><h3 class="stage-title">${title}</h3></div>`;
+  const badgeHtml = badge ? `<span class="stage-badge">${badge}</span>` : "";
+  top.innerHTML = `<div><div class="stage-num">${num}${badgeHtml}</div><h3 class="stage-title">${title}</h3></div>`;
   top.appendChild(createSegGroup(
     [{ value: "auto", label: "Auto" }, { value: "custom", label: "Custom" }],
     cfgObj.mode || "auto",
@@ -277,10 +267,16 @@ function renderWorkspace() {
     head.appendChild(rm);
   }
   ws.appendChild(head);
+  if (!state.enabled) {
+    ws.appendChild(Object.assign(document.createElement("div"), {
+      className: "paused-pill",
+      textContent: "Cross-delegate is off — all stages run on your active lead model."
+    }));
+  }
 
   // Timeline
   const tl = document.createElement("div");
-  tl.className = "timeline";
+  tl.className = "timeline" + (state.enabled ? "" : " tl-paused");
 
   const planCard = renderStageCard({
     num: "01 · Plan",
@@ -314,15 +310,20 @@ function renderWorkspace() {
     autoDesc: `Auto: keeps ${activeTier} tasks on ${leadMeta.label} (no cross-provider hop).`,
     fallbackProvider: opp,
     extraTop: tierTabs,
-    footer: tierFooter
+    footer: tierFooter,
+    badge: state.skipUnitTests ? "No unit-test TDD" : null
   });
 
   const revCard = renderStageCard({
     num: "03 · Review",
     title: "Reviewer",
     cfgObj: rule.review,
-    autoDesc: "Auto: reviewed by the same Planner model that drafted the spec.",
-    fallbackProvider: rule.leadProvider
+    autoDesc: !state.autoReview
+      ? "Skipped: Auto review is off in Settings."
+      : `Auto: reviewed by the same Planner model that drafted the spec.${state.councilReview ? " Hard tasks also get a second Council reviewer." : ""}`,
+    fallbackProvider: rule.leadProvider,
+    dimmed: !state.autoReview,
+    badge: !state.autoReview ? "Skipped" : (state.councilReview ? "+ Council (Hard)" : null)
   });
 
   const a1 = Object.assign(document.createElement("div"), { className: "stage-arrow", textContent: "→" });
@@ -443,14 +444,14 @@ document.getElementById("ollamaChip").addEventListener("click", async () => {
 });
 
 async function save() {
-  if (!state || isTabLocked) return;
+  if (!state || tabGuard.isLocked()) return;
   const res = await fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) });
   const data = await res.json();
   if (res.ok && data.ok) {
     state = data.config;
     renderAll();
     setStatus("Saved & synced", "ok");
-    tabChannel?.postMessage({ type: "config-saved", tabId, config: state });
+    tabGuard.broadcastConfig(state);
   } else {
     setStatus(data.error || "Save failed", "err");
   }
@@ -458,7 +459,7 @@ async function save() {
 
 document.getElementById("saveBtn").addEventListener("click", save);
 document.getElementById("resetBtn").addEventListener("click", async () => {
-  if (isTabLocked) return;
+  if (tabGuard.isLocked()) return;
   const res = await fetch("/api/reset", { method: "POST" });
   const data = await res.json();
   if (res.ok && data.ok) {
@@ -466,12 +467,11 @@ document.getElementById("resetBtn").addEventListener("click", async () => {
     activeRuleIdx = 0;
     renderAll();
     setStatus("Reset to defaults", "ok");
-    tabChannel?.postMessage({ type: "config-saved", tabId, config: state });
+    tabGuard.broadcastConfig(state);
   }
 });
 document.getElementById("takeOverBtn").addEventListener("click", async () => {
-  setTabLocked(false);
-  tabChannel?.postMessage({ type: "tab-claim", tabId });
+  tabGuard.claim();
   await init(false);
   setStatus("Active here · synced", "ok");
 });

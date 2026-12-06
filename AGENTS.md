@@ -14,7 +14,7 @@ Break something here and you break every session on the machine.
 | `config/git/ignore` | Global git excludes (plans, hook state) | git `core.excludesFile` |
 | `skills/global/<name>/` | Skills for every project (`local-model`, `headless-emulator`, `cross-delegate`, `ats`, ...) | `install.sh` links into `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, `~/.gemini/config/skills` |
 | `skills/android/`, `rules/android/` | Android / CMP project kit | `scripts/link-project.sh` per project |
-| `plugins/plan-keeper/` | Cross-agent plugin; edit the **inner** `plugins/plan-keeper/plugins/plan-keeper/` | Claude marketplace + `~/.gemini/config/plugins/` symlink |
+| `plugins/agent-workflow/` | Unified cross-agent plugin (Cross-Delegate + Plan-Keeper + Token-Saver) | Claude marketplace `agent-workflow` + `~/.gemini/config/plugins/agent-workflow` symlink |
 | `skills/global/local-model/` | Tools (`lm-*`, `jgl`) and the `token-saver` plugin | Shims in `~/.local-model/`, plugin links |
 | `scripts/` | `link-project.sh`, installer helpers `lib.sh`, `shim.sh` | — |
 | `third-party/` | Copied third-party code, credited in `THIRD_PARTY.md` | Claude only |

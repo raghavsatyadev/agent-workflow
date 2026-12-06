@@ -1,20 +1,12 @@
-# Plugins (`plugins/`)
+# Plugins
 
-Cross-agent plugins kept in this repo, supporting **both Claude Code and Antigravity**.
-`install.sh` registers each as a local Claude Code marketplace **and** symlinks it directly into
-`~/.gemini/config/plugins/` for Antigravity.
+The repo ships one unified plugin in [`agent-workflow/`](agent-workflow/) combining:
+- **Cross-Delegate:** Multi-provider Plan → Implement → Review orchestration and the local Material 3 Expressive settings & savings console (`~/.cross-delegate/server.mjs`).
+- **Plan-Keeper:** Shared `.agents/PLAN.md`, `.agents/DECISIONS.md`, and `.agents/HISTORY.md` hooks plus 5-hour quota handoff (`scripts/`).
+- **Token-Saver:** Local Ollama output compression (`lm-gate`), tool guard, search steering, session-size warnings, and `/tool-savings` (`hooks/register.js`).
 
-| Plugin | What it does | Claude Code | Antigravity |
-| --- | --- | --- | --- |
-| [plan-keeper](plan-keeper/README.md) | Keeps a shared `.agents/PLAN.md`, `.agents/DECISIONS.md`, and `.agents/HISTORY.md` per project across all agents (auto-migrates legacy `.claude/` plans) | Marketplace `raghav-plugins` (includes Claude 5h quota handoff) | Symlinked `~/.gemini/config/plugins/plan-keeper` (`plugin.json` + root `hooks.json` + `agy-plan-hook.mjs`) |
-| `token-saver` | Local-model hooks (`lm-on`, `tool-guard`, `lm-loop`) and savings reports. Lives in [`skills/global/local-model`](../skills/global/local-model/README.md) | Marketplace `token-saver` (also `lm-gate`, `lm-route`, `session-size`, `/tool-savings`) | Symlinked `~/.gemini/config/plugins/token-saver` (`plugin.json` + root `hooks.json` + `agy-hook.mjs`, CLI `lm-savings`) |
-| `cross-delegate` | Bidirectional T3 Code cross-provider Planner → Implementer → Reviewer workflow and settings UI (`~/.agents/cross-delegate.json`). Lives in [`skills/global/cross-delegate`](../skills/global/cross-delegate/README.md) | Marketplace `cross-delegate` (`/cross-delegate-settings` command + skill) | Symlinked `~/.gemini/config/plugins/cross-delegate` (`plugin.json` + optional `sidecars/cross-delegate-settings/sidecar.json`) |
+## Installation
 
-`plan-keeper/plugins/plan-keeper/` is nested so the outer folder acts as Claude's marketplace
-(`.claude-plugin/marketplace.json`) while the inner folder is the plugin itself (containing both
-`.claude-plugin/plugin.json` + `hooks/hooks.json` for Claude and root `plugin.json` + `hooks.json`
-for Antigravity). Always edit inside the inner folder.
-
-Official Claude Code plugins enabled by the installer (not copied): `commit-commands`,
-`code-review`, `kotlin-lsp` from `claude-plugins-official`, and `android-cli` from
-`android-cli-plugin`.
+Run `bash install.sh` from the repo root:
+- **Claude Code:** Installs `agent-workflow@agent-workflow` from `plugins/agent-workflow/`.
+- **Antigravity:** Symlinks `plugins/agent-workflow/` → `~/.gemini/config/plugins/agent-workflow` (hooks + Agent Workflow sidecar web UI).

@@ -16,13 +16,11 @@
     "commit-commands@claude-plugins-official": true,
     "kotlin-lsp@claude-plugins-official": true,
     "code-review@claude-plugins-official": true,
-    "token-saver@token-saver": true,
-    "plan-keeper@raghav-plugins": true,
+    "agent-workflow@agent-workflow": true,
     "android-cli@android-cli-plugin": true
   },
   "extraKnownMarketplaces": {
-    "token-saver": { "source": { "source": "directory", "path": "{{REPO}}/skills/global/local-model" } },
-    "raghav-plugins": { "source": { "source": "directory", "path": "{{REPO}}/plugins/plan-keeper" } },
+    "agent-workflow": { "source": { "source": "directory", "path": "{{REPO}}/plugins/agent-workflow" } },
     "android-cli-plugin": { "source": { "source": "github", "repo": "android/android-cli-plugin" } }
   },
   "attribution": { "commit": "", "pr": "" }

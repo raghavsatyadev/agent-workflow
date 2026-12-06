@@ -75,13 +75,11 @@ function readPlanKeeperEnv(quota) {
 function syncPlanKeeperEnv(quota) {
   if (!quota || typeof quota !== "object") return;
   try {
-    const handoff = Number(quota.handoffPct ?? 90);
+    const handoff = Number(quota.handoffPct ?? (100 - Number(quota.minRemainingPct ?? 10)));
     const finalStop = Number(quota.finalStopPct ?? 95);
-    const mode = quota.quotaCheckMode === "ask" ? "1" : quota.quotaCheckMode === "off" ? "0" : "auto";
     const body = [
       `PLAN_KEEPER_QUOTA_HANDOFF=${handoff}`,
-      `PLAN_KEEPER_QUOTA_FINAL=${finalStop}`,
-      `PLAN_KEEPER_QUOTA_ASK=${mode}`
+      `PLAN_KEEPER_QUOTA_FINAL=${finalStop}`
     ].join("\n") + "\n";
     fs.writeFileSync(PLAN_KEEPER_ENV_PATH, body, "utf8");
   } catch {}

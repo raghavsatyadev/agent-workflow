@@ -111,3 +111,24 @@ export function createSegGroup(options, value, onChange, ariaLabel) {
   }
   return group;
 }
+
+export function createTabGuard({ channelName, onLockChange, onRemoteConfig }) {
+  const tabId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const ch = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(channelName) : null;
+  let locked = false;
+  const setLocked = (v) => { locked = v; onLockChange(v); };
+  if (ch) {
+    ch.onmessage = (e) => {
+      const m = e.data || {};
+      if (m.tabId === tabId) return;
+      if (m.type === "tab-claim") setLocked(true);
+      else if (m.type === "config-saved" && m.config) onRemoteConfig(m.config, locked);
+    };
+    ch.postMessage({ type: "tab-claim", tabId });
+  }
+  return {
+    isLocked: () => locked,
+    claim: () => { setLocked(false); ch?.postMessage({ type: "tab-claim", tabId }); },
+    broadcastConfig: (config) => ch?.postMessage({ type: "config-saved", tabId, config })
+  };
+}
