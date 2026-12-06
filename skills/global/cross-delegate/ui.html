@@ -56,18 +56,24 @@
     </section>
 
     <section class="quota-band" aria-label="Quota and health guardrails">
-      <div class="quota-top">
-        <div class="quota-inline">
-          <span class="quota-label">Ask to switch below</span>
-          <div id="minQuotaSlot"></div>
+      <div class="quota-header">
+        <div>
+          <h2 class="band-title">Quota &amp; Health Guardrails</h2>
+          <p class="band-sub">Choose each provider's billing limit type. Live meters appear automatically when available.</p>
         </div>
-        <div class="quota-inline">
-          <span class="quota-label">Unresponsive after</span>
-          <div id="maxFailSlot"></div>
+        <div class="quota-top">
+          <div class="quota-inline">
+            <span class="quota-label">Warn below</span>
+            <div id="minQuotaSlot"></div>
+          </div>
+          <div class="quota-inline">
+            <span class="quota-label">Unresponsive</span>
+            <div id="maxFailSlot"></div>
+          </div>
+          <label class="m3-switch"><input type="checkbox" id="pauseWithPlanKeeper" /><span class="track"><span class="thumb"></span></span><span>Pause via plan-keeper</span></label>
         </div>
-        <label class="m3-switch"><input type="checkbox" id="pauseWithPlanKeeper" /><span class="track"><span class="thumb"></span></span><span>Pause via plan-keeper</span></label>
       </div>
-      <div class="plan-chips" id="planChips" aria-label="Provider plan limits (click to cycle)"></div>
+      <div class="provider-grid" id="planChips" aria-label="Provider plan limits"></div>
     </section>
 
     <div class="section-bar">

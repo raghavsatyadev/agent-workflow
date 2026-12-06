@@ -7,10 +7,11 @@ import { loadConfig } from "./config.mjs";
 import { discoverCatalog } from "./providers.mjs";
 
 const CLAUDE_QUOTA_ENV = process.env.PLAN_KEEPER_QUOTA_FILE || path.join(os.homedir(), ".claude", "quota.env");
+const CODEX_SESSIONS_DIR = path.join(os.homedir(), ".codex", "sessions");
 const QUOTA_STATE_PATH = path.join(os.homedir(), ".agents", "cross-delegate-quota.json");
 const HEALTH_STATE_PATH = path.join(os.homedir(), ".agents", "cross-delegate-health.json");
 const STALE_SECONDS = 900;
-const AGY_CACHE_MS = 300_000;
+const MIN_POLL_MS = 300_000; // never poll faster than 5 minutes
 
 function readJsonSafe(filePath, fallback = {}) {
   try {
@@ -83,6 +84,54 @@ function fetchAgyQuotaJson(timeoutMs = 2500) {
   });
 }
 
+function readCodexSessionQuota() {
+  try {
+    if (!fs.existsSync(CODEX_SESSIONS_DIR)) return null;
+    // Find the most recently modified .jsonl session log (passive local read, zero network calls)
+    let latest = null;
+    const walk = (dir, depth = 0) => {
+      if (depth > 4) return;
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p, depth + 1);
+        else if (e.name.endsWith(".jsonl")) {
+          const mt = fs.statSync(p).mtimeMs;
+          if (!latest || mt > latest.mt) latest = { p, mt };
+        }
+      }
+    };
+    walk(CODEX_SESSIONS_DIR);
+    if (!latest) return null;
+    const lines = fs.readFileSync(latest.p, "utf8").trim().split(/\r?\n/).reverse();
+    for (const line of lines.slice(0, 200)) {
+      if (!line.includes("rate_limits")) continue;
+      try {
+        const obj = JSON.parse(line);
+        const rl = obj?.payload?.rate_limits || obj?.rate_limits;
+        const p = rl?.primary;
+        if (p && typeof p.used_percent === "number") {
+          const s = rl?.secondary;
+          const worstUsed = s && typeof s.used_percent === "number" ? Math.max(p.used_percent, s.used_percent) : p.used_percent;
+          const resetsAt = typeof p.resets_in_seconds === "number" ? new Date(latest.mt + p.resets_in_seconds * 1000).toISOString() : null;
+          if (resetsAt && Date.parse(resetsAt) <= Date.now()) {
+            return { remainingPct: 100, usedPct: 0, resetsAt: null, stale: false, source: "codex-session-reset" };
+          }
+          return {
+            remainingPct: Math.max(0, Math.round(100 - worstUsed)),
+            usedPct: Math.round(worstUsed),
+            resetsAt,
+            stale: (Date.now() - latest.mt) > STALE_SECONDS * 1000,
+            source: "codex-session-log"
+          };
+        }
+      } catch {}
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getQuotaSnapshot() {
   const cfg = loadConfig();
   const catalog = await discoverCatalog();
@@ -92,13 +141,22 @@ export async function getQuotaSnapshot() {
   const now = Date.now();
   const out = {};
 
+  const pollMin = Math.max(5, Number(cfg.quota?.pollIntervalMinutes ?? 10));
   if ((plans.antigravity || "windowed") === "windowed") {
     const prevAgy = saved.antigravity;
-    const agyFresh = prevAgy?.source === "agy-usage-json" && prevAgy.updatedAt && (now - prevAgy.updatedAt) < AGY_CACHE_MS;
+    // Adaptive interval: default 10 min; tighten to 5 min only when remaining < 25%.
+    const intervalMs = (typeof prevAgy?.remainingPct === "number" && prevAgy.remainingPct < 25)
+      ? MIN_POLL_MS
+      : Math.max(MIN_POLL_MS, pollMin * 60_000);
+    const agyFresh = prevAgy?.updatedAt && (now - prevAgy.updatedAt) < intervalMs;
     if (!agyFresh) {
       const liveAgy = await fetchAgyQuotaJson();
       if (liveAgy) {
         saved.antigravity = { ...liveAgy, updatedAt: now };
+        writeJsonSafe(QUOTA_STATE_PATH, saved);
+      } else {
+        // Record attempt timestamp so we don't re-spawn `agy` on every UI refresh.
+        saved.antigravity = { ...(prevAgy || {}), updatedAt: now };
         writeJsonSafe(QUOTA_STATE_PATH, saved);
       }
     }
@@ -123,6 +181,14 @@ export async function getQuotaSnapshot() {
       const cq = readClaudeQuotaEnv();
       if (cq) {
         out[id] = { provider: id, label: meta.label, planType, ...cq };
+        continue;
+      }
+    }
+
+    if (id === "codex") {
+      const cx = readCodexSessionQuota();
+      if (cx) {
+        out[id] = { provider: id, label: meta.label, planType, ...cx };
         continue;
       }
     }

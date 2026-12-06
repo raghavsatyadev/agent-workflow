@@ -6,6 +6,7 @@
   "skipUnitTests": true,
   "quota": {
     "minRemainingPct": 10,
+    "pollIntervalMinutes": 10,
     "maxConsecutiveFailures": 2,
     "pauseWithPlanKeeper": true,
     "providerPlans": {

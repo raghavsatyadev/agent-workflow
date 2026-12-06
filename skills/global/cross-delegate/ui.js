@@ -12,8 +12,11 @@ const OPTION_LABELS = {
 const CHEVRON_SVG = `<svg class="m3-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5.5 7.75 10 12.25l4.5-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const CHECK_SVG = `<svg class="m3-check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 10.5 8.2 14.2 15.5 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-const PLAN_CYCLE = ["windowed", "none", "unlimited"];
-const PLAN_LABELS = { windowed: "5h window", none: "No 5h limit", unlimited: "Unlimited" };
+const PLAN_ITEMS = [
+  { value: "windowed", label: "5h / Rolling limit" },
+  { value: "none", label: "No 5h limit (API)" },
+  { value: "unlimited", label: "Unlimited (Local GPU)" }
+];
 
 let state = null;
 let catalog = null;
@@ -292,31 +295,61 @@ function renderQuotaBand() {
 
   document.getElementById("pauseWithPlanKeeper").checked = q.pauseWithPlanKeeper !== false;
 
-  const chips = document.getElementById("planChips");
-  chips.innerHTML = "";
+  const grid = document.getElementById("planChips");
+  grid.innerHTML = "";
   for (const [id, meta] of Object.entries(catalog)) {
     const planType = q.providerPlans?.[id] || (id === "ollama" ? "unlimited" : "windowed");
     const live = quotaSnap?.providers?.[id];
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "plan-chip";
-    btn.title = "Click to cycle plan limit type (5h window / No 5h limit / Unlimited)";
-    let badgeText = PLAN_LABELS[planType] || planType;
+    const tile = document.createElement("div");
+    tile.className = "prov-tile";
+
+    const top = document.createElement("div");
+    top.className = "prov-top";
+    const name = document.createElement("span");
+    name.className = "prov-name";
+    name.textContent = meta.label;
+
+    const meter = document.createElement("span");
+    meter.className = "prov-meter";
+    let pct = null;
     if (planType === "unlimited") {
-      btn.classList.add("unlimited");
-      badgeText = id === "ollama" ? "Unlimited · GPU" : "Unlimited";
-    } else if (planType === "windowed" && typeof live?.remainingPct === "number") {
-      badgeText = `${live.remainingPct}% left`;
-      if (live.remainingPct < (q.minRemainingPct ?? 10)) btn.classList.add("low");
+      meter.classList.add("ok");
+      meter.textContent = id === "ollama" ? (meta.online ? "Local · Online" : "Local · Offline") : "Unlimited";
+      pct = 100;
+    } else if (planType === "none") {
+      meter.textContent = "No cap";
+    } else if (typeof live?.remainingPct === "number") {
+      pct = live.remainingPct;
+      meter.textContent = `${pct}% left`;
+      meter.classList.add(pct < (q.minRemainingPct ?? 10) ? "low" : "ok");
+    } else {
+      meter.textContent = "No live meter";
     }
-    btn.innerHTML = `<span>${meta.label}</span><span class="plan-meta">${badgeText}</span>`;
-    btn.addEventListener("click", () => {
-      const next = PLAN_CYCLE[(PLAN_CYCLE.indexOf(planType) + 1) % PLAN_CYCLE.length];
-      q.providerPlans = { ...(q.providerPlans || {}), [id]: next };
-      markDirty();
-      renderQuotaBand();
+    top.append(name, meter);
+    tile.appendChild(top);
+
+    if (pct !== null) {
+      const bar = document.createElement("div");
+      bar.className = "prov-bar";
+      const fill = document.createElement("div");
+      fill.className = "prov-bar-fill" + (planType === "unlimited" ? " ok" : (pct < (q.minRemainingPct ?? 10) ? " low" : " ok"));
+      fill.style.width = `${Math.max(2, pct)}%`;
+      bar.appendChild(fill);
+      tile.appendChild(bar);
+    }
+
+    const planSel = createM3Select({
+      ariaLabel: `${meta.label} billing limit`,
+      items: PLAN_ITEMS,
+      value: planType,
+      onChange: (next) => {
+        q.providerPlans = { ...(q.providerPlans || {}), [id]: next };
+        markDirty();
+        renderQuotaBand();
+      }
     });
-    chips.appendChild(btn);
+    tile.appendChild(planSel);
+    grid.appendChild(tile);
   }
 }
 
