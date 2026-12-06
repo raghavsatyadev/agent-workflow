@@ -13,7 +13,12 @@ import {
 } from "./config.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const UI_PATH = path.join(__dirname, "ui.html");
+const STATIC_ASSETS = {
+  "/": { file: "ui.html", type: "text/html; charset=utf-8" },
+  "/index.html": { file: "ui.html", type: "text/html; charset=utf-8" },
+  "/ui.css": { file: "ui.css", type: "text/css; charset=utf-8" },
+  "/ui.js": { file: "ui.js", type: "application/javascript; charset=utf-8" }
+};
 
 function parseArgs(argv) {
   let port = Number(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT || process.env.CROSS_DELEGATE_PORT || 47831);
@@ -65,16 +70,31 @@ function openUrl(url) {
   }
 }
 
+function probeExisting(tryPort) {
+  return new Promise((resolve) => {
+    const req = http.get(`http://127.0.0.1:${tryPort}/api/config`, { timeout: 500 }, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    req.on("error", () => resolve(false));
+    req.on("timeout", () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
 ensureConfigFile();
 const { port, openBrowser } = parseArgs(process.argv.slice(2));
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://127.0.0.1");
 
-  if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
-    const html = fs.readFileSync(UI_PATH, "utf8");
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(html);
+  if (req.method === "GET" && STATIC_ASSETS[url.pathname]) {
+    const asset = STATIC_ASSETS[url.pathname];
+    const body = fs.readFileSync(path.join(__dirname, asset.file), "utf8");
+    res.writeHead(200, { "Content-Type": asset.type, "Cache-Control": "no-store" });
+    res.end(body);
     return;
   }
 
@@ -106,7 +126,13 @@ const server = http.createServer(async (req, res) => {
   sendJson(res, 404, { error: "Not found" });
 });
 
-function listen(tryPort) {
+async function listen(tryPort) {
+  if (tryPort !== 0 && (await probeExisting(tryPort))) {
+    const existingUrl = `http://127.0.0.1:${tryPort}`;
+    console.log(`cross-delegate settings UI already running: ${existingUrl}`);
+    if (openBrowser) openUrl(existingUrl);
+    process.exit(0);
+  }
   server.once("error", (err) => {
     if (err.code === "EADDRINUSE" && tryPort !== 0) {
       listen(0);

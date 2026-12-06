@@ -3,286 +3,85 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Cross-Delegate Settings</title>
-  <style>
-    :root {
-      --bg: #0f1115;
-      --card: #161922;
-      --border: #262b38;
-      --text: #e8ecf4;
-      --muted: #94a0b8;
-      --accent: #6ea8fe;
-      --accent-hover: #8bb9fe;
-      --danger: #f07178;
-      --ok: #6ee7b7;
-      --input: #10131a;
-    }
-    @media (prefers-color-scheme: light) {
-      :root {
-        --bg: #f6f7fb;
-        --card: #ffffff;
-        --border: #dfe4ee;
-        --text: #151923;
-        --muted: #5a657d;
-        --accent: #2563eb;
-        --accent-hover: #1d4ed8;
-        --danger: #dc2626;
-        --ok: #059669;
-        --input: #f9fafc;
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 20px;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.45;
-    }
-    .wrap { max-width: 780px; margin: 0 auto; }
-    header {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 16px;
-    }
-    h1 { font-size: 1.25rem; margin: 0; }
-    .path { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.78rem; color: var(--muted); }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      margin-bottom: 14px;
-    }
-    .card h2 { font-size: 0.96rem; margin: 0 0 4px 0; }
-    .sub { font-size: 0.82rem; color: var(--muted); margin: 0 0 12px 0; }
-    .toggles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
-    label.toggle {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.88rem;
-      cursor: pointer;
-    }
-    .row {
-      display: grid;
-      grid-template-columns: 90px 1fr 140px;
-      gap: 10px;
-      align-items: center;
-      margin-bottom: 10px;
-    }
-    .row:last-child { margin-bottom: 0; }
-    .tier { font-weight: 600; font-size: 0.85rem; text-transform: capitalize; }
-    select {
-      width: 100%;
-      padding: 7px 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--input);
-      color: var(--text);
-      font-size: 0.86rem;
-    }
-    .inline-select { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
-    .inline-select select { width: auto; min-width: 160px; }
-    .actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-top: 8px;
-    }
-    button {
-      padding: 8px 16px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      font-size: 0.88rem;
-      font-weight: 600;
-      cursor: pointer;
-      background: var(--card);
-      color: var(--text);
-    }
-    button.primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #0b1020;
-    }
-    button.primary:hover { background: var(--accent-hover); }
-    button.danger { color: var(--danger); }
-    #status { font-size: 0.84rem; color: var(--ok); margin-left: auto; }
-    @media (max-width: 520px) {
-      .row { grid-template-columns: 1fr; }
-    }
-  </style>
+  <title>Cross-Delegate · Routing Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@400;500&family=Google+Sans+Flex:opsz,wdth,wght,GRAD,ROND@14..144,88..118,400..700,-25..0,0..100&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/ui.css" />
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <h1>Cross-Delegate Settings</h1>
-      <span class="path" id="configPath">Loading...</span>
+  <main class="shell">
+    <header class="hero">
+      <div>
+        <div class="eyebrow">T3 Code · Cross-Provider Dispatch</div>
+        <h1>Cross-Delegate</h1>
+        <p class="lead-copy">Plan &amp; review with whichever model you picked in T3 Code; route implementation by complexity to the opposite official harness.</p>
+      </div>
+      <div class="hero-tools">
+        <span class="chip" id="configPath">~/.agents/cross-delegate.json</span>
+        <button class="theme-btn" id="themeBtn" type="button">Theme</button>
+      </div>
     </header>
 
-    <section class="card">
-      <h2>General</h2>
-      <p class="sub">Lead (Planner + Reviewer) is always whatever model you selected in T3 Code's dropdown.</p>
-      <div class="toggles">
-        <label class="toggle"><input type="checkbox" id="enabled" /> Enable cross-provider delegation</label>
-        <label class="toggle"><input type="checkbox" id="autoReview" /> Lead reviews every delegated diff</label>
-        <label class="toggle"><input type="checkbox" id="councilReview" /> Extra cross-model council review</label>
-        <label class="toggle"><input type="checkbox" id="skipUnitTests" /> Skip unit-test TDD (global rule)</label>
+    <div id="errorBanner" role="alert"></div>
+
+    <section class="flow-strip" aria-label="Delegation loop">
+      <div class="flow-node active">
+        <span class="flow-step">01 · Plan</span>
+        <span class="flow-label">Selected T3 dropdown model</span>
       </div>
-      <div class="inline-select">
-        <label for="defaultIsolation" class="tier" style="width:auto">Default isolation</label>
-        <select id="defaultIsolation">
-          <option value="shared">shared (current checkout)</option>
-          <option value="worktree">worktree (isolated branch)</option>
-        </select>
+      <span class="flow-arrow" aria-hidden="true">→</span>
+      <div class="flow-node">
+        <span class="flow-step">02 · Implement</span>
+        <span class="flow-label" id="flowSummary">Opposite provider by tier</span>
+      </div>
+      <span class="flow-arrow" aria-hidden="true">→</span>
+      <div class="flow-node">
+        <span class="flow-step">03 · Review &amp; Verify</span>
+        <span class="flow-label" id="reviewSummary">Lead inspects diff</span>
       </div>
     </section>
 
-    <section class="card">
-      <h2>Started in Antigravity &rarr; Delegates to Claude Code CLI</h2>
-      <p class="sub">Uses official <code>claudeAgent</code> provider (never Antigravity's bundled Claude models).</p>
-      <div id="fromAntigravityRows"></div>
+    <section class="controls-band" aria-label="Behavior controls">
+      <div class="switch-grid">
+        <label class="m3-switch"><input type="checkbox" id="enabled" /><span class="track"><span class="thumb"></span></span><span>Cross-delegate</span></label>
+        <label class="m3-switch"><input type="checkbox" id="autoReview" /><span class="track"><span class="thumb"></span></span><span>Lead diff review</span></label>
+        <label class="m3-switch"><input type="checkbox" id="councilReview" /><span class="track"><span class="thumb"></span></span><span>Council second-opinion</span></label>
+        <label class="m3-switch"><input type="checkbox" id="skipUnitTests" /><span class="track"><span class="thumb"></span></span><span>Skip unit-test TDD</span></label>
+      </div>
+      <div class="seg-group" role="group" aria-label="Default isolation">
+        <button type="button" class="seg-btn" data-iso="shared" aria-pressed="true">Shared checkout</button>
+        <button type="button" class="seg-btn" data-iso="worktree" aria-pressed="false">Isolated worktree</button>
+      </div>
     </section>
 
-    <section class="card">
-      <h2>Started in Claude Code CLI &rarr; Delegates to Antigravity</h2>
-      <p class="sub">Uses official <code>antigravity</code> Gemini models.</p>
-      <div id="fromClaudeRows"></div>
-    </section>
+    <section class="worlds">
+      <article class="world claude">
+        <div class="world-head">
+          <h2>Antigravity → Claude CLI</h2>
+          <span class="world-tag">claudeAgent</span>
+        </div>
+        <p class="world-sub">When your thread starts in Antigravity, delegate implementation to official Claude Code CLI.</p>
+        <div id="fromAntigravityRows"></div>
+      </article>
 
-    <div class="actions">
-      <button class="primary" id="saveBtn">Save Settings</button>
-      <button class="danger" id="resetBtn">Reset Defaults</button>
-      <span id="status"></span>
-    </div>
+      <article class="world agy">
+        <div class="world-head">
+          <h2>Claude CLI → Antigravity</h2>
+          <span class="world-tag">antigravity</span>
+        </div>
+        <p class="world-sub">When your thread starts in Claude Code, delegate implementation to official Gemini models.</p>
+        <div id="fromClaudeRows"></div>
+      </article>
+    </section>
+  </main>
+
+  <div class="dock" role="region" aria-label="Save actions">
+    <span id="status">Synced</span>
+    <button class="btn tonal" id="resetBtn" type="button">Reset</button>
+    <button class="btn primary" id="saveBtn" type="button">Save changes</button>
   </div>
 
-  <script>
-    const TIERS = ["easy", "medium", "hard"];
-    let state = null;
-    let catalog = null;
-
-    function buildRows(containerId, directionKey, providerKey) {
-      const container = document.getElementById(containerId);
-      container.innerHTML = "";
-      const meta = catalog[providerKey];
-      for (const tier of TIERS) {
-        const cur = state[directionKey][tier];
-        const row = document.createElement("div");
-        row.className = "row";
-
-        const label = document.createElement("div");
-        label.className = "tier";
-        label.textContent = tier;
-
-        const modelSel = document.createElement("select");
-        modelSel.dataset.dir = directionKey;
-        modelSel.dataset.tier = tier;
-        modelSel.dataset.kind = "model";
-        for (const m of meta.models) {
-          const opt = document.createElement("option");
-          opt.value = m.id;
-          opt.textContent = m.label;
-          if (m.id === cur.model) opt.selected = true;
-          modelSel.appendChild(opt);
-        }
-
-        const optSel = document.createElement("select");
-        optSel.dataset.dir = directionKey;
-        optSel.dataset.tier = tier;
-        optSel.dataset.kind = "option";
-        const curOpt = cur.options?.[meta.optionKey] || meta.optionValues[1];
-        for (const val of meta.optionValues) {
-          const opt = document.createElement("option");
-          opt.value = val;
-          opt.textContent = `${meta.optionKey}: ${val}`;
-          if (val === curOpt) opt.selected = true;
-          optSel.appendChild(opt);
-        }
-
-        row.append(label, modelSel, optSel);
-        container.appendChild(row);
-      }
-    }
-
-    function render() {
-      document.getElementById("enabled").checked = !!state.enabled;
-      document.getElementById("autoReview").checked = !!state.autoReview;
-      document.getElementById("councilReview").checked = !!state.councilReview;
-      document.getElementById("skipUnitTests").checked = !!state.skipUnitTests;
-      document.getElementById("defaultIsolation").value = state.defaultIsolation || "shared";
-      buildRows("fromAntigravityRows", "fromAntigravity", "claudeAgent");
-      buildRows("fromClaudeRows", "fromClaude", "antigravity");
-    }
-
-    function collect() {
-      const next = structuredClone(state);
-      next.enabled = document.getElementById("enabled").checked;
-      next.autoReview = document.getElementById("autoReview").checked;
-      next.councilReview = document.getElementById("councilReview").checked;
-      next.skipUnitTests = document.getElementById("skipUnitTests").checked;
-      next.defaultIsolation = document.getElementById("defaultIsolation").value;
-
-      for (const sel of document.querySelectorAll("select[data-dir]")) {
-        const dir = sel.dataset.dir;
-        const tier = sel.dataset.tier;
-        const providerKey = dir === "fromAntigravity" ? "claudeAgent" : "antigravity";
-        const optKey = catalog[providerKey].optionKey;
-        if (sel.dataset.kind === "model") {
-          next[dir][tier].model = sel.value;
-        } else {
-          next[dir][tier].options = { [optKey]: sel.value };
-        }
-      }
-      return next;
-    }
-
-    function flash(msg, isErr = false) {
-      const el = document.getElementById("status");
-      el.style.color = isErr ? "var(--danger)" : "var(--ok)";
-      el.textContent = msg;
-      setTimeout(() => { if (el.textContent === msg) el.textContent = ""; }, 3000);
-    }
-
-    async function init() {
-      const res = await fetch("/api/config");
-      const data = await res.json();
-      document.getElementById("configPath").textContent = data.configPath;
-      catalog = data.catalog;
-      state = data.config;
-      render();
-    }
-
-    document.getElementById("saveBtn").addEventListener("click", async () => {
-      try {
-        const res = await fetch("/api/config", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(collect())
-        });
-        const data = await res.json();
-        if (!data.ok) throw new Error(data.error || "Save failed");
-        state = data.config;
-        render();
-        flash("Saved to ~/.agents/cross-delegate.json");
-      } catch (err) {
-        flash(err.message, true);
-      }
-    });
-
-    document.getElementById("resetBtn").addEventListener("click", async () => {
-      const res = await fetch("/api/reset", { method: "POST" });
-      const data = await res.json();
-      state = data.config;
-      render();
-      flash("Reset to defaults");
-    });
-
-    init();
-  </script>
+  <script src="/ui.js" defer></script>
 </body>
 </html>
