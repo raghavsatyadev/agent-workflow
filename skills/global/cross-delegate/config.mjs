@@ -7,7 +7,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULTS_PATH = path.join(__dirname, "defaults.json");
 export const CONFIG_DIR = path.join(os.homedir(), ".agents");
 export const CONFIG_PATH = path.join(CONFIG_DIR, "cross-delegate.json");
-export const CLAUDE_SETTINGS_PATH = path.join(os.homedir(), ".claude", "settings.json");
 
 export const MODEL_CATALOG = {
   claudeAgent: {
@@ -42,14 +41,6 @@ function readJsonSafe(filePath) {
   }
 }
 
-function mtimeMsSafe(filePath) {
-  try {
-    return fs.existsSync(filePath) ? fs.statSync(filePath).mtimeMs : 0;
-  } catch {
-    return 0;
-  }
-}
-
 export function loadDefaults() {
   return JSON.parse(fs.readFileSync(DEFAULTS_PATH, "utf8"));
 }
@@ -67,65 +58,16 @@ function deepMerge(base, patch) {
   return out;
 }
 
-function applyClaudePluginConfig(cfg) {
-  const settings = readJsonSafe(CLAUDE_SETTINGS_PATH);
-  const pc = settings?.pluginConfigs?.["cross-delegate@cross-delegate"];
-  if (!pc || typeof pc !== "object") return cfg;
-
-  const next = structuredClone(cfg);
-  if (typeof pc.enabled === "boolean") next.enabled = pc.enabled;
-  else if (typeof pc.enabled === "string") next.enabled = pc.enabled.toLowerCase() !== "false";
-  if (pc.defaultIsolation === "shared" || pc.defaultIsolation === "worktree") {
-    next.defaultIsolation = pc.defaultIsolation;
-  }
-  if (pc.easyClaudeModel) next.fromAntigravity.easy.model = pc.easyClaudeModel;
-  if (pc.mediumClaudeModel) next.fromAntigravity.medium.model = pc.mediumClaudeModel;
-  if (pc.hardClaudeModel) next.fromAntigravity.hard.model = pc.hardClaudeModel;
-  if (pc.easyGeminiModel) next.fromClaude.easy.model = pc.easyGeminiModel;
-  if (pc.mediumGeminiModel) next.fromClaude.medium.model = pc.mediumGeminiModel;
-  if (pc.hardGeminiModel) next.fromClaude.hard.model = pc.hardGeminiModel;
-  return next;
-}
-
-function syncClaudePluginConfig(cfg) {
-  const settings = readJsonSafe(CLAUDE_SETTINGS_PATH);
-  if (!settings || typeof settings !== "object") return;
-  if (!settings.pluginConfigs?.["cross-delegate@cross-delegate"]) return;
-
-  settings.pluginConfigs["cross-delegate@cross-delegate"] = {
-    ...settings.pluginConfigs["cross-delegate@cross-delegate"],
-    enabled: !!cfg.enabled,
-    defaultIsolation: cfg.defaultIsolation || "shared",
-    easyClaudeModel: cfg.fromAntigravity?.easy?.model || "claude-haiku-5-5",
-    mediumClaudeModel: cfg.fromAntigravity?.medium?.model || "claude-sonnet-5-5",
-    hardClaudeModel: cfg.fromAntigravity?.hard?.model || "claude-opus-5-5",
-    easyGeminiModel: cfg.fromClaude?.easy?.model || "gemini-4-hydrogen",
-    mediumGeminiModel: cfg.fromClaude?.medium?.model || "gemini-4-hydrogen",
-    hardGeminiModel: cfg.fromClaude?.hard?.model || "gemini-4-neon"
-  };
-  try {
-    fs.writeFileSync(CLAUDE_SETTINGS_PATH, JSON.stringify(settings, null, 2) + "\n", "utf8");
-  } catch {
-    // Non-fatal if Claude settings is read-only or locked.
-  }
-}
-
 export function loadConfig() {
   const defaults = loadDefaults();
   const userCfg = readJsonSafe(CONFIG_PATH);
-  const merged = deepMerge(defaults, userCfg || {});
-  const configMtime = mtimeMsSafe(CONFIG_PATH);
-  const claudeMtime = mtimeMsSafe(CLAUDE_SETTINGS_PATH);
-  // Only apply Claude pluginConfigs overrides if Claude's settings were edited more recently
-  // than ~/.agents/cross-delegate.json (prevents clobbering saves from the local UI).
-  return claudeMtime > configMtime + 500 ? applyClaudePluginConfig(merged) : merged;
+  return deepMerge(defaults, userCfg || {});
 }
 
 export function saveConfig(input) {
   const defaults = loadDefaults();
   const merged = deepMerge(defaults, input || {});
   fs.mkdirSync(CONFIG_DIR, { recursive: true });
-  syncClaudePluginConfig(merged);
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2) + "\n", "utf8");
   return merged;
 }
@@ -133,7 +75,6 @@ export function saveConfig(input) {
 export function resetConfig() {
   const defaults = loadDefaults();
   fs.mkdirSync(CONFIG_DIR, { recursive: true });
-  syncClaudePluginConfig(defaults);
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(defaults, null, 2) + "\n", "utf8");
   return defaults;
 }

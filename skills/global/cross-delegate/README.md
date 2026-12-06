@@ -17,5 +17,4 @@ official **Antigravity** and **Claude Code CLI** providers.
   ```
 - **Antigravity 2.0 App:** exposed as an optional plugin sidecar (`sidecars/cross-delegate-settings/sidecar.json`)
   serving the same UI.
-- **Claude Code CLI:** plugin `userConfig` in `.claude-plugin/plugin.json` (accessible via `/plugin`),
-  merged automatically by [`config.mjs`](config.mjs).
+- **Claude Code:** run `/cross-delegate-settings` (or the command above) to open the local settings UI in your browser.
