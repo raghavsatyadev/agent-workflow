@@ -49,13 +49,9 @@ node ~/.cross-delegate/server.mjs --open
 
 ## 3. Pick Complexity Tier
 
-If `classifier.mode` is `"local"` in `~/.agents/cross-delegate.json`, classify the task brief first
-with your local rig decision model (`nimble:latest` or configured Ollama model; silently falls back
-to the lead model if Ollama is offline):
-
-```bash
-node ~/.cross-delegate/classify.mjs "<short task brief>"
-```
+The lead model classifies task complexity (`trivial` / `easy` / `medium` / `hard`). Local decision
+model settings (`local-model` / `token-saver` backend & Ollama model for `lm-ask`, `jgl`, `lm-rank`,
+`lm-diffcheck`, and hooks) are synced with `~/.local-model/{backend,model}` from the settings UI.
 
 | Tier | When to use | Default (`antigravity` lead) | Default (`claudeAgent` lead) |
 | --- | --- | --- | --- |

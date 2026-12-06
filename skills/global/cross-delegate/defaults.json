@@ -4,8 +4,8 @@
   "autoReview": true,
   "councilReview": false,
   "skipUnitTests": true,
-  "classifier": {
-    "mode": "local",
+  "decisionModel": {
+    "backend": "local",
     "model": "nimble:latest"
   },
   "quota": {

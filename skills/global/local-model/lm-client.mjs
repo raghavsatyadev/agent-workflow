@@ -23,11 +23,9 @@ import path from "node:path";
 
 const env = process.env;
 const URL_ = (env.LOCAL_MODEL_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
-const MODEL = env.LOCAL_MODEL_NAME || "nimble";
 const BUDGET = Number(env.LOCAL_MODEL_MAX_BYTES || 16000);
 const KEEP = env.LOCAL_MODEL_KEEP_ALIVE || "10m";
 const HOME = os.homedir();
-
 const read = (f) => {
   try {
     return fs.readFileSync(f, "utf8").trim();
@@ -35,6 +33,7 @@ const read = (f) => {
     return "";
   }
 };
+const MODEL = env.LOCAL_MODEL_NAME || read(path.join(HOME, ".local-model", "model")) || "nimble";
 
 // Main backend: LM_BACKEND, else the word in ~/.local-model/backend (written by lm-backend), else
 // local. LOCAL_MODEL_LOCAL=0 is the older way to say jev.

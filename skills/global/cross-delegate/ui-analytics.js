@@ -114,11 +114,19 @@ function buildPacedLimits(quotaSnap, catalog) {
   for (const [id, p] of Object.entries(quotaSnap?.providers || {})) {
     const meta = catalog[id] || { label: id, tone: "slate" };
     const color = PROVIDER_COLORS[id] || PROVIDER_COLORS.ollama;
+    const bucketRank = (lbl) => (/5-?h/i.test(lbl) ? 0 : /week/i.test(lbl) ? 1 : 2);
     const rows = Array.isArray(p.buckets) && p.buckets.length
-      ? p.buckets.map((b) => ({ sub: b.label, pct: b.remainingPct, resetsAt: b.resetsAt }))
+      ? [...p.buckets]
+          .sort((a, b) => bucketRank(a.label) - bucketRank(b.label))
+          .map((b) => ({
+            sub: /5-?h/i.test(b.label) ? "5-hour" : /week/i.test(b.label) ? "Weekly" : b.label,
+            pct: b.remainingPct,
+            resetsAt: b.resetsAt
+          }))
       : [{
-          sub: p.unlimited ? "Local GPU" : (p.planType === "none" ? "No 5h cap" : "Session"),
+          sub: p.unlimited ? "Local GPU" : (p.planType === "none" ? "Pay-as-you-go" : "5-hour"),
           pct: p.unlimited ? 100 : (typeof p.remainingPct === "number" ? p.remainingPct : null),
+          valText: p.unlimited ? "Unlimited" : (p.planType === "none" ? "No window cap" : null),
           resetsAt: p.resetsAt
         }];
 
@@ -128,12 +136,15 @@ function buildPacedLimits(quotaSnap, catalog) {
 
     for (const r of rows) {
       const resetStr = fmtReset(r.resetsAt);
+      const valHtml = r.valText
+        ? r.valText
+        : (r.pct !== null ? `<strong>${r.pct}%</strong> left` : "No live meter");
       const row = document.createElement("div");
       row.className = "limit-row";
       row.innerHTML = `
         <div class="limit-meta">
           <span class="limit-sub">${r.sub}</span>
-          <span class="limit-val">${r.pct !== null ? `<strong>${r.pct}%</strong> left` : (p.planType === "none" ? "No 5h cap" : "No live meter")}</span>
+          <span class="limit-val">${valHtml}</span>
         </div>
         <div class="paced-track">
           ${r.pct !== null ? `<div class="paced-fill" style="width:${Math.max(2, r.pct)}%;background:${color}"></div>` : ""}

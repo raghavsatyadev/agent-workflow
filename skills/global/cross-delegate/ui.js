@@ -351,26 +351,26 @@ function renderGlobal() {
   const q = state.quota || {};
   document.getElementById("pauseWithPlanKeeper").checked = q.pauseWithPlanKeeper !== false;
 
-  const cls = state.classifier || (state.classifier = { mode: "local", model: "nimble:latest" });
+  const dm = state.decisionModel || (state.decisionModel = { backend: "local", model: "nimble:latest" });
   const clsModeSlot = document.getElementById("clsModeSlot");
   clsModeSlot.innerHTML = "";
   clsModeSlot.appendChild(createM3Select({
-    ariaLabel: "Tier classifier mode",
-    items: [{ value: "local", label: "Local (Ollama)" }, { value: "lead", label: "Lead model" }, { value: "manual", label: "Ask me" }],
-    value: cls.mode || "local",
-    onChange: (v) => { cls.mode = v; markDirty(); renderGlobal(); }
+    ariaLabel: "Decision model backend (local-model)",
+    items: [{ value: "local", label: "Local (Ollama)" }, { value: "jev", label: "TypeSafe Jev" }],
+    value: dm.backend || "local",
+    onChange: (v) => { dm.backend = v; markDirty(); renderGlobal(); }
   }));
 
   const clsModelSlot = document.getElementById("clsModelSlot");
   clsModelSlot.innerHTML = "";
-  if (cls.mode === "local") {
+  if (dm.backend !== "jev") {
     const olModels = (catalog?.ollama?.models || []).map((m) => ({ value: m.id, label: m.label }));
-    if (!olModels.some((m) => m.value === cls.model)) olModels.unshift({ value: cls.model, label: cls.model });
+    if (!olModels.some((m) => m.value === dm.model)) olModels.unshift({ value: dm.model, label: dm.model });
     clsModelSlot.appendChild(createM3Select({
-      ariaLabel: "Local classifier model",
+      ariaLabel: "Local decision model (lm-ask / hooks)",
       items: olModels,
-      value: cls.model || "nimble:latest",
-      onChange: (v) => { cls.model = v; markDirty(); renderGlobal(); }
+      value: dm.model || "nimble:latest",
+      onChange: (v) => { dm.model = v; markDirty(); renderGlobal(); }
     }));
   }
 

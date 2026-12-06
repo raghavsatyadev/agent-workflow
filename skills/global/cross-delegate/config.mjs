@@ -7,6 +7,39 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULTS_PATH = path.join(__dirname, "defaults.json");
 export const CONFIG_DIR = path.join(os.homedir(), ".agents");
 export const CONFIG_PATH = path.join(CONFIG_DIR, "cross-delegate.json");
+const LOCAL_MODEL_DIR = path.join(os.homedir(), ".local-model");
+const LOCAL_BACKEND_PATH = path.join(LOCAL_MODEL_DIR, "backend");
+const LOCAL_MODEL_PATH = path.join(LOCAL_MODEL_DIR, "model");
+
+function readTextSafe(filePath) {
+  try {
+    return fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf8").trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+function readDecisionModel(fallback) {
+  const b = readTextSafe(LOCAL_BACKEND_PATH);
+  const m = readTextSafe(LOCAL_MODEL_PATH);
+  return {
+    backend: b === "jev" ? "jev" : (fallback?.backend || "local"),
+    model: m || fallback?.model || "nimble:latest"
+  };
+}
+
+function syncDecisionModel(dm) {
+  if (!dm || typeof dm !== "object") return;
+  try {
+    fs.mkdirSync(LOCAL_MODEL_DIR, { recursive: true });
+    if (dm.backend === "local" || dm.backend === "jev") {
+      fs.writeFileSync(LOCAL_BACKEND_PATH, dm.backend + "\n", "utf8");
+    }
+    if (dm.model) {
+      fs.writeFileSync(LOCAL_MODEL_PATH, String(dm.model).trim() + "\n", "utf8");
+    }
+  } catch {}
+}
 
 function readJsonSafe(filePath) {
   try {
@@ -65,7 +98,7 @@ function migrateLegacy(raw, defaults) {
     return {
       ...defaults,
       ...raw,
-      classifier: { ...(defaults.classifier || {}), ...(raw.classifier || {}) },
+      decisionModel: { ...(defaults.decisionModel || {}), ...(raw.decisionModel || {}) },
       quota: mergeQuota(raw.quota, defaults.quota),
       rules: dedupeRules(raw.rules, iso)
     };
@@ -108,7 +141,9 @@ function migrateLegacy(raw, defaults) {
 export function loadConfig() {
   const defaults = loadDefaults();
   const userCfg = readJsonSafe(CONFIG_PATH);
-  return migrateLegacy(userCfg, defaults);
+  const cfg = migrateLegacy(userCfg, defaults);
+  cfg.decisionModel = readDecisionModel(cfg.decisionModel);
+  return cfg;
 }
 
 export function saveConfig(input) {
@@ -116,6 +151,7 @@ export function saveConfig(input) {
   const next = migrateLegacy(input, defaults);
   fs.mkdirSync(CONFIG_DIR, { recursive: true });
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(next, null, 2) + "\n", "utf8");
+  syncDecisionModel(next.decisionModel);
   return next;
 }
 
