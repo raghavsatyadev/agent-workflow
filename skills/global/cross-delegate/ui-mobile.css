@@ -15,9 +15,9 @@
   .theme-btn { width: 44px; height: 44px; flex: 0 0 44px; }
 
   /* Provider tabs: horizontal scroll strip, single-line pills */
-  .provider-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-inline: -12px; padding: 2px 12px 6px; }
+  .provider-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-inline: -12px; padding: 2px 12px 6px; gap: 6px; }
   .provider-tabs::-webkit-scrollbar { display: none; }
-  .provider-tabs > *, .prov-tab { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
+  .provider-tabs > *, .prov-tab { flex: 0 0 auto; min-height: 40px; padding: 8px 12px; font-size: 0.82rem; white-space: nowrap; }
 
   /* Workspace + timeline */
   .workspace { padding: 14px; border-radius: 22px; gap: 14px; }
