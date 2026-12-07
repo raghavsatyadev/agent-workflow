@@ -3,12 +3,10 @@
 # Usage: quota-hook.sh <post|prompt|stop>   (PostToolUse, UserPromptSubmit, Stop)
 # When the 5-hour plan limit passes PLAN_KEEPER_QUOTA_HANDOFF (90%) and again PLAN_KEEPER_QUOTA_FINAL
 # (95%), each working session is told once to write its handoff to PLAN.md and wind down cleanly.
-# Quota comes from ~/.claude/quota.env (written by quota-statusline.sh); when that is stale, from the
-# /api/oauth/usage endpoint with the CLI's stored token, at most every 5 minutes across all sessions,
-# and only while that token is unexpired (it is never refreshed here). In desktop sessions (no status
-# line, no fresh token) one working session at a time is asked, at most every 10 minutes, to call the
-# app's get_usage tool and save the result with: quota-hook.sh save <percentUsed> <resetsAt>.
-# Needs bash + sed/grep (+ curl).
+# Quota comes from ~/.claude/quota.env (written by quota-statusline.sh or quota-statusline.ps1).
+# In desktop sessions (no status line) one working session at a time is asked, at most every 10 minutes,
+# to call the app's get_usage tool and save the result with: quota-hook.sh save <percentUsed> <resetsAt>.
+# Needs bash + sed/grep.
 
 HOOK="$1"
 ROOT="${CLAUDE_PROJECT_DIR:-$PWD}"; ROOT="${ROOT//\\//}"
@@ -31,12 +29,10 @@ if [ -f "$HOME/.plan-keeper.env" ]; then
 fi
 CACHE="${PLAN_KEEPER_QUOTA_FILE:-$HOME/.claude/quota.env}"
 STATE="$HOME/.claude/quota-handoff"
-CREDS="$HOME/.claude/.credentials.json"
 AT1="${PLAN_KEEPER_QUOTA_HANDOFF:-90}"
 AT2="${PLAN_KEEPER_QUOTA_FINAL:-95}"
 BACKSTOP="${PLAN_KEEPER_QUOTA_BACKSTOP:-15}"   # tool calls allowed after the final notice; 0 = never force a stop
 STALE=600                                      # ignore quota data older than this (seconds)
-FETCH_EVERY=300                                # endpoint fallback: at most once per this many seconds
 ASK_EVERY=600                                  # get_usage request: at most once per this many seconds
 NOW="$(date +%s)"
 SELF="$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })/quota-hook.sh"
@@ -66,33 +62,6 @@ esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 load() { QUOTA_PCT=""; QUOTA_RESETS=""; QUOTA_UPDATED=0
   [ -f "$CACHE" ] && . "$CACHE" 2>/dev/null; }
 
-# Fallback: ask the usage endpoint when the status line has not refreshed the cache recently.
-fetch() {
-  command -v curl >/dev/null 2>&1 || return
-  [ -f "$CREDS" ] || return
-  mkdir -p "$STATE" 2>/dev/null
-  TRIED="$STATE/.fetch-tried"
-  [ -f "$TRIED" ] && [ $((NOW - $(cat "$TRIED" 2>/dev/null || echo 0))) -lt $FETCH_EVERY ] && return
-  mkdir "$STATE/.fetch-lock" 2>/dev/null || return              # another session is fetching
-  echo "$NOW" > "$TRIED"
-  EXP="$(sed -nE 's/.*"expiresAt"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' "$CREDS" | head -n 1)"
-  if [ -n "$EXP" ] && [ $((EXP / 1000)) -gt $((NOW + 60)) ]; then
-    TOK="$(sed -nE 's/.*"accessToken"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$CREDS" | head -n 1)"
-    RESP="$(curl -s -m 5 -H "Authorization: Bearer $TOK" -H 'anthropic-beta: oauth-2025-04-20' \
-      https://api.anthropic.com/api/oauth/usage 2>/dev/null)"
-    unset TOK
-    W="$(printf '%s' "$RESP" | grep -o '"five_hour"[[:space:]]*:[[:space:]]*{[^}]*}' | head -n 1)"
-    P="$(printf '%s' "$W" | sed -nE 's/.*"utilization"[[:space:]]*:[[:space:]]*([0-9.]+).*/\1/p')"
-    R="$(printf '%s' "$W" | sed -nE 's/.*"resets_at"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p')"
-    R="$(date -d "$R" +%s 2>/dev/null)"
-    if [ -n "$P" ] && [ -n "$R" ]; then
-      printf 'QUOTA_PCT=%s\nQUOTA_RESETS=%s\nQUOTA_UPDATED=%s\nQUOTA_SRC=endpoint\n' "${P%%.*}" "$R" "$NOW" \
-        > "$CACHE.$$" && mv -f "$CACHE.$$" "$CACHE"
-    fi
-  fi
-  rmdir "$STATE/.fetch-lock" 2>/dev/null
-}
-
 emit() { case "$HOOK" in
   post)   printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"%s"}}
 ' "$(esc "$1")" ;;
@@ -115,7 +84,6 @@ ask() {
 }
 
 load
-if [ $((NOW - ${QUOTA_UPDATED:-0})) -ge $FETCH_EVERY ]; then fetch; load; fi
 if [ -z "$QUOTA_PCT" ] || [ -z "$QUOTA_RESETS" ] || [ $((NOW - ${QUOTA_UPDATED:-0})) -ge $STALE ]   || [ "$NOW" -ge "$QUOTA_RESETS" ]; then ask; exit 0; fi        # missing, stale or window reset
 TIER=0; [ "$QUOTA_PCT" -ge "$AT1" ] && TIER=1; [ "$QUOTA_PCT" -ge "$AT2" ] && TIER=2
 [ "$TIER" = 0 ] && exit 0

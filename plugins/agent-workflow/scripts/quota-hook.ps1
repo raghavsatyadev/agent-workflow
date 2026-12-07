@@ -26,11 +26,10 @@ if (Test-Path "$home_/.plan-keeper.env") {
 }
 $cache = if ($env:PLAN_KEEPER_QUOTA_FILE) { $env:PLAN_KEEPER_QUOTA_FILE } else { "$home_/.claude/quota.env" }
 $state = "$home_/.claude/quota-handoff"
-$creds = "$home_/.claude/.credentials.json"
 $at1 = if ($env:PLAN_KEEPER_QUOTA_HANDOFF) { [int]$env:PLAN_KEEPER_QUOTA_HANDOFF } elseif ($pkCfg['PLAN_KEEPER_QUOTA_HANDOFF']) { [int]$pkCfg['PLAN_KEEPER_QUOTA_HANDOFF'] } else { 90 }
 $at2 = if ($env:PLAN_KEEPER_QUOTA_FINAL) { [int]$env:PLAN_KEEPER_QUOTA_FINAL } elseif ($pkCfg['PLAN_KEEPER_QUOTA_FINAL']) { [int]$pkCfg['PLAN_KEEPER_QUOTA_FINAL'] } else { 95 }
 $backstop = if ($env:PLAN_KEEPER_QUOTA_BACKSTOP) { [int]$env:PLAN_KEEPER_QUOTA_BACKSTOP } else { 15 }
-$stale = 600; $fetchEvery = 300; $askEvery = 600
+$stale = 600; $askEvery = 600
 $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $self = ($PSCommandPath -replace '\\', '/')
 
@@ -52,38 +51,6 @@ function Read-Quota {
   $q = @{}
   if (Test-Path $cache) { foreach ($l in Get-Content $cache) { if ($l -match '^(\w+)=(.*)$') { $q[$matches[1]] = $matches[2] } } }
   $q
-}
-function Save-Quota($pct, $resets, $weekPct = $null, $weekResets = $null) {
-  $tmp = "$cache.$PID"
-  $lines = @("QUOTA_PCT=$pct", "QUOTA_RESETS=$resets")
-  if ($null -ne $weekPct) { $lines += "QUOTA_WEEK_PCT=$weekPct" }
-  if ($null -ne $weekResets) { $lines += "QUOTA_WEEK_RESETS=$weekResets" }
-  $lines += @("QUOTA_UPDATED=$now", "QUOTA_SRC=endpoint")
-  ($lines -join "`n") + "`n" | Set-Content -NoNewline -Encoding ascii $tmp
-  Move-Item -Force $tmp $cache
-}
-# Fallback: the usage endpoint, at most every 5 minutes across sessions, only with an unexpired token.
-function Invoke-Fetch {
-  if (-not (Test-Path $creds)) { return }
-  New-Item -ItemType Directory -Force $state | Out-Null
-  $tried = "$state/.fetch-tried"
-  if ((Test-Path $tried) -and ($now - [long](Get-Content $tried)) -lt $fetchEvery) { return }
-  $lock = "$state/.fetch-lock"
-  try { New-Item -ItemType Directory $lock -ErrorAction Stop | Out-Null } catch { return }
-  try {
-    "$now" | Set-Content -Encoding ascii $tried
-    $o = (Get-Content -Raw $creds | ConvertFrom-Json).claudeAiOauth
-    if ($o -and [long]($o.expiresAt / 1000) -gt ($now + 60)) {
-      $h = @{ Authorization = "Bearer $($o.accessToken)"; 'anthropic-beta' = 'oauth-2025-04-20' }
-      $r = Invoke-RestMethod -Uri 'https://api.anthropic.com/api/oauth/usage' -Headers $h -TimeoutSec 5
-      if ($r.five_hour -and $null -ne $r.five_hour.utilization) {
-        $resets = ([DateTimeOffset]::Parse([string]$r.five_hour.resets_at)).ToUnixTimeSeconds()
-        $wp = if ($r.seven_day -and $null -ne $r.seven_day.utilization) { [int][math]::Floor($r.seven_day.utilization) } else { $null }
-        $wr = if ($r.seven_day -and $r.seven_day.resets_at) { ([DateTimeOffset]::Parse([string]$r.seven_day.resets_at)).ToUnixTimeSeconds() } else { $null }
-        Save-Quota ([int][math]::Floor($r.five_hour.utilization)) $resets $wp $wr
-      }
-    }
-  } catch {} finally { Remove-Item -Force $lock }
 }
 function ConvertTo-JsonText($s) { ($s | ConvertTo-Json -Compress) }
 function Write-Hook($msg) {
@@ -109,7 +76,6 @@ function Request-Usage {
 }
 
 $q = Read-Quota
-if (($now - [long]$q['QUOTA_UPDATED']) -ge $fetchEvery) { Invoke-Fetch; $q = Read-Quota }
 if (-not $q['QUOTA_PCT'] -or -not $q['QUOTA_RESETS'] -or ($now - [long]$q['QUOTA_UPDATED']) -ge $stale -or
     $now -ge [long]$q['QUOTA_RESETS']) { Request-Usage; exit 0 }    # missing, stale or window reset
 $pct = [int]$q['QUOTA_PCT']; $resets = [long]$q['QUOTA_RESETS']
