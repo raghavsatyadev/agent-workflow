@@ -104,7 +104,19 @@ function buildAreaChart(stats, catalog) {
   `;
 }
 
-function buildPacedLimits(quotaSnap, catalog) {
+function configuredProviderSet(state) {
+  const set = new Set();
+  for (const r of state?.rules || []) {
+    if (r?.leadProvider) set.add(r.leadProvider);
+    for (const t of Object.values(r?.tiers || {})) {
+      if (t?.provider) set.add(t.provider);
+    }
+  }
+  if (state?.decisionModel?.backend === "local") set.add("ollama");
+  return set;
+}
+
+function buildPacedLimits(quotaSnap, catalog, allowed) {
   const wrap = document.createElement("section");
   wrap.className = "an-card";
   wrap.innerHTML = `<div class="an-head"><h3>Live Quota &amp; Pacing</h3><span class="an-sub">Remaining window capacity with reset countdowns</span></div>`;
@@ -112,6 +124,7 @@ function buildPacedLimits(quotaSnap, catalog) {
   list.className = "limit-list";
 
   for (const [id, p] of Object.entries(quotaSnap?.providers || {})) {
+    if (allowed && allowed.size && !allowed.has(id)) continue;
     const meta = catalog[id] || { label: id, tone: "slate" };
     const color = PROVIDER_COLORS[id] || PROVIDER_COLORS.ollama;
     const bucketRank = (lbl) => (/5-?h/i.test(lbl) ? 0 : /week/i.test(lbl) ? 1 : 2);
@@ -159,8 +172,9 @@ function buildPacedLimits(quotaSnap, catalog) {
   return wrap;
 }
 
-export function renderAnalyticsView(container, { stats, quotaSnap, catalog, range, onRangeChange }) {
+export function renderAnalyticsView(container, { stats, quotaSnap, catalog, state, range, onRangeChange }) {
   container.innerHTML = "";
+  const allowed = configuredProviderSet(state);
 
   const topBar = document.createElement("div");
   topBar.className = "an-topbar";
@@ -200,8 +214,8 @@ export function renderAnalyticsView(container, { stats, quotaSnap, catalog, rang
   hero.append(kpi, chartBox);
   container.appendChild(hero);
 
-  // Paced Quota Bars
-  container.appendChild(buildPacedLimits(quotaSnap, catalog));
+  // Paced Quota Bars (configured providers only)
+  container.appendChild(buildPacedLimits(quotaSnap, catalog, allowed));
 
   // Model breakdown
   const brk = document.createElement("section");

@@ -404,10 +404,7 @@ async function loadAnalytics() {
   catalog = data.catalog;
   quotaSnap = data.quota;
   renderAnalyticsView(pane, {
-    stats: data.stats,
-    quotaSnap,
-    catalog,
-    range: analyticsRange,
+    stats: data.stats, quotaSnap, catalog, state, range: analyticsRange,
     onRangeChange: (next) => { analyticsRange = next; loadAnalytics(); }
   });
 }
