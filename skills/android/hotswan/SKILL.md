@@ -51,10 +51,19 @@ Always pass `--json` so stdout is one compact JSON object (`ok`, `exitCode`, `ou
    - `RESTART_REQUIRED` / `APP_CRASHED` / resource or manifest edits: run `hotswan reload --restart`
      (on MIUI devices, rebuild and update in place with `miui-install.sh` instead of letting the CLI
      retry installs).
-   - `NOT_RELOADABLE` (module does not apply HotSwan): follow the `hotswan-setup` skill.
+   - `NOT_RELOADABLE` (module does not apply HotSwan): first check the running APK was built with
+     `-Photswan=true`; only then follow `references/setup.md`.
 
 ## Rules & caveats
 
+- **Opt-in only:** keep `alias(libs.plugins.hotswan.compiler) apply false` in the root build and
+  apply it in the app module only behind
+  `if (providers.gradleProperty("hotswan").orNull == "true") { apply(plugin = "com.github.skydoves.compose.hotswan.compiler") }`.
+  An always-on plugin crashes layoutlib screenshot tests (`Interpreter.dispatch`), and code in
+  `Application.attachBaseContext` runs before the HotSwan runtime starts and crashes at launch.
+  Build with `-Photswan=true`; for the `hotswan` CLI's own Gradle calls, export
+  `ORG_GRADLE_PROJECT_hotswan=true` in that shell only. Never put it in `~/.gradle/gradle.properties`
+  (it leaks into screenshot and release builds). Setup: `references/setup.md` step 3.
 - **One Gradle build at a time:** `hotswan reload` invokes incremental Gradle compilation for
   non-literal edits; never run it concurrently with another Gradle build on the same machine.
 - **MIUI / Xiaomi phones:** `hotswan reload` pushes deltas over socket/adb without reinstalling the

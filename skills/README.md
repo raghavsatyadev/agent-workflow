@@ -29,6 +29,7 @@ in `~/.<tool>`. **Add one:** `skills/global/<name>/SKILL.md` (plus optional `ins
 | Skill | Use when |
 | --- | --- |
 | [android-device-test](android/android-device-test/SKILL.md) | Checking a change or reproducing a bug on a phone: Maestro/Mobly flows, ARTEMIS (+ 429 key rotation in `references/`), ADB and `scripts/dev.sh` |
+| [android-visual-qa](android/android-visual-qa/SKILL.md) | Visual and motion QA on a headless emulator: 0.5x animation scales, AndroidWorld MCP audits, mid-swipe predictive back contact sheets, inset and TalkBack layout traps |
 | [cmp-best-practices](android/cmp-best-practices/SKILL.md) | Writing or reviewing shared Kotlin / Compose Multiplatform code (including Nav3 predictive back in `references/`) |
 | [compose-screenshot-test](android/compose-screenshot-test/SKILL.md) | Rendering an ad-hoc `@Preview` via Android CLI, adding a `@PreviewTest`, or updating reference goldens |
 | [hotswan](android/hotswan/SKILL.md) | Live Compose hot reload (`hotswan reload --json`) with state preserved and before/after visual diffs (one-time setup in `references/setup.md`) |

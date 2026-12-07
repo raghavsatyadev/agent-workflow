@@ -40,7 +40,22 @@ android studio render-compose-preview <path/to/File.kt> <PreviewFunction> --outp
 Setup: `alias(libs.plugins.compose.screenshot)` and `experimental.enableScreenshotTest = true` in
 the app's `build.gradle.kts`, `android.experimental.enableScreenshotTest=true` in
 `gradle.properties`. Tests live in `<app>/src/screenshotTest/kotlin/`, goldens in
-`<app>/src/screenshotTest<Variant>/reference/` (committed).
+`<app>/src/screenshotTest<Variant>/reference/` (committed). With `Dev`/`Prod` flavors the variant
+includes the flavor: `<app>/src/screenshotTestDevDebug/reference/`.
+
+### Setup traps
+
+- **HotSwan off in screenshot runs:** an always-applied HotSwan plugin crashes layoutlib
+  (`Interpreter.dispatch`) and crashes code in `Application.attachBaseContext` at launch. Gate it behind
+  `-Photswan=true` (see the `hotswan` skill); never pass that flag to screenshot tasks.
+- **LeakCanary launcher icon:** LeakCanary adds a second launcher activity in debug builds, so
+  launching `DevDebug` by intent opens Android's app chooser (`ResolverActivity`). Disable it with
+  `<app>/src/debug/res/values/leakcanary.xml`:
+  ```xml
+  <resources><bool name="leak_canary_add_launcher_icon">false</bool></resources>
+  ```
+  If `.gitignore` has a bare `debug` line (meant for build output), add `!**/src/debug/` after it
+  so the source set is tracked.
 
 ### Writing & updating tests
 
@@ -48,5 +63,8 @@ the app's `build.gradle.kts`, `android.experimental.enableScreenshotTest=true` i
 2. Wrap in `AppTheme { }`. Screens taking a DI ViewModel need DI around them
    (`KoinApplication(application = { modules(appModule) }) { }`) or a fake-backed ViewModel.
 3. Pass explicit, fixed state and no-op lambdas — nothing device- or time-dependent.
-4. Change the UI, run `validate` (HTML diffs land in `<app>/build/reports/screenshotTest/`). For
+4. `FullApp_*` tests that render the whole shell need the navigation Koin modules too: include
+   them in `appModule` (or the test's `modules(...)`), or the first `koinInject()` in a nav entry
+   throws.
+5. Change the UI, run `validate` (HTML diffs land in `<app>/build/reports/screenshotTest/`). For
    intended changes, run `update`, inspect a few new PNGs, and commit the goldens with the code.

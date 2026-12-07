@@ -35,7 +35,7 @@ Always declare `android:enableOnBackInvokedCallback="true"` on `<application>` i
 
 ## 3. `predictivePopTransitionSpec` rules
 
-Every system back goes through the predictive path: an edge swipe (`EDGE_LEFT = 0`, `EDGE_RIGHT = 1`) always does, and on Android 16 (API 36+) the hardware / 3-button Back key (`EDGE_NONE = 2`) does too. `NavDisplay` scrubs `predictivePopTransitionSpec(swipeEdge)` with `SeekableTransitionState.seekTo(progress, previousScene)` (`progress` in `0f..1f`) and automatically sets `targetContentZIndex = initialZIndex - 1f` (outgoing scene on top, previous scene underneath).
+Every system back goes through the predictive path: an edge swipe (`EDGE_LEFT = 0`, `EDGE_RIGHT = 1`) always does, and on Android 16 (API 36+) the hardware / 3-button Back key (`EDGE_NONE = 2`) does too. `NavDisplay` scrubs `predictivePopTransitionSpec(swipeEdge)` with `progress` in `0f..1f` and sets `targetContentZIndex = initialZIndex - 1f` (outgoing scene on top, previous scene underneath). How it scrubs depends on the version: Nav3 `<= 1.2.x` uses `SeekableTransitionState.seekTo(progress, previousScene)`; `1.3.0-alpha05+` uses `DeferredAnimatedContent` (§4b).
 
 `AnimatedContent` keeps the predictive spec for the committed pop, so a different curve (such as a separate `LinearEasing` spec) makes a system back look different from the in-app back button.
 
@@ -103,7 +103,7 @@ val backEventState = rememberNavigationEventState(sceneState)
 NavigationBackHandler(sceneState, backEventState, onBackCompleted = onBack)
 
 // Every back uses the way-in transform in reverse. Keep sharedBounds/sharedElement on during
-// back: NavDisplay seeks them under the finger (edge swipe) and, for the back key, seeks the
+// back (Nav3 1.3.0-alpha05+ also needs SeekToTarget, §4b): NavDisplay seeks them under the finger (edge swipe) and, for the back key, seeks the
 // transition to the end, so the container shrinks back into its card for all three backs.
 val popTransform: Scene<NavKey>.() -> ContentTransform = {
   if (growsFromContainer()) containerFade else quickFade
@@ -125,6 +125,48 @@ Keep container transforms snappy (~260 ms, `stiffness = 700f`, `ResizeMode.scale
    - Forward navigation (`transitionSpec`) runs the container transform.
    - Every back (in-app button, back key, edge swipe) plays that transform in reverse, shared elements included; the edge swipe scrubs it under the finger.
 
+## 4b. Nav3 `1.3.0-alpha05+`: deferred back needs `SeekToTarget`
+
+With Nav3 `1.3.0-alpha05+` and Compose Animation `1.14+`, `NavDisplay` drives predictive back
+through `DeferredAnimatedContent` (a `DeferredTransitionState`) instead of
+`SeekableTransitionState`. Only the scene's own fade / scale / slide follow the finger.
+`SharedContentConfig.deferredTransitionBehavior` defaults to `FollowContainer`: a shared element
+copies the scene's scale and offset. A full-screen `sharedBounds` whose scene has no scale or
+offset (the `hold()` scenes below) therefore **sits frozen until release**, then jumps.
+
+Fix: opt every container-transform key into `SeekToTarget` so the bounds move with gesture progress.
+
+```kotlin
+sharedBounds(
+  sharedContentState = rememberSharedContentState(
+    key = key,
+    config = SharedContentConfig(SharedTransitionScope.DeferredTransitionBehavior.SeekToTarget),
+  ),
+  animatedVisibilityScope = LocalNavAnimatedContentScope.current,
+  ...
+)
+```
+
+Verify with the mid-swipe contact sheet in `android-visual-qa` §3. Reference implementation:
+BulkYoutubeSearch `SharedContainer.kt`.
+
+## 4c. `hold()`: the scene transform behind a container transform
+
+When a shared container grows into a full screen, the scene transform only has to keep the
+previous screen visible underneath until the container covers it.
+
+- **Never** `EnterTransition.None togetherWith fadeOut(targetAlpha = 1f)`: `None` gives the
+  deferred/seekable back nothing to drive, and the "no-op" fade still ends abruptly.
+- **Always** a near-invisible fade with a late, short exit (`D` = container duration):
+  ```kotlin
+  fun hold(d: Int): ContentTransform =
+    fadeIn(tween(d), initialAlpha = 0.99f) togetherWith fadeOut(tween(80, delayMillis = d - 80))
+  ```
+- Pair it with `.clip(shape).background(backdrop)` on `fullScreen = true` containers, so the
+  shrinking screen is an opaque rounded surface and nothing (FAB, bottom bar) draws past it.
+- Fade non-shared chrome (top bar actions, FAB, detail body) out in `70–80 ms` via small
+  modifiers such as `screenChrome()` / `detailBodyFade()`, so only the container is seen moving.
+
 ## 5. Custom In-Screen Back Handlers
 
 - Use `androidx.navigationevent.compose.NavigationBackHandler` in `commonMain` (with `rememberNavigationEventState(NavigationEventInfo.None)`) — **not** legacy `androidx.activity.compose.BackHandler` or `ComponentActivity.onBackPressedDispatcher.addCallback(...)`.
@@ -141,3 +183,27 @@ Keep container transforms snappy (~260 ms, `stiffness = 700f`, `ResizeMode.scale
 - [ ] `onBack` guards `if (backStack.size > 1)`
 - [ ] Shared elements stay on during every back (edge swipe, back key, in-app button) and reverse the way-in transform
 - [ ] No unconditional `BackHandler` / `OnBackPressedCallback` stealing events from `NavDisplay`
+- [ ] Nav3 `1.3.0-alpha05+`: every full-screen `sharedBounds` key passes `SharedContentConfig(DeferredTransitionBehavior.SeekToTarget)`
+- [ ] Container scenes use `hold(D)` (never `EnterTransition.None togetherWith fadeOut(targetAlpha = 1f)`); `fullScreen` containers `.clip(shape).background(backdrop)`
+- [ ] Two-pane guard: wide-but-short viewports show a `NavigationRail`, never a hidden bottom bar with no back arrow
+
+## 7. Adaptive two-pane guard
+
+A landscape phone or tabletop fold can show two panes while the suite default still says
+`NavigationBar`. An inner screen there hides the floating bar and shows no back arrow, leaving no
+way out. Give any side-by-side layout the rail:
+
+```kotlin
+val windowInfo = currentWindowAdaptiveInfo()
+val directive = remember(windowInfo) { calculatePaneScaffoldDirective(windowInfo) }
+val sideBySide = directive.maxHorizontalPartitions > 1
+val floating = !sideBySide &&
+  NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(windowInfo) ==
+    NavigationSuiteType.NavigationBar
+NavigationSuiteScaffold(
+  layoutType = if (floating) NavigationSuiteType.None else NavigationSuiteType.NavigationRail,
+  ...
+) { /* floating tab bar drawn by the screen when `floating` */ }
+```
+
+Reference implementation: JobFinder `AppShell.kt`.

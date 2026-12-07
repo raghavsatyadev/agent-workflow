@@ -61,6 +61,36 @@ in `tmp/` ([workspace-cleanup](../workspace-cleanup/SKILL.md)).
 | Keep awake | `adb shell "svc power stayon true; settings put system screen_off_timeout 600000"` |
 | Reset app (wipes data) | `adb shell pm clear <pkg>` |
 
+## CI Baseline Profile reliability
+
+Gradle Managed Device baseline-profile runs flake on emulators that never go idle. Checklist:
+
+- **No endless animations:** gate every `rememberInfiniteTransition` (shimmer, drift, pulse) behind
+  `animationsEnabled()`, so a `0` animator scale stops it and UiAutomator can reach idle.
+- **Animation scales:** in `@Before`, read each of the three global scales, store it in a map, set
+  `0`; do each setting in its own `runCatching` so one failure doesn't skip the rest. `@After`
+  restores from the map.
+- **App start:** `device.wait(Until.hasObject(By.pkg(packageName).depth(0)), timeout)`, not a
+  text match on the first screen.
+- **Idle:** `Configurator.getInstance().waitForIdleTimeout = 500` (ms); the default waits far
+  longer on a busy emulator.
+- **Stale nodes:** wrap scroll/click helpers in a short retry on `StaleObjectException`.
+- **One shard:** `-Pandroid.experimental.androidTest.numManagedDeviceShards=1`.
+- **Clean start (local runs):** `./gradlew --stop` and stop stray emulators before the managed device launches, so a stale daemon or emulator doesn't hold the device.
+- **Locale-safe selectors:** `Modifier.testTag("x")` with `testTagsAsResourceId = true` on the
+  root, then `By.res("x")`. Never select by visible text; CI locale and strings change.
+
+## Direct Boot TV launchers
+
+A launcher marked `directBootAware` runs before the user unlocks, when only device-protected (DE)
+storage is readable:
+
+- Cache one `applicationContext.createDeviceProtectedStorageContext()` and use it for settings and
+  favourites; guard helpers that may already receive a DE-only context (don't wrap it twice).
+- Migrate credential-protected data once, then write a `_de_migrated` sentinel. Never overwrite
+  values the app already wrote to DE storage during Direct Boot.
+- Register for `Intent.ACTION_USER_UNLOCKED` and reload cached settings/favourites after unlock.
+
 ## Gotchas
 
 1. `uiautomator dump` (and `dev.sh dump/find/tap/scroll/wait/gone`) rebinds every accessibility

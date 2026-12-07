@@ -8,7 +8,7 @@
 #   android      links skills/android/* (incl. material3-expressive-android), rules/android/*, and
 #                ANDROID_SKILLS from agent-kit.env into .agents/{skills,rules}/.
 #   non-android  links only the shared rules (branch-pr-policy, parallel-agents) and retires every
-#                Android skill/rule link (android-device-test, cmp-best-practices, hotswan, ...).
+#                Android skill/rule link (android-device-test, android-visual-qa, cmp-best-practices, hotswan, ...).
 #   auto         android if agent-kit.env sets APP_MODULE, APPLICATION_ID or ANDROID_SKILLS, or a
 #                tracked Gradle file applies com.android.application / .library /
 #                .kotlin.multiplatform.library; otherwise non-android.
