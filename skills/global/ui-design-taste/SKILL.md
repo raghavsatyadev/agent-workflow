@@ -5,7 +5,7 @@ description: Visual design taste, OKLCH colour harmony, expressive typography pa
 
 # UI Design Taste & Anti-Slop Craft
 
-Good UI looks authored for its specific subject matter, not assembled from default component templates. Apply these rules across Android/iOS (Compose Multiplatform), Desktop (Compose Desktop, native/web), and web dashboards. In Compose projects, pair this skill with `material3-expressive`.
+Good UI looks authored for its specific subject matter, not assembled from default component templates. Apply these rules across Android/iOS (Compose Multiplatform), Desktop (Compose Desktop, native/web), and web dashboards. For Material-styled UI on any platform, pair this skill with the global `material3-expressive` skill (M3E system); on Android / Compose Multiplatform also load `material3-expressive-android` (Compose APIs).
 
 ## 1. Commit to a 5-Line Design Brief Before Writing UI
 

@@ -2,8 +2,8 @@
 
 | Group | Who gets it | How |
 | --- | --- | --- |
-| [`global/`](#global) | Every agent on this machine, in every project | `install.sh` symlinks each folder into `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, and `~/.gemini/config/skills` |
-| [`android/`](#android) | Android / Compose Multiplatform projects only | [`scripts/link-project.sh`](../scripts/link-project.sh) symlinks them per project (see [rules/README.md](../rules/README.md)) |
+| [`global/`](#global) | Every agent on this machine, in every project | `install.sh` symlinks each folder into `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, `~/.gemini/config/skills`, and T3 Code Antigravity `providers/antigravity/*/config/skills` |
+| [`android/`](#android) | Android / Compose Multiplatform projects only | [`scripts/link-project.sh --profile android`](../scripts/link-project.sh) symlinks them per project; `--profile non-android` keeps (and removes) them out of other repos (see [rules/README.md](../rules/README.md)) |
 
 Each skill is a folder with a `SKILL.md`. Skills are symlinks, so an edit here is live everywhere at once.
 
@@ -15,6 +15,7 @@ Each skill is a folder with a `SKILL.md`. Skills are symlinks, so an edit here i
 | [build-install](global/build-install/SKILL.md) | Build all release/debug APKs and Desktop MSI/MSIX packages first, install across Samsung, Mi 11X Pro (MIUI), and Windows Desktop, and verify first-screen opening | `/build-install` or `$build-install` | — |
 | [cross-delegate](global/cross-delegate/SKILL.md) | Multi-provider Plan → Implement → Review orchestration in T3 Code across Antigravity, Claude CLI, Codex, OpenCode, OpenClaw, and Ollama, with M3E settings & savings console ([README](global/cross-delegate/README.md)) | `cross-delegate-ui` | `~/.agent-workflow/`, `~/.agents/cross-delegate.json`, `agent-workflow` plugin |
 | [headless-emulator](global/headless-emulator/SKILL.md) | Android emulators with no window, viewed in a browser tab | `emu up/shot/web/down/idle` | `~/.headless-emu/emu` |
+| [material3-expressive](global/material3-expressive/SKILL.md) | Platform-agnostic Material 3 Expressive system: design brief, OKLCH colour & contrast, `Google Sans Flex` axes, expressive shapes, anti-slop/wide-desktop layouts, motion roles, container transforms, visual critique. Android/CMP repos pair it with `material3-expressive-android` | — | — |
 | [local-model](global/local-model/SKILL.md) | Local Ollama model for verdicts on long output, search by meaning, file ranking, diff checks. Also ships the `token-saver` plugin for Claude Code + Antigravity ([README](global/local-model/README.md)) | `lm-ask`, `jgl`, `lm-rank`, `lm-diffcheck`, `lm-savings` | `~/.local-model/`, `token-saver` plugin |
 | [readme-craft](global/readme-craft/SKILL.md) | Plain, human-readable GitHub READMEs with zero AI jargon/tells, normalized uniform screenshot grids, and visual layout checks | — | — |
 | [ui-design-taste](global/ui-design-taste/SKILL.md) | Visual design taste, OKLCH colour harmony, expressive typography pairing, anti-AI-slop rules, desktop/mobile adaptive ergonomics, and unanchored visual critique | — | — |
@@ -31,10 +32,11 @@ in `~/.<tool>`. **Add one:** `skills/global/<name>/SKILL.md` (plus optional `ins
 | [cmp-best-practices](android/cmp-best-practices/SKILL.md) | Writing or reviewing shared Kotlin / Compose Multiplatform code (including Nav3 predictive back in `references/`) |
 | [compose-screenshot-test](android/compose-screenshot-test/SKILL.md) | Rendering an ad-hoc `@Preview` via Android CLI, adding a `@PreviewTest`, or updating reference goldens |
 | [hotswan](android/hotswan/SKILL.md) | Live Compose hot reload (`hotswan reload --json`) with state preserved and before/after visual diffs (one-time setup in `references/setup.md`) |
-| [material3-expressive](android/material3-expressive/SKILL.md) | Material 3 Expressive design taste, OKLCH colour & MaterialKolor overrides, variable typography pairing, anti-slop Bento/desktop layouts, motion roles, container transforms, and visual critique |
+| [material3-expressive-android](android/material3-expressive-android/SKILL.md) | Compose / CMP implementation of global `material3-expressive`: `MaterialExpressiveTheme` + MaterialKolor overrides, `gflex_variable.ttf` + `FontVariation`, `MaterialShapes`, `AppMotion`, `SharedTransitionLayout` container transforms with Nav3 back parity, SplashScreen, `adb screenrecord` motion checks |
 
 Links inside these skills (`../other-skill/`, `../../rules/x.md`) are written for the linked
-project's `.agents/` layout, where skills and rules sit side by side.
+project's `.agents/` layout, where skills and rules sit side by side. Global skills live elsewhere
+(`~/.claude/skills/`), so refer to them by name (e.g. `material3-expressive`), never by relative link.
 
 **Add one:** `skills/android/<name>/SKILL.md`, then re-run `scripts/link-project.sh` in each
 project. App-specific facts go in `<project>/.agents/rules/project.md`, never here (this repo is

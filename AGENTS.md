@@ -12,8 +12,8 @@ Break something here and you break every session on the machine.
 | `config/global-rules.md` | Rules every agent loads in every project | Symlink `~/.gemini/GEMINI.md`; `@import` in `~/.claude/CLAUDE.md` |
 | `config/claude/` | Claude-only addendum (`CLAUDE.md`) and `settings.base.json` | `@import` / merged into `~/.claude/settings.json` |
 | `config/git/ignore` | Global git excludes (plans, hook state) | git `core.excludesFile` |
-| `skills/global/<name>/` | Skills for every project (`local-model`, `headless-emulator`, `cross-delegate`, `ats`, ...) | `install.sh` links into `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, `~/.gemini/config/skills` |
-| `skills/android/`, `rules/android/` | Android / CMP project kit | `scripts/link-project.sh` per project |
+| `skills/global/<name>/` | Skills for every project (`local-model`, `headless-emulator`, `cross-delegate`, `ats`, `material3-expressive`, ...) | `install.sh` links into `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, `~/.gemini/config/skills`, and T3 Code Antigravity provider `config/skills` |
+| `skills/android/`, `rules/android/` | Android / CMP project kit (incl. `material3-expressive-android`) | `scripts/link-project.sh --profile android` per project; `--profile non-android` links only the shared rules |
 | `plugins/agent-workflow/` | Unified cross-agent plugin (Cross-Delegate + Plan-Keeper + Token-Saver) | Claude marketplace `agent-workflow` + `~/.gemini/config/plugins/agent-workflow` symlink |
 | `skills/global/local-model/` | Tools (`lm-*`, `jgl`) and the `token-saver` plugin | Shims in `~/.local-model/`, plugin links |
 | `scripts/` | `link-project.sh`, installer helpers `lib.sh`, `shim.sh` | — |
@@ -24,11 +24,16 @@ rename or remove something, update that README and the root `README.md` table in
 
 ## How projects use the kit
 
-- `bash scripts/link-project.sh <project> [--check|--replace|--init-entry]` makes relative symlinks
-  in `<project>/.agents/{skills,rules}/` and `<project>/.claude/skills/`, prunes dead links, retires
-  old kit files, and writes a managed `.gitignore` block (`/.agents/`, `/.claude/`, `/.gemini/`, `/tmp/`).
+- `bash scripts/link-project.sh <project> [--profile auto|android|non-android] [--check|--replace|--init-entry]`
+  makes relative symlinks in `<project>/.agents/{skills,rules}/` and `<project>/.claude/skills/`, prunes
+  dead links, retires old kit files, and writes a managed `.gitignore` block (`/.agents/`, `/.claude/`,
+  `/.gemini/`, `/tmp/`). `android` links the full kit; `non-android` links only `branch-pr-policy` and
+  `parallel-agents` and retires every Android skill/rule link. `auto` (default, or `PROJECT_PROFILE` in
+  `agent-kit.env`) picks `android` when `agent-kit.env` sets `APP_MODULE`/`APPLICATION_ID`/`ANDROID_SKILLS`
+  or a tracked Gradle file applies a `com.android.*` plugin.
 - Per-project values come from `<project>/agent-kit.env` (`APP_MODULE`, `APP_VARIANT`,
-  `APPLICATION_ID`, `BASE_BRANCH`, `GIT_FLOW`, `GRADLE_DIR`, `FORMAT_CHECK`, `ANDROID_SKILLS`).
+  `APPLICATION_ID`, `BASE_BRANCH`, `GIT_FLOW`, `GRADLE_DIR`, `FORMAT_CHECK`, `ANDROID_SKILLS`,
+  `PROJECT_PROFILE`).
   Skills and rules must read these instead of hard-coding an app.
 - Project facts live in the project (`AGENTS.md`, tracked `.agents/rules/project.md`, `.agents/flows/`).
 - Links inside `skills/android` (`../other-skill/`, `../../rules/x.md`) are written for the linked

@@ -78,11 +78,11 @@ On Windows, turn on **Developer Mode** (`ms-settings:developers`) and run from G
 
 | Folder | What is inside | Where it links |
 | --- | --- | --- |
-| [`skills/`](skills/README.md) | `global/` (`ats`, `cross-delegate`, `headless-emulator`, `local-model`, `readme-craft`, `ui-design-taste`) and `android/` (Android and Compose Multiplatform project kit) | `global/` links into `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, and `~/.gemini/config/skills`. `android/` links per project via `scripts/link-project.sh` |
-| [`rules/`](rules/README.md) | Shared Android and Compose Multiplatform rules (`build-and-format`, `branch-pr-policy`, `android-ui-automation`, `artemis-mobile-testing`, `parallel-agents`) | Linked per project alongside `skills/android` |
+| [`skills/`](skills/README.md) | `global/` (`ats`, `build-install`, `cross-delegate`, `headless-emulator`, `local-model`, `material3-expressive`, `readme-craft`, `ui-design-taste`) and `android/` (Android and Compose Multiplatform project kit, incl. `material3-expressive-android`) | `global/` links into `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, `~/.gemini/config/skills`, and T3 Code Antigravity skill dirs. `android/` links per project via `scripts/link-project.sh --profile android` |
+| [`rules/`](rules/README.md) | Shared Android and Compose Multiplatform rules (`build-and-format`, `branch-pr-policy`, `android-ui-automation`, `artemis-mobile-testing`, `parallel-agents`) | Linked per project alongside `skills/android`; non-Android projects get only `branch-pr-policy` and `parallel-agents` |
 | [`plugins/`](plugins/README.md) | Cross-agent plugins: `plan-keeper` (plus `token-saver` in `skills/global/local-model` and `cross-delegate` in `skills/global/cross-delegate`) | Claude Code local marketplace and Antigravity symlinks in `~/.gemini/config/plugins/` |
 | [`config/`](config/README.md) | Shared `global-rules.md`, Claude settings, global git ignore | `~/.gemini/GEMINI.md`, `~/.claude/CLAUDE.md`, `~/.claude/settings.json`, git `core.excludesFile` |
-| [`scripts/`](scripts/README.md) | `link-project.sh` and installer helpers (`lib.sh`, `shim.sh`) | Used by `install.sh` and project linking |
+| [`scripts/`](scripts/README.md) | `link-project.sh` (`--profile android|non-android|auto`) and installer helpers (`lib.sh`, `shim.sh`) | Used by `install.sh` and project linking |
 | [`third-party/`](third-party/README.md) | Third-party code copied as used ([THIRD_PARTY.md](THIRD_PARTY.md)) | Linked into Claude Code |
 
 Each folder has its own short `README.md` indexing every skill, rule, plugin, or script.
@@ -106,7 +106,7 @@ Routine subtasks go to local Ollama (`local-model`) or cheaper same-family subag
 - **Edit a skill or rule:** change the file under `skills/` or `rules/` and commit. Symlinked sessions pick it up immediately.
 - **Open the settings console:** run `node ~/.agent-workflow/server.mjs --open` (local and LAN access on port `47831`).
 - **Add a global skill:** create `skills/global/<name>/SKILL.md` (plus an optional `install.sh`) and run `bash install.sh`.
-- **Link an Android or Compose Multiplatform project:** run `bash scripts/link-project.sh <project-dir> --replace`. Project-specific notes belong in `<project>/.agents/rules/project.md`, never in this public repo.
+- **Link a project:** run `bash scripts/link-project.sh <project-dir> --replace` (profile auto-detected; force it with `--profile android` or `--profile non-android`, or set `PROJECT_PROFILE` in `agent-kit.env`). Android/CMP projects get the full kit, other projects only the shared rules. Project-specific notes belong in `<project>/.agents/rules/project.md`, never in this public repo.
 - **Update plugins (`plan-keeper`, `token-saver`):** Antigravity sees edits immediately. For Claude Code, bump `version` in `.claude-plugin/{plugin,marketplace}.json` and re-run `bash install.sh`.
 
 ## Support

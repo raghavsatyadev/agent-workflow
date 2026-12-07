@@ -1,38 +1,57 @@
 #!/usr/bin/env bash
-# Link agent-workflow's Android project kit (skills/android, rules/android) into an Android/CMP project
-# for both Claude Code and Gemini / Antigravity.
+# Link agent-workflow's per-project kit into a project for Claude Code and Gemini / Antigravity.
 #
-#   bash scripts/link-project.sh <project-dir> [--replace] [--check] [--init-entry]
+#   bash scripts/link-project.sh <project-dir> [--profile auto|android|non-android]
+#                                [--replace] [--check] [--init-entry]
 #
-# For every shared skill/rule it makes a RELATIVE symlink in <project>/.agents/{skills,rules}/,
-# links each .agents/skills/<name> into .claude/skills/ (Claude Code reads that folder; Antigravity
-# reads .agents/ natively), prunes dead/obsolete links from prior kit versions, and maintains a
-# managed block in <project>/.gitignore ignoring the private agent files (/AGENTS.md, /CLAUDE.md,
-# /GEMINI.md, /.agents/, /.claude/, /.gemini/) and /tmp/. Never commit them; they are private rules.
+# Profiles (flag > PROJECT_PROFILE=android|non-android in <project>/agent-kit.env > auto):
+#   android      links skills/android/* (incl. material3-expressive-android), rules/android/*, and
+#                ANDROID_SKILLS from agent-kit.env into .agents/{skills,rules}/.
+#   non-android  links only the shared rules (branch-pr-policy, parallel-agents) and retires every
+#                Android skill/rule link (android-device-test, cmp-best-practices, hotswan, ...).
+#   auto         android if agent-kit.env sets APP_MODULE, APPLICATION_ID or ANDROID_SKILLS, or a
+#                tracked Gradle file applies com.android.application / .library /
+#                .kotlin.multiplatform.library; otherwise non-android.
+# Both profiles: link each .agents/skills/<name> into .claude/skills/ (Claude Code reads that
+# folder; Antigravity reads .agents/ natively), retire the old per-project material3-expressive
+# (now global via install.sh), prune dead links, keep a managed <project>/.gitignore block for the
+# private agent files (/AGENTS.md, /CLAUDE.md, /GEMINI.md, /.agents/, /.claude/, /.gemini/, /tmp/),
+# and install the worktree post-checkout hook.
 #
 # Options:
 #   --replace     untrack (git rm --cached) and move existing real copies (and retired kit files)
 #                 to <project>/tmp/agents-replaced/ before creating symlinks.
-#   --check       report missing/stale links or copies without changing anything.
+#   --check       report missing/stale/stray links or copies without changing anything.
 #   --init-entry  if AGENTS.md exists, create missing CLAUDE.md / GEMINI.md pointer files.
 #
 # Windows: enable Developer Mode so relative file & dir symlinks work with zero copies.
+# ANDROID_SKILLS links (targets in ~/.android-skills-ondemand) are absolute on purpose (MSYS).
 set -euo pipefail
 export MSYS=winsymlinks:nativestrict
 
 AW="$(cd "$(dirname "$0")/.." && pwd)"
 SKILLS="$AW/skills/android" RULES="$AW/rules/android"
-P="" REPLACE=0 CHECK=0 INIT_ENTRY=0
-for a in "$@"; do
-  case "$a" in
+# Rules in rules/android that are not Android-specific (linked in every profile).
+SHARED_RULES="branch-pr-policy.md parallel-agents.md"
+ANDROID_RULES="android-cli-skills.md android-ui-automation.md artemis-mobile-testing.md build-and-format.md"
+ONDEMAND_DIR="$HOME/.android-skills-ondemand"
+usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
+
+P="" PROFILE="" REPLACE=0 CHECK=0 INIT_ENTRY=0
+while [ $# -gt 0 ]; do
+  case "$1" in
     --replace) REPLACE=1 ;;
     --check) CHECK=1 ;;
     --init-entry) INIT_ENTRY=1 ;;
-    -h | --help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) P="$a" ;;
+    --profile) [ $# -ge 2 ] || { echo "--profile needs a value" >&2; exit 2; }; PROFILE="$2"; shift ;;
+    --profile=*) PROFILE="${1#--profile=}" ;;
+    -h | --help) usage; exit 0 ;;
+    -*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+    *) P="$1" ;;
   esac
+  shift
 done
-[ -n "$P" ] && [ -d "$P" ] || { echo "usage: link-project.sh <project-dir> [--replace] [--check] [--init-entry]" >&2; exit 2; }
+[ -n "$P" ] && [ -d "$P" ] || { echo "usage: link-project.sh <project-dir> [--profile auto|android|non-android] [--replace] [--check] [--init-entry]" >&2; exit 2; }
 P="$(cd "$P" && pwd)"
 [ "$P" = "$AW" ] && { echo "refusing to link agent-workflow into itself" >&2; exit 2; }
 
@@ -45,15 +64,47 @@ unlink_entry() {
     rm -f "$1"
   fi
 }
+# env_get KEY: last non-comment value of KEY in agent-kit.env (BOM, quotes and CR stripped).
+env_get() {
+  [ -f "$P/agent-kit.env" ] || return 0
+  sed -n 's/^\xef\xbb\xbf//; s/^[[:space:]]*'"$1"'=//p' "$P/agent-kit.env" | tail -1 | tr -d "\"'\r" || true
+}
+# Does a tracked (or, outside git, shallow) Gradle file apply an Android plugin?
+has_android_gradle() {
+  local re='com\.android\.(application|library|kotlin\.multiplatform\.library)' files
+  if ! files="$(git -C "$P" ls-files -- '*.gradle' '*.gradle.kts' '*.toml' 2>/dev/null)" || [ -z "$files" ]; then
+    files="$(cd "$P" && find . -maxdepth 3 \( -name .git -o -name .claude -o -name build -o -name node_modules \) -prune \
+      -o \( -name '*.gradle' -o -name '*.gradle.kts' -o -name '*.toml' \) -type f -print 2>/dev/null || true)"
+  fi
+  [ -n "$files" ] || return 1
+  [ -n "$(cd "$P" && printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 grep -lsE "$re" 2>/dev/null | head -1)" ]
+}
+
+# Resolve the profile: --profile flag > PROJECT_PROFILE in agent-kit.env > auto-detection.
+REASON="--profile flag"
+if [ -z "$PROFILE" ] || [ "$PROFILE" = auto ]; then
+  PROFILE="$(env_get PROJECT_PROFILE)" REASON="agent-kit.env PROJECT_PROFILE"
+fi
+if [ -z "$PROFILE" ] || [ "$PROFILE" = auto ]; then
+  PROFILE=non-android REASON="auto: no Android markers"
+  for k in APP_MODULE APPLICATION_ID ANDROID_SKILLS; do
+    if [ -n "$(env_get "$k" | tr -d '[:space:]')" ]; then PROFILE=android REASON="auto: agent-kit.env $k"; break; fi
+  done
+  if [ "$PROFILE" = non-android ] && has_android_gradle; then PROFILE=android REASON="auto: Gradle Android plugin"; fi
+fi
+case "$PROFILE" in android | non-android) ;; *) echo "invalid profile '$PROFILE' (auto|android|non-android)" >&2; exit 2 ;; esac
 
 made=0 kept=0 missing=0 fallback=0 pruned=0
 
 # link <target-abs> <link-path-relative-to-P>
 link() {
-  local target="$1" l="$2" abs="$P/$2"
-  # Keep only a correct RELATIVE symlink; junctions, absolute links, and copies are redone.
+  local target="$1" l="$2" abs="$P/$2" dest local_target=0
+  # Machine-local targets outside agent-workflow (e.g. $ONDEMAND_DIR under $HOME) get an
+  # ABSOLUTE link: a relative path climbing past the drive root breaks under MSYS.
+  case "$(realpath "$target")/" in "$AW"/* | "$P"/*) ;; *) local_target=1 ;; esac
+  # Keep a correct symlink (relative for agent-workflow targets); junctions and copies are redone.
   if [ -L "$abs" ] && [ "$(realpath "$abs" 2>/dev/null || true)" = "$(realpath "$target")" ] \
-    && case "$(readlink "$abs")" in /* | [A-Za-z]:*) false ;; *) true ;; esac; then
+    && { [ "$local_target" = 1 ] || case "$(readlink "$abs")" in /* | [A-Za-z]:*) false ;; *) true ;; esac; }; then
     kept=$((kept + 1)); return
   fi
   if [ "$CHECK" = 1 ]; then echo "  needs link: $l"; missing=$((missing + 1)); return; fi
@@ -67,7 +118,8 @@ link() {
     mv "$abs" "$P/tmp/agents-replaced/$l"
   fi
   mkdir -p "$(dirname "$abs")"
-  if ln -s "$(rel "$(dirname "$abs")" "$target")" "$abs" 2>/dev/null && [ -L "$abs" ]; then
+  if [ "$local_target" = 1 ]; then dest="$(realpath "$target")"; else dest="$(rel "$(dirname "$abs")" "$target")"; fi
+  if ln -s "$dest" "$abs" 2>/dev/null && [ -L "$abs" ]; then
     made=$((made + 1)); return
   fi
   rm -rf "$abs"; fallback=$((fallback + 1))
@@ -96,12 +148,13 @@ prune_dir() {
   done
 }
 
-# Retire obsolete shared rules/skills removed or merged in agent-workflow (e.g. android-build.md -> build-and-format.md).
+# retire_old <path-relative-to-P> [label]: remove a kit entry that no longer belongs in this project
+# (merged/renamed kit files, or Android entries in a non-android repo). Real copies need --replace.
 retire_old() {
-  local l="$1" abs="$P/$1"
+  local l="$1" label="${2:-obsolete kit entry}" abs="$P/$1"
   [ -L "$abs" ] || [ -e "$abs" ] || return 0
   if [ "$CHECK" = 1 ]; then
-    echo "  obsolete kit entry: $l"
+    echo "  $label: $l"
     missing=$((missing + 1))
     return
   fi
@@ -114,46 +167,88 @@ retire_old() {
     rm -rf "$P/tmp/agents-replaced/$l"
     mv "$abs" "$P/tmp/agents-replaced/$l"
     pruned=$((pruned + 1))
+  else
+    echo "  skip (real copy, use --replace to retire): $l"
+    missing=$((missing + 1))
   fi
 }
 
-echo "Linking $SKILLS, $RULES -> $P"
+echo "Linking agent-workflow kit -> $P"
+echo "  profile: $PROFILE ($REASON)"
+
+# Kit entries removed, merged, or moved to the global install in every profile.
 for old in \
   .agents/rules/android-build.md \
   .agents/rules/format.md \
   .agents/rules/compose-previews.md \
   .agents/skills/artemis-key-rotation \
-  .claude/skills/artemis-key-rotation; do
+  .claude/skills/artemis-key-rotation \
+  .agents/skills/material3-expressive \
+  .claude/skills/material3-expressive; do
   retire_old "$old"
 done
 
-for d in "$SKILLS"/*/; do
-  n="$(basename "$d")"; link "$SKILLS/$n" ".agents/skills/$n"
-done
-for f in "$RULES"/*.md; do
-  n="$(basename "$f")"; link "$f" ".agents/rules/$n"
-done
-# Optional per-project official Android CLI skills declared via ANDROID_SKILLS="skill1 skill2" in agent-kit.env.
-ONDEMAND_DIR="$HOME/.android-skills-ondemand"
-if [ -f "$P/agent-kit.env" ]; then
-  proj_skills="$(sed -n 's/^\xef\xbb\xbf//; s/^[[:space:]]*ANDROID_SKILLS=//p' "$P/agent-kit.env" | tail -1 | tr -d "\"'\r")"
-  for s in $proj_skills; do
+if [ "$PROFILE" = android ]; then
+  for d in "$SKILLS"/*/; do
+    n="$(basename "$d")"; link "$SKILLS/$n" ".agents/skills/$n"
+  done
+  for f in "$RULES"/*.md; do
+    n="$(basename "$f")"; link "$f" ".agents/rules/$n"
+  done
+  # Optional per-project official Android CLI skills declared via ANDROID_SKILLS="skill1 skill2" in agent-kit.env.
+  for s in $(env_get ANDROID_SKILLS); do
     if [ -d "$ONDEMAND_DIR/$s" ]; then
       link "$ONDEMAND_DIR/$s" ".agents/skills/$s"
     else
       echo "  note: ANDROID_SKILLS '$s' not found in $ONDEMAND_DIR (run: android skills add $s)"
     fi
   done
+else
+  # Non-android: no Android skills or rules. Retire kit links left from an earlier android run.
+  for d in "$SKILLS"/*/; do
+    n="$(basename "$d")"
+    retire_old ".agents/skills/$n" "stray Android skill"
+    retire_old ".claude/skills/$n" "stray Android skill"
+  done
+  for n in $ANDROID_RULES; do retire_old ".agents/rules/$n" "stray Android rule"; done
+  # Official Android CLI skills (linked from $ONDEMAND_DIR) are Android-only too.
+  od="$(realpath "$ONDEMAND_DIR" 2>/dev/null || echo "$ONDEMAND_DIR")"
+  for e in "$P"/.agents/skills/*; do
+    [ -L "$e" ] || continue
+    case "$(realpath "$e" 2>/dev/null || readlink "$e")" in
+      "$od"/*)
+        n="$(basename "$e")"
+        retire_old ".agents/skills/$n" "stray Android skill"
+        retire_old ".claude/skills/$n" "stray Android skill"
+        ;;
+    esac
+  done
+  for n in $SHARED_RULES; do
+    [ -f "$RULES/$n" ] && link "$RULES/$n" ".agents/rules/$n"
+  done
 fi
-# Claude Code reads .claude/skills/ only: link every skill there, shared or project-only.
+
+# Claude Code reads .claude/skills/ only: link every remaining skill there, shared or project-only.
 for d in "$P"/.agents/skills/*/; do
   [ -e "$d" ] || continue
-  n="$(basename "$d")"; link "$P/.agents/skills/$n" ".claude/skills/$n"
+  n="$(basename "$d")"
+  if [ "$PROFILE" = non-android ]; then # --check leaves strays in place; don't mirror them
+    [ -d "$SKILLS/$n" ] && continue
+    case "$(realpath "$d" 2>/dev/null)" in "$od"/*) continue ;; esac
+  fi
+  link "$P/.agents/skills/$n" ".claude/skills/$n"
 done
 
 prune_dir "$P/.agents/skills"
 prune_dir "$P/.agents/rules"
 prune_dir "$P/.claude/skills"
+
+# material3-expressive is global now (install.sh); the Android skill pairs with it.
+for g in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
+  if [ ! -e "$g/material3-expressive/SKILL.md" ]; then
+    echo "  note: global material3-expressive missing in $g (run: bash $AW/install.sh --no-tools)"
+  fi
+done
 
 # Check / create CLAUDE.md and GEMINI.md pointers when AGENTS.md exists.
 if [ -f "$P/AGENTS.md" ]; then
@@ -188,7 +283,8 @@ else
   awk -v b="$begin" -v e="$end" '{s=$0; sub(/\r$/,"",s)} s==b{skip=1;next} s==e{skip=0;next} !skip' "$gi" > "$tmp"
   [ -s "$tmp" ] && [ -n "$(tail -c1 "$tmp")" ] && echo >> "$tmp"
   printf '%s\n' "$begin" "/AGENTS.md" "/CLAUDE.md" "/GEMINI.md" "/.agents/" "/.claude/" "/.gemini/" "/tmp/" "$end" >> "$tmp"
-  mv "$tmp" "$gi"
+  # Ignore CRLF vs LF (autocrlf checkouts) so an up-to-date block leaves the file untouched.
+  if tr -d '\r' < "$gi" | cmp -s "$tmp" -; then rm -f "$tmp"; else mv "$tmp" "$gi"; fi
 fi
 
 # New worktrees get the private agent files as links to this checkout (post-checkout hook).
@@ -203,6 +299,6 @@ elif [ -d "$P/.git" ] || [ -f "$P/.git" ]; then
   bash "$AW/scripts/install-worktree-hook.sh" "$P" | sed 's/^/  /'
 fi
 
-echo "done: $made linked, $kept already linked, $pruned pruned, $missing not linked, $fallback fallback(s)"
+echo "done ($PROFILE): $made linked, $kept already linked, $pruned pruned, $missing not linked, $fallback fallback(s)"
 [ "$CHECK" = 1 ] && [ "$missing" -gt 0 ] && exit 1
 exit 0

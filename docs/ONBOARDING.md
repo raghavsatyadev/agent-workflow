@@ -31,7 +31,7 @@ Global skills (`local-model`, `headless-emulator`, `cross-delegate`, …), the u
 ```bash
 git clone --recurse-submodules https://github.com/raghavsatyadev/agent-workflow.git ../agent-workflow  # once
 bash ../agent-workflow/install.sh                 # global skills + unified plugin; re-run after a pull
-bash ../agent-workflow/scripts/link-project.sh .  # project kit: relative, gitignored links in .agents/
+bash ../agent-workflow/scripts/link-project.sh .  # project kit (profile auto: android | non-android): relative, gitignored links in .agents/
 ```
 
 Each project keeps only its own files in `.agents/` (`rules/project.md`, `flows/`, project-only rules/skills); everything shared is a symlink. Windows needs Developer Mode for symlinks (the linker falls back to junctions without it). Restart Claude Code / Antigravity afterwards.

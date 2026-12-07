@@ -1,6 +1,6 @@
 # Colour, Type & Shape Lessons (Google Design Library)
 
-Platform-agnostic rules distilled from every article on [design.google/library](https://design.google/library) (crawled 2026-12-07). Each rule cites its source article. House rules in `SKILL.md` win on conflict (e.g. `Google Sans Flex` everywhere); these rules refine them. Material/Compose-specific lessons live in `material3-expressive/references/material-library-lessons.md`.
+Platform-agnostic rules distilled from every article on [design.google/library](https://design.google/library) (crawled 2026-12-07). Each rule cites its source article. House rules in `SKILL.md` win on conflict (e.g. `Google Sans Flex` everywhere); these rules refine them. Material-specific lessons live in [`material3-expressive/references/material-library-lessons.md`](../../material3-expressive/references/material-library-lessons.md); their Compose implementation is in the Android `material3-expressive-android` skill.
 
 ## 1. Colour
 

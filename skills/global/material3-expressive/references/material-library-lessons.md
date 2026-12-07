@@ -1,6 +1,6 @@
 # Material Lessons from the Google Design Library
 
-Compose/Material 3 Expressive rules from the Material articles, research and award write-ups on [design.google/library](https://design.google/library) (crawled 2026-12-07). Each rule cites its source. Platform-agnostic versions live in `skills/global/ui-design-taste/references/`. On conflict, `SKILL.md` and the other references in this folder win.
+Material 3 Expressive rules from the Material articles, research and award write-ups on [design.google/library](https://design.google/library) (crawled 2026-12-07). Each rule cites its source. Broader non-Material lessons live in `ui-design-taste/references/`; the Compose implementation of these rules lives in `material3-expressive-android`. On conflict, `SKILL.md` and the other references in this folder win.
 
 ## 1. What "expressive" means (research-backed)
 
@@ -14,19 +14,19 @@ Compose/Material 3 Expressive rules from the Material articles, research and awa
 
 ## 2. Theming, not forking
 
-- Theme Material through `MaterialTheme(colorScheme, typography, shapes)` and change each axis once; don't fork components. Product systems should specialise a shared parent system. ([src 1](https://design.google/library/making-more-with-material), [src 2](https://design.google/library/adrian-secord-material-engineering-ai))
+- Theme Material through its three axes (colour scheme, typography, shapes) and change each axis once; don't fork components. Product systems should specialise a shared parent system. ([src 1](https://design.google/library/making-more-with-material), [src 2](https://design.google/library/adrian-secord-material-engineering-ai))
 - Consistency doesn't mean uniformity: keep values like accessibility and contrast fixed, let colour, shape and type flex per product. ([src 1](https://design.google/library/making-material-you), [src 2](https://design.google/library/matias-duarte-material-design-ux))
 - Let users choose how their app looks (dynamic colour, contrast level, theme); don't assume everyone sees colour the same way. ([src 1](https://design.google/library/making-material-you), [src 2](https://design.google/library/material-design-will-larche-ai), [src 3](https://design.google/library/matias-duarte-material-design-ux))
 - Dynamic colour, user-selected contrast and the HCT colour space keep personalisation accessible. ([src 1](https://design.google/library/material-design-will-larche-ai), [src 2](https://design.google/library/sounds-good))
-- Keep semantic colours (error, success, warning) separate from the dynamic scheme and harmonise them slightly toward the seed so they still read as their meaning. ([src](https://design.google/library/google-home-ux-miche-alvarez)) In Compose, do the hue shift with MaterialKolor or an HCT blend.
+- Keep semantic colours (error, success, warning) separate from the dynamic scheme and harmonise them slightly toward the seed so they still read as their meaning (HCT blend). ([src](https://design.google/library/google-home-ux-miche-alvarez))
 - Consistent colour, type and shape theming keeps identity as features grow. ([src 1](https://design.google/library/design-notes-bringing-material-design-life), [src 2](https://design.google/library/material-design-awards-2019))
 - Brand within Material: muted brand steps on supporting containers, the vivid accent only on the FAB or primary CTA, and logos kept off interactive controls. ([src](https://design.google/library/staying-true-to-your-identity-material-branding))
 
-## 3. Dark theme in Compose
+## 3. Dark theme
 
-- Base the dark scheme on dark (house rule: seed-tinted) `surface` tones, not `Color.Black`, so photos pop and eyes rest; show elevation by lighter `surfaceContainer*` tones, not shadows. In glanceable contexts use fewer elevation layers. ([src](https://design.google/library/material-design-dark-theme))
+- Base the dark scheme on dark (house rule: seed-tinted) surface tones, not pure black, so photos pop and eyes rest; show elevation by lighter surface-container tones, not shadows. In glanceable contexts use fewer elevation layers. ([src](https://design.google/library/material-design-dark-theme))
 - Desaturate brand colours on dark surfaces while keeping their character, and avoid pure white small text (halation). ([src](https://design.google/library/material-design-dark-theme))
-- Offer an optional true-black (`surface = Black`) mode for OLED and long sessions, behind a setting. ([src 1](https://design.google/library/material-design-awards-2019), [src 2](https://design.google/library/material-design-awards-2020))
+- Offer an optional true-black mode for OLED and long sessions, behind a setting. ([src 1](https://design.google/library/material-design-awards-2019), [src 2](https://design.google/library/material-design-awards-2020))
 
 ## 4. Components
 

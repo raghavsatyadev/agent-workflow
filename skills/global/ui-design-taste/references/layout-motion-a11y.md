@@ -1,6 +1,6 @@
 # Layout, Motion, Sound & Accessibility Lessons (Google Design Library)
 
-Platform-agnostic rules from [design.google/library](https://design.google/library) (crawled 2026-12-07), one cited source per rule. House rules in `SKILL.md` win on conflict. Compose/Material versions live in `material3-expressive/references/material-library-lessons.md`.
+Platform-agnostic rules from [design.google/library](https://design.google/library) (crawled 2026-12-07), one cited source per rule. House rules in `SKILL.md` win on conflict. Material versions live in [`material3-expressive/references/material-library-lessons.md`](../../material3-expressive/references/material-library-lessons.md); Compose implementations in the Android `material3-expressive-android` skill.
 
 ## 1. Layout & Navigation
 

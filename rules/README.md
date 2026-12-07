@@ -10,14 +10,29 @@ Multiplatform project's `.agents/` as relative, gitignored symlinks (read native
 and indexed from `AGENTS.md` for Claude Code and Gemini CLI):
 
 ```bash
-bash scripts/link-project.sh ../MyApp               # link + managed .gitignore block
+bash scripts/link-project.sh ../MyApp               # link (profile auto) + managed .gitignore block
+bash scripts/link-project.sh ../MySite --profile non-android  # shared rules only, retire Android links
 bash scripts/link-project.sh ../MyApp --replace     # also swap real copies & retire old kit files
 bash scripts/link-project.sh ../MyApp --init-entry  # also add missing CLAUDE.md / GEMINI.md pointers
 bash scripts/link-project.sh ../MyApp --check       # report missing, dead, or non-link entries
 ```
 
+### Profiles
+
+| Profile | Skills | Rules |
+| --- | --- | --- |
+| `android` | every `skills/android/*` (incl. `material3-expressive-android`) + `ANDROID_SKILLS` | every `rules/android/*.md` |
+| `non-android` | none from the kit (stray Android skill links are retired); repo-local skills still go to `.claude/skills/` | `branch-pr-policy`, `parallel-agents` only (`android-cli-skills`, `android-ui-automation`, `artemis-mobile-testing`, `build-and-format` are retired) |
+
+`auto` (default) uses `PROJECT_PROFILE` from `agent-kit.env` if set, else `android` when
+`agent-kit.env` sets `APP_MODULE`, `APPLICATION_ID` or `ANDROID_SKILLS`, or a tracked Gradle file
+applies `com.android.application` / `com.android.library` / `com.android.kotlin.multiplatform.library`.
+Both profiles retire the old per-project `material3-expressive` (it is a global skill now).
+`--check` flags stray Android entries in non-Android repos and missing/stale M3E links in Android ones.
+
 Enable Windows Developer Mode (`ms-settings:developers`) so file and directory links are real
-relative symlinks with zero copies.
+relative symlinks with zero copies. `ANDROID_SKILLS` links into `~/.android-skills-ondemand` are
+absolute on purpose: a relative path climbing past the drive root breaks under MSYS.
 
 | Rule | Applies | What it says |
 | --- | --- | --- |
@@ -39,6 +54,7 @@ Each project keeps an `agent-kit.env` at its root; shared skills and rules read 
 | `GIT_FLOW` | `direct` (merge into base and push, the default), `pr` (branch + PR), or `local` (commit only) |
 | `GRADLE_DIR` | Folder holding `gradlew`, when not the repo root |
 | `FORMAT_CHECK` | `1` (default) runs ktfmt via `ci-local.sh`, `0` keeps each file's own style |
+| `PROJECT_PROFILE` | `android` or `non-android`; overrides `link-project.sh` auto-detection |
 
 ### What stays in the project
 

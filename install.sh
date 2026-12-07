@@ -3,7 +3,9 @@
 # Safe to re-run after every pull. Main copy stays in this repo; everything else is symlinked.
 #
 #   skills/global/*                 symlinked into ~/.agents/skills, ~/.claude/skills (non-plugin),
-#                                   ~/.gemini/skills (Gemini CLI) and ~/.gemini/config/skills (Antigravity)
+#                                   ~/.gemini/skills (Gemini CLI), ~/.gemini/config/skills (Antigravity),
+#                                   and T3 Code Antigravity provider dirs
+#                                   (~/.t3/userdata/providers/antigravity/*/config/skills) when present
 #   third-party/prompt-cache-control symlinked into ~/.claude/skills (Claude Code mod)
 #   skills/global/*/install.sh      tool shims in ~/.local-model, ~/.headless-emu, ~/.agent-workflow
 #   plugins/agent-workflow          unified Claude Code plugin "agent-workflow@agent-workflow" + Antigravity symlink ~/.gemini/config/plugins/agent-workflow
@@ -11,8 +13,10 @@
 #   config/claude/settings.base.json merged into ~/.claude/settings.json (your values win)
 #   config/git/ignore               git core.excludesFile (plans, hook state)
 #
-# Android project kit (skills/android, rules/android) is linked per project with:
-#   bash scripts/link-project.sh <project-dir> [--replace] [--check]
+# Per-project kit (skills/android, rules/android) is linked per project with a profile:
+#   bash scripts/link-project.sh <project-dir> [--profile auto|android|non-android] [--replace] [--check]
+# (android = Android skills incl. material3-expressive-android; non-android = shared rules only).
+# material3-expressive itself is global (skills/global) and installed here.
 #
 # Replaced real files/folders are moved to ~/.agents/backup-<date>/, never deleted.
 # Usage: bash install.sh [--config] [--no-tools]
@@ -25,7 +29,7 @@ for a in "$@"; do
   case "$a" in
     --config) FORCE_CONFIG=1 ;;
     --no-tools) TOOLS=0 ;;
-    *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 2 ;;
   esac
 done
 BACKUP="$HOME/.agents/backup-$(date +%Y-%m-%d)"
@@ -38,6 +42,15 @@ skill_roots=(
   "$HOME/.gemini/skills"
   "$HOME/.gemini/config/skills"
 )
+# T3 Code Antigravity provider homes: add each config/skills dir unless it already resolves to a root above.
+for t3 in "$HOME"/.t3/userdata/providers/antigravity/*/config/skills; do
+  [ -d "$t3" ] || continue
+  dup=0
+  for r in "${skill_roots[@]}"; do
+    [ "$(realpath "$t3" 2>/dev/null)" = "$(realpath "$r" 2>/dev/null)" ] && dup=1
+  done
+  [ "$dup" = 1 ] || skill_roots+=("$t3")
+done
 count=0
 for d in "$REPO"/skills/global/*/; do
   [ -f "$d/SKILL.md" ] || continue
@@ -53,14 +66,14 @@ link_dir "$REPO/third-party/prompt-cache-control" "$HOME/.claude/skills/prompt-c
 for t in "${skill_roots[@]}" "$HOME/.gemini/antigravity/skills"; do
   prune_dead_links "$t"
 done
-for project_only in cmp-best-practices material3-expressive; do
+for project_only in cmp-best-practices material3-expressive-android; do
   stale="$HOME/.gemini/config/skills/$project_only"
   if [ -d "$stale" ] && [ ! -L "$stale" ]; then
     backup_entry "$stale" "gemini-config-skills"
     echo "  moved stale global copy $project_only to backup (belongs per project)"
   fi
 done
-echo "  linked $count global skills across Claude, Antigravity, Gemini CLI, and ~/.agents"
+echo "  linked $count global skills across Claude, Antigravity, Gemini CLI, T3 Antigravity, and ~/.agents"
 
 if [ "$TOOLS" = 1 ]; then
   echo "Tools"
