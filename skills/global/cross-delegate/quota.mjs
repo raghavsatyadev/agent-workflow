@@ -184,6 +184,43 @@ function readCodexSessionQuota() {
   }
 }
 
+function normalizeSavedBuckets(entry, now) {
+  if (!Array.isArray(entry.buckets) || !entry.buckets.length) return null;
+  return entry.buckets.map((b) => {
+    const expired = b.resetsAt && Date.parse(b.resetsAt) <= now;
+    return expired ? { ...b, remainingPct: 100, resetsAt: null, resetElapsed: true } : b;
+  });
+}
+
+function buildFromSaved(id, meta, planType, entry, now) {
+  if (!entry || typeof entry.remainingPct !== "number") return null;
+  const buckets = normalizeSavedBuckets(entry, now);
+  let remainingPct = entry.remainingPct;
+  let resetsAt = entry.resetsAt || null;
+  if (buckets && buckets.length) {
+    const tightest = buckets.reduce((a, b) => (b.remainingPct < a.remainingPct ? b : a), buckets[0]);
+    remainingPct = tightest.remainingPct;
+    resetsAt = tightest.resetsAt || null;
+  } else if (resetsAt && Date.parse(resetsAt) <= now) {
+    remainingPct = 100;
+    resetsAt = null;
+  }
+  const fetchedAt = entry.fetchedAt || entry.updatedAt || null;
+  return {
+    provider: id,
+    label: meta.label,
+    planType,
+    remainingPct,
+    usedPct: 100 - remainingPct,
+    resetsAt,
+    buckets,
+    fetchedAt,
+    cached: true,
+    stale: fetchedAt ? (now - fetchedAt) > STALE_SECONDS * 1000 : false,
+    source: entry.source || "cached"
+  };
+}
+
 export async function getQuotaSnapshot({ force = false } = {}) {
   const cfg = loadConfig();
   const catalog = await discoverCatalog();
@@ -192,6 +229,7 @@ export async function getQuotaSnapshot({ force = false } = {}) {
   const plans = cfg.quota?.providerPlans || {};
   const now = Date.now();
   const out = {};
+  let savedDirty = false;
 
   const pollMin = Math.max(5, Number(cfg.quota?.pollIntervalMinutes ?? 10));
   if ((plans.antigravity || "windowed") === "windowed") {
@@ -200,16 +238,17 @@ export async function getQuotaSnapshot({ force = false } = {}) {
     const intervalMs = (typeof prevAgy?.remainingPct === "number" && prevAgy.remainingPct < 25)
       ? MIN_POLL_MS
       : Math.max(MIN_POLL_MS, pollMin * 60_000);
-    const agyFresh = !force && prevAgy?.updatedAt && (now - prevAgy.updatedAt) < intervalMs;
+    const lastAttempt = prevAgy?.lastAttemptAt || prevAgy?.updatedAt || 0;
+    const agyFresh = !force && lastAttempt && (now - lastAttempt) < intervalMs;
     if (!agyFresh) {
       const liveAgy = await fetchAgyQuotaJson();
       if (liveAgy) {
-        saved.antigravity = { ...liveAgy, updatedAt: now };
-        writeJsonSafe(QUOTA_STATE_PATH, saved);
+        saved.antigravity = { ...liveAgy, fetchedAt: now, updatedAt: now, lastAttemptAt: now };
+        savedDirty = true;
       } else {
-        // Record attempt timestamp so we don't re-spawn `agy` on every UI refresh.
-        saved.antigravity = { ...(prevAgy || {}), updatedAt: now };
-        writeJsonSafe(QUOTA_STATE_PATH, saved);
+        // Record attempt timestamp without overwriting the last good fetchedAt/values.
+        saved.antigravity = { ...(prevAgy || {}), lastAttemptAt: now };
+        savedDirty = true;
       }
     }
   }
@@ -232,7 +271,9 @@ export async function getQuotaSnapshot({ force = false } = {}) {
     if (id === "claudeAgent") {
       const cq = readClaudeQuotaEnv();
       if (cq) {
-        out[id] = { provider: id, label: meta.label, planType, ...cq };
+        saved[id] = { ...cq, fetchedAt: now, updatedAt: now };
+        savedDirty = true;
+        out[id] = { provider: id, label: meta.label, planType, fetchedAt: now, ...cq };
         continue;
       }
     }
@@ -240,24 +281,16 @@ export async function getQuotaSnapshot({ force = false } = {}) {
     if (id === "codex") {
       const cx = readCodexSessionQuota();
       if (cx) {
-        out[id] = { provider: id, label: meta.label, planType, ...cx };
+        saved[id] = { ...cx, fetchedAt: now, updatedAt: now };
+        savedDirty = true;
+        out[id] = { provider: id, label: meta.label, planType, fetchedAt: now, ...cx };
         continue;
       }
     }
 
-    const entry = saved[id];
-    if (entry && typeof entry.remainingPct === "number" && (!entry.resetsAt || Date.parse(entry.resetsAt) > now)) {
-      out[id] = {
-        provider: id,
-        label: meta.label,
-        planType,
-        remainingPct: entry.remainingPct,
-        usedPct: 100 - entry.remainingPct,
-        resetsAt: entry.resetsAt || null,
-        buckets: Array.isArray(entry.buckets) ? entry.buckets : null,
-        stale: entry.updatedAt ? (now - entry.updatedAt) > STALE_SECONDS * 1000 : false,
-        source: entry.source || "recorded"
-      };
+    const fromSaved = buildFromSaved(id, meta, planType, saved[id], now);
+    if (fromSaved) {
+      out[id] = fromSaved;
     } else {
       out[id] = {
         provider: id,
@@ -269,6 +302,8 @@ export async function getQuotaSnapshot({ force = false } = {}) {
       };
     }
   }
+
+  if (savedDirty) writeJsonSafe(QUOTA_STATE_PATH, saved);
 
   return { thresholdPct: cfg.quota?.minRemainingPct ?? 10, maxFailures: cfg.quota?.maxConsecutiveFailures ?? 2, providers: out, health };
 }

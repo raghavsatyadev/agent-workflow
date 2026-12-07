@@ -61,7 +61,8 @@
   .brk-main { flex-wrap: wrap; }
   .brk-model { overflow-wrap: anywhere; min-width: 0; }
   .brk-stats { flex: 1 1 100%; margin-left: 0; }
-  .an-chart { overflow-x: auto; }
+  .an-chart { overflow-x: auto; padding-left: 18px; }
+  .an-chart svg { overflow: visible; }
 
   /* Banners + dock */
   #errorBanner { overflow-wrap: anywhere; }

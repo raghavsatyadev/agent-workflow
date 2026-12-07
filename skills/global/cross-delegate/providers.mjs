@@ -4,6 +4,24 @@ import os from "node:os";
 import path from "node:path";
 
 export const CUSTOM_CATALOG_PATH = path.join(os.homedir(), ".agents", "cross-delegate-catalog.json");
+const OLLAMA_CACHE_PATH = path.join(os.homedir(), ".agents", "cross-delegate-ollama-cache.json");
+
+function readOllamaCache() {
+  try {
+    if (!fs.existsSync(OLLAMA_CACHE_PATH)) return null;
+    const data = JSON.parse(fs.readFileSync(OLLAMA_CACHE_PATH, "utf8"));
+    return Array.isArray(data?.models) && data.models.length ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeOllamaCache(models) {
+  try {
+    fs.mkdirSync(path.dirname(OLLAMA_CACHE_PATH), { recursive: true });
+    fs.writeFileSync(OLLAMA_CACHE_PATH, JSON.stringify({ models, fetchedAt: Date.now() }, null, 2) + "\n", "utf8");
+  } catch {}
+}
 
 export const BASE_PROVIDERS = {
   antigravity: {
@@ -131,9 +149,18 @@ export async function discoverCatalog() {
   const catalog = structuredClone(BASE_PROVIDERS);
   const ollama = await fetchOllamaModels();
   catalog.ollama.online = ollama.online;
-  catalog.ollama.models = ollama.models.length
-    ? ollama.models
-    : [{ id: "qwen3.6:35b-a3b", label: "qwen3.6:35b-a3b (fallback)" }];
+  if (ollama.online && ollama.models.length) {
+    writeOllamaCache(ollama.models);
+    catalog.ollama.models = ollama.models;
+    catalog.ollama.cached = false;
+  } else {
+    const cached = readOllamaCache();
+    catalog.ollama.models = cached
+      ? cached.models
+      : [{ id: "qwen3.6:35b-a3b", label: "qwen3.6:35b-a3b (fallback)" }];
+    catalog.ollama.cached = !!cached;
+    if (cached?.fetchedAt) catalog.ollama.fetchedAt = cached.fetchedAt;
+  }
 
   const custom = readCustomCatalog();
   if (custom && typeof custom === "object") {
