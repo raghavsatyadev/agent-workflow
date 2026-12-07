@@ -29,6 +29,7 @@ Before building or restyling an app/screen, decide 5 things (record in `.agents/
 ## 2. Colour, Type & Shape Craft
 
 Full MaterialKolor override table, OKLCH contrast rules, and 10-domain font pairing matrix: **[references/color-and-typography.md](references/color-and-typography.md)**.
+Research-backed Material lessons from the Google Design Library (what "expressive" means, theming vs forking, dark theme, components, motion, haptics, award patterns), with a source cited beside each rule: **[references/material-library-lessons.md](references/material-library-lessons.md)**. Platform-agnostic library lessons live in `ui-design-taste/references/`.
 
 - **Tame MaterialKolor `PaletteStyle.Expressive`:**
   - Clamp light `background`/`surface` chroma low (`OKLCH L 0.975..0.988, C <= 0.016` warm alabaster) — never hospital-mint (`#E8FFF0`) or cyan (`#E2FFFF`).
@@ -49,7 +50,7 @@ Full Compose anti-slop rules and unfolded/desktop (`>= 840.dp`) specification: *
   - **Never** build a screen from 3+ uniform full-width `Card`s stacked vertically (`CircleShape` icon + title + subtitle). Mix open canvas heroes, 2/3-up multi-hue Bento stat tiles, horizontal peek carousels, `SegmentedItemShape` grouped lists, and floating pill toolbars.
   - **Never** nest elevated `Card` inside `Card`, combine `shadowElevation` + `border`, drop grey shadows under pastel buttons, or slice screens with wireframe `HorizontalDivider`s.
   - **Never** ship `#1..#10` placeholder chips, flat empty rectangles as "card art", or Lottie animations whose frame `0` is invisible in static screenshots / reduced motion.
-  - **One dominant CTA:** Sibling secondary actions (`Prev/Next`, `From photo`, `Cancel`) step down in container chroma and footprint.
+  - **One dominant CTA:** Sibling secondary actions (`Prev/Next`, `From photo`, `Cancel`) step down in container chroma and footprint. Keep the primary one large and within thumb reach ([src](https://design.google/library/expressive-material-design-google-research)).
 - **Unfolded, Tablet & Compose Desktop (`>= 840.dp`):**
   - Never stretch single-column list rows across `1280px` with badges stranded on the far right — bound single columns to `widthIn(max = 680.dp)` or split into canonical `ListDetailPaneScaffold` (`~40% / 60%`) / 3–4 column Masonry.
   - Never leave an unselected detail pane empty: show a calm illustrated empty-selection state (*"Pick a stock"* / *"Pick a channel"*).
@@ -78,7 +79,7 @@ Full Compose anti-slop rules and unfolded/desktop (`>= 840.dp`) specification: *
 
 ## 5. Component & Interaction Patterns
 
-- **Wavy stays wavy:** Pick one progress style per screen, never per state. Pass `amplitude = { 1f }` to `LinearWavyProgressIndicator` (flat `StrokeCap.Round` only when animations are off).
+- **Wavy stays wavy:** Pick one progress style per screen, never per state; use the plain variant in calm/work apps ([src](https://design.google/library/design-notes-material-3-expressive-liam-spradlin)). Pass `amplitude = { 1f }` to `LinearWavyProgressIndicator` (flat `StrokeCap.Round` only when animations are off).
 - **One hero motion per screen** (`DriftingShape` or interactive domain canvas), never competing loops.
 - **Target-anchored calm luminous processing (*listening / reasoning / ready*):** For AI/smart computation, prefer a lightweight Compose `Canvas` / hue-shifted gradient sweep anchored to the active text span, tile, or target (derived from the app's own domain seed hue, never generic AI purple/cyan) over generic blocking spinners. Strictly gate by `animationsEnabled()` (static tinted ring/badge fallback when reduced motion is on, pause off-screen, no heavy particle shaders).
 - **Editorial restraint for tactile utility tools:** Keep high-frequency tactile tools crisp and deterministic — use ambient intelligence only to remove friction, never to hide direct manipulation behind chat-only UX or runtime LLM-generated layouts; pair proactive suggestions with clear human-in-the-loop accept/reject controls (`Confirm`/`Reject` haptics).
@@ -86,9 +87,11 @@ Full Compose anti-slop rules and unfolded/desktop (`>= 840.dp`) specification: *
 - **Loading & empty:** `LoadingIndicator`/`ContainedLoadingIndicator` only after `~400 ms`; collect initial state as `null` so empty states (`DriftingShape`/vector + expressive `headlineSmall` + warm `bodyLarge`) never flash on open. Stale data: `0.6f` alpha, `0.15f` saturation + plain reason.
 - **FAB & forms:** `SmallExtendedFloatingActionButton` on list screens; Medium/Large only when it is the screen's single job. Form submit = full-width `ButtonDefaults.MediumContainerHeight`; form errors inline (`isError` + `supportingText`); irreversible deletes confirm in `AlertDialog` (`colorScheme.error`).
 - **Busy controls never scroll away:** Pin repeated-input controls and their readout; only secondary details scroll (`BoxWithConstraints(weight(1f))` + `verticalScroll` + `heightIn(min = maxHeight)`).
-- **Haptics:** `SegmentTick` add, `Reject` undo, `GestureThresholdActivate`/`GestureEnd` drags, `Confirm` done.
+- **Haptics:** `SegmentTick` add, `Reject` undo, `GestureThresholdActivate`/`GestureEnd` drags, `Confirm` done. Pair each with motion, and the more frequent the cue, the lighter it should be ([src](https://design.google/library/ux-sound-haptic-material-design)).
 
 ## 6. Container Transform (Card -> Screen)
+
+Prefer continuous spatial transitions to page-to-page jumps; a FAB or card grows into the surface it opens ([src 1](https://design.google/library/rich-fulcher-material-ux-system), [src 2](https://design.google/library/absolutely-fab-button)).
 
 1. `SharedTransitionLayout` around `NavDisplay(sharedTransitionScope = this)`; entries pass `LocalNavAnimatedContentScope.current`. Card and screen `Scaffold` share one key, `sharedBounds` outermost.
 2. `resizeMode = scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter)` (`RemeasureToBounds` reflows text mid-flight).
