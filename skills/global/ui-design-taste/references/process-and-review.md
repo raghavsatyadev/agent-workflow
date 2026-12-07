@@ -40,10 +40,9 @@ How Google design teams research, prototype, review and ship, from [design.googl
 
 ## 5. Review
 
-- Hold reviews in three stages: early (is this the right problem?), mid (does the flow work?), late (polish and edge cases). Say which stage a review is. ([src](https://design.google/library/reviewing-the-design-review))
+- Open every review by agreeing on the problem being solved. Hold reviews in three stages: early (is this the right problem?), mid (does the flow work?), late (spec fidelity, jank, accessibility, i18n, orientation, screen sizes). Say which stage a review is. ([src](https://design.google/library/reviewing-the-design-review))
 - Present against goals: user goal, business goal and engineering constraint, plus what changed because of the design. ([src](https://design.google/library/building-better-design-culture))
 - Give hard feedback that's true and gives the person something to grow on, never cutting. ([src](https://design.google/library/ux-research-chrome-os-todd-hausman))
-- Watch for the signal "too many calls to action" = an unfocused problem. ([src](https://design.google/library/reviewing-the-design-review))
 
 ## 6. Systems and handoff
 
