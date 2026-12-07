@@ -1,6 +1,6 @@
 ---
 name: android-visual-qa
-description: Visual and motion QA of an Android / CMP app on a headless emulator — boot the lightest AVD, slow animations to 0.5x, drive and audit screens with AndroidWorld MCP, capture mid-swipe predictive back as ffmpeg contact sheets, and check real-device layout traps that previews miss. Use when reviewing screen transitions, predictive back, shared elements, splash, insets or TalkBack labels on a running build.
+description: Visual and motion QA of an Android / CMP app on a headless emulator — boot the lightest AVD, slow animations to half speed (duration scale 2.0), drive and audit screens with AndroidWorld MCP, capture mid-swipe predictive back as ffmpeg contact sheets, and check real-device layout traps that previews miss. Use when reviewing screen transitions, predictive back, shared elements, splash, insets or TalkBack labels on a running build.
 ---
 
 # Android visual & motion QA
@@ -17,13 +17,15 @@ for this playbook. Functional checks on a phone stay in
    (`emu up <avd>`, never a windowed emulator). Examples: phone `P10P`, watch `wear_api34`,
    TV `tv_api34`.
 2. Lock rotation with AndroidWorld `set_device_settings(serial, orientation = "portrait")`
-   (keeps `accelerometer_rotation 0`). Its `animations` flag is only on/off, so set `0.5x` with
-   adb; while AndroidWorld MCP runs, the tool-guard needs the one-shot `LM_ENFORCE=0` prefix:
+   (keeps `accelerometer_rotation 0`). Its `animations` flag is only on/off, so slow motion with
+   adb. The three scales are **duration** multipliers: `2.0` = 2× duration (half speed), `0.5`
+   would speed animations up 2×. While AndroidWorld MCP runs, the tool-guard needs the one-shot
+   `LM_ENFORCE=0` prefix:
    ```bash
    for k in window_animation_scale transition_animation_scale animator_duration_scale; do
-     LM_ENFORCE=0 adb -s <serial> shell settings put global $k 0.5; done
+     LM_ENFORCE=0 adb -s <serial> shell settings put global $k 2.0; done
    ```
-3. Install the build under test (`./gradlew <app>:install<Variant>`) and launch it.
+3. Install the build under test (`./gradlew --no-daemon -Pkotlin.compiler.execution.strategy=in-process <app>:install<Variant>`) and launch it.
 
 ## 2. Drive and audit with AndroidWorld MCP
 
@@ -35,9 +37,29 @@ Pass `serial` on **every** call. Loop per screen:
 - `get_last_crash` after every navigation burst; a silent crash looks like "transition did nothing".
 - `screenshot` for still evidence (light, dark, `font_scale 1.5`).
 
-## 3. Capture mid-swipe predictive back
+## 3. Predictive back & motion verification
 
-A still screenshot cannot show whether the back gesture follows the finger. Record it:
+**Scope (required):** list every route in the app's `entryProvider` / `navigationModule` and
+check each card, tile, row and FAB destination. Never spot-check one screen or assume one app
+matches another.
+
+**Static checks first** (details in
+[nav3-predictive-back.md §6](../cmp-best-practices/references/nav3-predictive-back.md)):
+
+- Resolved `navigation3-ui` version (`build.gradle.kts` + `libs.versions.toml`, confirmed with
+  `./gradlew --no-daemon -Pkotlin.compiler.execution.strategy=in-process :<app>:dependencies`):
+  `1.2.x` seeks as-is; `1.3.0-alpha05+` needs `SeekToTarget` on every container-transform
+  `rememberSharedContentState(...)`, for both `sharedBounds(...)` and nested `sharedElement(...)`.
+- `rg -n "EnterTransition.None|targetAlpha = 1f"`: container scenes must use `hold(D)`.
+- `rg -n "spring\(|motionScheme"` inside `predictivePopTransitionSpec` and closing chrome fades:
+  must be fixed-duration tweens.
+- `fullScreen = true` containers chain, after `.skipToLookaheadSize()`, a draw-phase clip gated
+  on `isMatchFound` before the backdrop:
+  `Modifier.graphicsLayer { shape = containerShape; clip = sharedState.isMatchFound && corner > 0.dp }.background(backdrop)`.
+  Name the local `containerShape`, never `shape`: inside `GraphicsLayerScope`, `shape = shape`
+  self-assigns and silently drops the rounding. Unmatched full-screen exits stay square.
+
+**Then record it.** A still screenshot cannot show whether the back gesture follows the finger:
 
 ```bash
 S=<serial>
@@ -54,6 +76,23 @@ ffmpeg -y -ss 0.8 -i tmp/back.mp4 -t 1.6 -vf "fps=5,scale=270:-1,tile=4x2" -fram
   outgoing screen must shrink, slide or fade **progressively** across frames 1–7. A screen that
   stays still and then jumps in frame 8 means a shared element is not seeking (see
   [nav3-predictive-back.md §4b](../cmp-best-practices/references/nav3-predictive-back.md)).
+- **Frame strip (required before done):** for every modified app with container transforms or
+  custom pop transitions, cut `0% -> ~35% -> ~65% -> settled` from the same recording and inspect
+  it per route. The drag runs `0.8–2.1 s`; the finger ends at `x=720`, about 65% of a 1080 px
+  screen (scale `x` to `0.65 × width` on other devices):
+  ```bash
+  for t in 0.85 1.5 2.05; do
+    ffmpeg -y -loglevel error -ss $t -i tmp/back.mp4 -frames:v 1 -vf scale=270:-1 tmp/back-$t.png; done
+  # settled = last recorded frame; screenrecord is VFR and stops emitting frames once the UI
+  # settles, so -ss 3.0 and -sseof -0.1 can both seek past the final PTS. -update 1 always
+  # overwrites the target with each decoded frame, leaving the exact final frame.
+  ffmpeg -y -loglevel error -i tmp/back.mp4 -vf scale=270:-1 -update 1 tmp/back-settled.png
+  ffmpeg -y -loglevel error -i tmp/back-0.85.png -i tmp/back-1.5.png -i tmp/back-2.05.png \
+    -i tmp/back-settled.png -filter_complex hstack=inputs=4 tmp/back-strip.png
+  ```
+  Fail it if `~35%` equals `0%` (frozen container), the backdrop bleeds or shows square corners,
+  chrome lingers past `~35%`, or the shape is still mid-bounce at `settled` (verify overshoot on
+  the 8-frame sheet/video).
 - Repeat for the in-app back arrow and 3-button Back; all three must show the same reversed motion.
 - **Restore** all three animation scales to `1.0` (same `LM_ENFORCE=0 adb ... settings put` loop)
   and read them back before ending, even on failure.

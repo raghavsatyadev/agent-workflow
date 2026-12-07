@@ -121,7 +121,7 @@ Result: the edge swipe scrubs the reverse container transform under the finger; 
 (Android 16+ sends it as an `EDGE_NONE` predictive event) and the in-app back button play it in full. Reference
 implementations: SCUS `AppNavHost.kt`, JobFinder `AppShell.kt`.
 
-Keep container transforms snappy (~260 ms, `stiffness = 700f`, `ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter)` instead of `RemeasureToBounds`) so taps and back never stall or drop clicks.
+Keep container transforms snappy (fixed-duration emphasized tween `tween(260, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))`, matching §3, §6 and JobFinder `AppMotion.kt`; `ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter)` instead of `RemeasureToBounds`) so taps and back never stall or drop clicks.
    - Forward navigation (`transitionSpec`) runs the container transform.
    - Every back (in-app button, back key, edge swipe) plays that transform in reverse, shared elements included; the edge swipe scrubs it under the finger.
 
@@ -135,15 +135,21 @@ copies the scene's scale and offset. A full-screen `sharedBounds` whose scene ha
 offset (the `hold()` scenes below) therefore **sits frozen until release**, then jumps.
 
 Fix: opt every container-transform key into `SeekToTarget` so the bounds move with gesture progress.
+This applies to **both** the container's `sharedBounds(...)` **and** every nested
+`sharedElement(...)` (hero image, title) inside it; a nested element left on `FollowContainer`
+freezes the same way.
 
 ```kotlin
+val seek = SharedContentConfig(SharedTransitionScope.DeferredTransitionBehavior.SeekToTarget)
 sharedBounds(
-  sharedContentState = rememberSharedContentState(
-    key = key,
-    config = SharedContentConfig(SharedTransitionScope.DeferredTransitionBehavior.SeekToTarget),
-  ),
+  sharedContentState = rememberSharedContentState(key = key, config = seek),
   animatedVisibilityScope = LocalNavAnimatedContentScope.current,
   ...
+)
+// nested inside the container:
+Modifier.sharedElement(
+  sharedContentState = rememberSharedContentState(key = "image-$id", config = seek),
+  animatedVisibilityScope = LocalNavAnimatedContentScope.current,
 )
 ```
 
@@ -162,10 +168,32 @@ previous screen visible underneath until the container covers it.
   fun hold(d: Int): ContentTransform =
     fadeIn(tween(d), initialAlpha = 0.99f) togetherWith fadeOut(tween(80, delayMillis = d - 80))
   ```
-- Pair it with `.clip(shape).background(backdrop)` on `fullScreen = true` containers, so the
-  shrinking screen is an opaque rounded surface and nothing (FAB, bottom bar) draws past it.
-- Fade non-shared chrome (top bar actions, FAB, detail body) out in `70–80 ms` via small
-  modifiers such as `screenChrome()` / `detailBodyFade()`, so only the container is seen moving.
+- Pair it with a draw-phase, `isMatchFound`-gated clip before the backdrop on `fullScreen = true`
+  containers, so the shrinking screen is an opaque rounded surface and nothing (FAB, bottom bar)
+  draws past it:
+  ```kotlin
+  val containerShape = RoundedCornerShape(corner)
+  Modifier
+    .graphicsLayer {
+      shape = containerShape
+      clip = sharedState.isMatchFound && corner > 0.dp
+    }
+    .background(backdrop)
+  ```
+  Name the local `containerShape`, not `shape`: inside `GraphicsLayerScope`, `shape = shape`
+  resolves to `this.shape = this.shape` (a silent self-assignment, so no rounding). Gating on
+  `isMatchFound` keeps unmatched full-screen exits (no source card on the previous screen) square.
+- Fade non-shared chrome (top bar actions, FAB, detail body) out with `fadeOut(tween(70))` (70–90 ms)
+  (never a spring) via small modifiers such as `screenChrome()` / `detailBodyFade()` /
+  `entryContentFade()`, so only the container is seen moving.
+- One active key per trigger: when two triggers on one screen open the same route (hero card and
+  list row), give each its own container key and pass the tapped key to the destination:
+  ```kotlin
+  data class Detail(val id: Long, val originKey: String) : NavKey
+  // hero:  Modifier.sharedContainer("hero-$id")  -> Detail(id, "hero-$id")
+  // row:   Modifier.sharedContainer("row-$id")   -> Detail(id, "row-$id")
+  // dest:  Modifier.sharedContainer(detail.originKey, fullScreen = true)
+  ```
 
 ## 5. Custom In-Screen Back Handlers
 
@@ -174,18 +202,44 @@ previous screen visible underneath until the container covers it.
 - Never override `ComponentActivity.navigationEventDispatcher` (causes recursion) and never manually wrap `Dialog` or `ModalBottomSheet` in `CompositionLocalProvider(LocalNavigationEventDispatcherOwner ...)`.
 - For custom in-screen swipe-to-dismiss layers (photo viewer, full-screen overlay), drive a `SeekableTransitionState` from `(navigationEventState.transitionState as? InProgress)?.latestEvent?.progress`.
 
-## 6. Quick Audit Checklist (Anti-Patterns)
+## 6. Audit checklist (all must pass)
 
-- [ ] `android:enableOnBackInvokedCallback="true"` present on `<application>` in `AndroidManifest.xml`
-- [ ] `predictivePopTransitionSpec` returns the exact same `ContentTransform` as `popTransitionSpec` via one shared function for every edge (no separate `LinearEasing` or per-edge curve)
-- [ ] Pop / predictive-pop transitions do NOT use bouncy `spring()` specs or replace slide transitions with short crossfades (`fadeIn(150) togetherWith fadeOut(90)`)
-- [ ] Animations disabled returns `EnterTransition.None togetherWith ExitTransition.None`
-- [ ] `onBack` guards `if (backStack.size > 1)`
-- [ ] Shared elements stay on during every back (edge swipe, back key, in-app button) and reverse the way-in transform
-- [ ] No unconditional `BackHandler` / `OnBackPressedCallback` stealing events from `NavDisplay`
-- [ ] Nav3 `1.3.0-alpha05+`: every full-screen `sharedBounds` key passes `SharedContentConfig(DeferredTransitionBehavior.SeekToTarget)`
-- [ ] Container scenes use `hold(D)` (never `EnterTransition.None togetherWith fadeOut(targetAlpha = 1f)`); `fullScreen` containers `.clip(shape).background(backdrop)`
-- [ ] Two-pane guard: wide-but-short viewports show a `NavigationRail`, never a hidden bottom bar with no back arrow
+Scope: every app, and in each app **every route** in `entryProvider` / `navigationModule` that a
+card, tile, row or FAB opens, checked route by route. Never infer from a sample of 2–3 apps or one
+screen; each item below has broken a production app that "looked like the others".
+
+- [ ] **Resolved `navigation3-ui` version.** Read the app's `build.gradle.kts` **and**
+  `gradle/libs.versions.toml` (not just the `navigation3-mp` alias), then confirm with
+  `./gradlew --no-daemon -Pkotlin.compiler.execution.strategy=in-process :<app>:dependencies --configuration <variant>RuntimeClasspath | rg navigation3-ui`.
+  If it resolves `androidx.navigation3:navigation3-ui:1.3.0-alpha05+` (`DeferredAnimatedContent`),
+  every container-transform `rememberSharedContentState(...)`, on both `sharedBounds(...)` and
+  nested `sharedElement(...)`, passes
+  `config = SharedContentConfig(SharedTransitionScope.DeferredTransitionBehavior.SeekToTarget)`;
+  otherwise the container freezes until finger release (§4b). `1.2.x` needs no config.
+- [ ] **No `EnterTransition.None` + `targetAlpha = 1f`.** Container scenes use `hold(D)`:
+  `fadeIn(tween(D), initialAlpha = 0.99f) togetherWith fadeOut(tween(80, delayMillis = D - 80))`
+  (§4c). `EnterTransition.None` is only for reduced motion / instant swaps.
+- [ ] **No springs in `predictivePopTransitionSpec` or closing chrome.** Seeked screen pops use a
+  fixed-duration M3 emphasized tween (`CubicBezierEasing(0.2f, 0f, 0f, 1f)`); closing non-shared
+  chrome (`screenChrome` / `detailBodyFade` / `entryContentFade`) uses `fadeOut(tween(70))` (70–90 ms).
+  No `spring()` / `motionScheme.*Spec()`, no short crossfade replacing a slide.
+- [ ] **Opaque rounded backdrop on `fullScreen = true`.** `sharedContainer(fullScreen = true)`
+  chains, right after `.skipToLookaheadSize()`, `val containerShape = RoundedCornerShape(corner)` +
+  `Modifier.graphicsLayer { shape = containerShape; clip = sharedState.isMatchFound && corner > 0.dp }.background(backdrop)`
+  (§4c); without it the background bleeds through or corners clip square. The local is named
+  `containerShape` so `shape = shape` never self-assigns inside `GraphicsLayerScope`; the
+  `isMatchFound` gate keeps unmatched full-screen exits square.
+- [ ] **No duplicate active shared keys on one screen.** Two triggers opening the same route
+  (hero card + list row) each get a distinct container key; the origin key travels in the nav key
+  to the destination (§4c).
+- [ ] `predictivePopTransitionSpec` returns the same `ContentTransform` as `popTransitionSpec`
+  from one shared function, for every edge; shared elements stay on for every back.
+- [ ] `android:enableOnBackInvokedCallback="true"` on `<application>`; `onBack` guards
+  `if (backStack.size > 1)`; no unconditional `BackHandler` / `OnBackPressedCallback`.
+- [ ] Animations disabled returns `EnterTransition.None togetherWith ExitTransition.None`.
+- [ ] Two-pane guard: wide-but-short viewports show a `NavigationRail` (§7).
+- [ ] Live mid-swipe frame strip captured and inspected for every changed app
+  (`android-visual-qa` §3).
 
 ## 7. Adaptive two-pane guard
 
