@@ -9,11 +9,17 @@ This repository is the single source of truth. Edit files here, commit, and run 
 Run `node ~/.agent-workflow/server.mjs --open` to configure interactive Plan, Implement, and Review pipelines, quota guardrails, local Ollama models, and savings analytics. The server binds to `0.0.0.0:47831`, so it is also reachable from phones on your local Wi-Fi (restricted to loopback and RFC1918 LAN clients).
 
 <p align="center">
-  <img src="docs/screenshots/console-pipelines.png" width="48%" alt="Agent Workflow Pipelines tab showing Antigravity to Claude CLI routing across Plan, Implement, and Review stages" />
-  <img src="docs/screenshots/console-settings.png" width="48%" alt="Agent Workflow Settings tab showing Workflow and Review toggles, Quota and Health thresholds, and Local Decision Model settings" />
+  <strong>Pipelines: multi-provider Plan, Implement, and Review routing with per-tier models</strong><br />
+  <img src="docs/screenshots/console-pipelines.png" width="96%" alt="Agent Workflow Pipelines tab showing Antigravity to Claude CLI routing across Plan, Implement, and Review stages" />
 </p>
 
 <p align="center">
+  <strong>Settings: workflow guardrails, quota handoff thresholds, and local Ollama decision model</strong><br />
+  <img src="docs/screenshots/console-settings.png" width="96%" alt="Agent Workflow Settings tab showing Workflow and Review toggles, Quota and Health thresholds, and Local Decision Model settings" />
+</p>
+
+<p align="center">
+  <strong>Savings &amp; Limits: 7-day token activity, 5-hour and weekly quota bars, and model breakdown</strong><br />
   <img src="docs/screenshots/console-analytics.png" width="96%" alt="Agent Workflow Savings and Limits tab showing 7-day token activity, 5-hour and weekly quota bars for Antigravity and Claude CLI, and model breakdown" />
 </p>
 
