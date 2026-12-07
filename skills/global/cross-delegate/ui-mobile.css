@@ -11,8 +11,8 @@
   .hero-tools { flex-wrap: wrap; flex-shrink: 1; width: 100%; gap: 8px; }
   .view-switch { display: flex; width: 100%; }
   .view-switch .seg-btn { flex: 1 1 0; min-height: 44px; padding: 8px 6px; white-space: nowrap; font-size: 0.82rem; line-height: 1.2; }
-  .chip, .theme-btn { min-height: 44px; flex: 1 1 140px; justify-content: center; }
-  .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip { min-height: 44px; flex: 1 1 140px; justify-content: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .theme-btn { width: 44px; height: 44px; flex: 0 0 44px; }
 
   /* Provider tabs: horizontal scroll strip, single-line pills */
   .provider-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-inline: -12px; padding: 2px 12px 6px; }

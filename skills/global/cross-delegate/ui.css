@@ -76,7 +76,8 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
 .chip-btn { cursor: pointer; }
 .chip-btn:hover { background: var(--surf-high); color: var(--ink); }
 .chip-btn.online { color: var(--ok); }
-.theme-btn { min-width: 106px; padding: 7px 14px; border-radius: 999px; border: none; background: var(--surf); color: var(--ink); font: inherit; font-size: 0.84rem; font-variation-settings: "opsz" 14, "wght" 550, "ROND" 30, "GRAD" var(--font-grad); cursor: pointer; text-align: center; }
+.theme-btn { width: 40px; height: 40px; padding: 0; border-radius: 999px; border: none; background: var(--surf); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; cursor: pointer; }
+.theme-btn svg { width: 20px; height: 20px; }
 .theme-btn:hover { background: var(--surf-high); }
 
 /* Provider tabs */
