@@ -12,7 +12,7 @@ Distilled from [blader/humanizer](https://github.com/blader/humanizer), Wikipedi
 Pick the template by who reads the repo first:
 
 ### A. Consumer Mobile / Desktop / Watch / TV App
-1. **Centered Hero:** App icon (`width="96"` or `"112"`, optional) + `# AppName` + **1-sentence plain-English pitch** (what job it does + key constraint like offline/local) + 3–4 flat-square badges max (Release, Platforms, License — no teal `#0f766e` + neon-purple `#7c3aed` cliché pair; use botanical green `#1b6b46`, royal indigo `#3b4cca`, warm amber `#d97706`) + direct `Download` link.
+1. **Centered Hero:** App icon (`width="96"` or `"112"`, optional) + `# AppName` + **1-sentence plain-English pitch** (what job it does + key constraint like offline/local) + 3-4 flat-square badges max (Release, Platforms, License; no teal `#0f766e` + neon-purple `#7c3aed` cliché pair, use botanical green `#1b6b46`, royal indigo `#3b4cca`, warm amber `#d97706`) + direct `Download` link.
 2. **Uniform Screenshot Strip:** Right below the hero so visitors see the real UI within 3 seconds.
 3. **What It Does:** Short, concrete facts (formats supported, how it works, honest non-goals). No emoji-stuffed marketing cards (`✨`, `🚀`, `🧠`, `⚡`) and no adjective fluff.
 4. **Install / How to Use:** Plain numbered steps telling non-developers **which exact file to download** (e.g. *"`arm64-v8a.apk` for almost all modern phones"*, *"`Windows .msi`"*). Explain any technical step (like USB/Wireless debugging) in simple everyday words.
@@ -21,10 +21,11 @@ Pick the template by who reads the repo first:
 7. **Credits, Support & License.**
 
 ### B. Developer Tool / CLI / Plugin / Library
-1. **Title + 1-sentence pitch** + 2–3 badges (Marketplace/Release, Platforms, License).
+1. **Title + 1-sentence pitch** + 2-3 badges (Marketplace/Release, Platforms, License).
 2. **Screenshot / Demo or 5-line Quick Install** right at the top.
 3. **Commands / What's Included** (scannable table or tight list).
 4. **Setup & Usage** -> **Development** -> **Credits, Support & License**.
+5. **Agent install prompt (setup/tooling repos with install scripts):** Put a copy-pasteable prompt in a fenced `text` block right in `## Install`, above the manual commands. It tells the user's agent to run a local security review of the repo first and to get the user's approval before running any installer script.
 
 ---
 
@@ -57,7 +58,7 @@ Mismatched screenshot sizes (e.g. a `1280x2856` phone shot next to a `420x937` J
    - *Example (Desktop `16:10` next to Phone `9:19.5` at equal height):* Desktop `width="74%"` + Phone `width="22%"`.
    - Keep landscape screenshots (TV screens, full-screen video players, desktop windows) in their own `<p align="center">` row above or below the portrait phone row!
 2. **Normalize source image dimensions in `docs/screenshots/`:** Every phone screenshot in a set should share the **same pixel dimensions / aspect ratio** (e.g. `1080x2400` or `540x1200`), and every desktop screenshot in a set should share the same window size (`1280x840` / `2560x1680`). Resize or re-capture outliers before committing.
-3. **Never set HTML `height="..."` on responsive `<img>` tags:** GitHub applies `max-width: 100%` on mobile, which shrinks width while keeping a hardcoded `height` fixed — squishing screenshots vertically! Always size with **`width` only** inside `<p align="center">`:
+3. **Never set HTML `height="..."` on responsive `<img>` tags:** GitHub applies `max-width: 100%` on mobile, which shrinks width while keeping a hardcoded `height` fixed, squishing screenshots vertically! Always size with **`width` only** inside `<p align="center">`:
    - 3 portrait phones: `width="31%"` each
    - 4 portrait phones: `width="23%"` each
    - 3 round watches: `width="28%"` (or `width="200"`) each
