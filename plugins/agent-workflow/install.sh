@@ -14,7 +14,7 @@ node - "$HOME/.claude/settings.json" <<'JS'
 const fs = require("node:fs");
 const f = process.argv[2];
 if (!fs.existsSync(f)) process.exit(0);
-const s = JSON.parse(fs.readFileSync(f, "utf8"));
+const s = JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, ""));
 if (typeof s.statusLine?.command === "string") {
   s.statusLine.command = s.statusLine.command.replace(
     /plugins\/plan-keeper\/plugins\/plan-keeper\/scripts\/quota-statusline\.sh/g,

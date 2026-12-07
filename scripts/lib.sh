@@ -139,8 +139,8 @@ merge_settings() {
   node - "$(fwdpath "$base")" "$(fwdpath "$dest")" "$(fwdpath "$HOME")" "$(fwdpath "$REPO")" <<'JS'
 const fs = require("fs");
 const [base, dest, home, repo] = process.argv.slice(2);
-const b = JSON.parse(fs.readFileSync(base, "utf8").replaceAll("{{HOME}}", home).replaceAll("{{REPO}}", repo));
-const s = fs.existsSync(dest) ? JSON.parse(fs.readFileSync(dest, "utf8")) : {};
+const b = JSON.parse(fs.readFileSync(base, "utf8").replace(/^\uFEFF/, "").replaceAll("{{HOME}}", home).replaceAll("{{REPO}}", repo));
+const s = fs.existsSync(dest) ? JSON.parse(fs.readFileSync(dest, "utf8").replace(/^\uFEFF/, "")) : {};
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 const merge = (t, src) => {
   for (const [k, v] of Object.entries(src)) {

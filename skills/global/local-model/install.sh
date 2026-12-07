@@ -32,7 +32,7 @@ fi
 node - "$HOME/.claude/settings.json" <<'JS'
 const fs = require("fs"), f = process.argv[2];
 if (!fs.existsSync(f)) process.exit(0);
-const s = JSON.parse(fs.readFileSync(f, "utf8"));
+const s = JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, ""));
 const OLD = /\.local-model\/(lm-on|lm-off|lm-gate\.mjs|lm-loop\.mjs|lm-enforce\.mjs|tool-guard\.mjs|lm-route\.mjs|lm-session\.mjs|session-size\.mjs|lm-diffcheck\.mjs)|nimble-(on|off)/;
 for (const [ev, list] of Object.entries(s.hooks ?? {})) {
   const keep = list

@@ -12,7 +12,7 @@
       "name": "agent-workflow",
       "source": "./",
       "description": "Unified Cross-Delegate, Plan-Keeper, and Token-Saver plugin with shared M3E settings & savings console.",
-      "version": "1.0.0"
+      "version": "1.0.1"
     }
   ]
 }
