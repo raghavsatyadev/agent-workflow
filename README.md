@@ -1,8 +1,23 @@
 # agent-workflow
 
-My shared AI coding setup in one place: skills, hooks, local tools, plugins, and global rules for both **Claude Code** and **Gemini / Antigravity**.
+Shared AI coding setup for **Claude Code** and **Gemini / Antigravity**: skills, hooks, local Ollama helpers, plugins, global rules, and a browser console for multi-provider routing and quota tracking.
 
 This repository is the single source of truth. Edit files here, commit, and run the installer. Everything installed outside this repository is a symlink back here, so edits go live across every agent and project right away.
+
+## Settings Console
+
+Run `node ~/.agent-workflow/server.mjs --open` to configure interactive Plan, Implement, and Review pipelines, quota guardrails, local Ollama models, and savings analytics. The server binds to `0.0.0.0:47831`, so it is also reachable from phones on your local Wi-Fi (restricted to loopback and RFC1918 LAN clients).
+
+<p align="center">
+  <img src="docs/screenshots/console-pipelines.png" width="48%" alt="Agent Workflow Pipelines tab showing Antigravity to Claude CLI routing across Plan, Implement, and Review stages" />
+  <img src="docs/screenshots/console-settings.png" width="48%" alt="Agent Workflow Settings tab showing Workflow and Review toggles, Quota and Health thresholds, and Local Decision Model settings" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/console-analytics.png" width="96%" alt="Agent Workflow Savings and Limits tab showing 7-day token activity, 5-hour and weekly quota bars for Antigravity and Claude CLI, and model breakdown" />
+</p>
+
+## Install
 
 ```bash
 git clone https://github.com/raghavsatyadev/agent-workflow.git
@@ -29,11 +44,11 @@ Each folder has its own short `README.md` indexing every skill, rule, plugin, or
 
 ## Routing Policy
 
-Routine subtasks go to local Ollama (`local-model`) or cheaper same-family subagents; interactive T3 Code **Planner → Implementer → Reviewer** workflows across providers are handled by [`cross-delegate`](skills/global/cross-delegate/SKILL.md) (Antigravity, Claude CLI, ChatGPT/Codex, OpenCode, OpenClaw, and Ollama) using `~/.agents/cross-delegate.json`:
+Routine subtasks go to local Ollama (`local-model`) or cheaper same-family subagents. Interactive T3 Code Planner, Implementer, and Reviewer workflows across providers are handled by [`cross-delegate`](skills/global/cross-delegate/SKILL.md) (Antigravity, Claude CLI, ChatGPT/Codex, OpenCode, OpenClaw, and Ollama) using `~/.agents/cross-delegate.json`:
 
 - **Claude Code:** local Ollama (`lm-ask` or `qwen3.6:35b-a3b`), then Haiku, then Sonnet or Opus; or `delegate_task` to Antigravity Gemini models in T3 Code.
 - **Gemini / Antigravity:** local Ollama (`lm-ask` or `qwen3.6:35b-a3b`), then `flash_lite` or `flash`, then `pro` or `inherit`; or `delegate_task` to Claude Code CLI in T3 Code.
-- Never extract/proxy consumer OAuth tokens or run unattended headless `agy -p` / `claude -p` loops from hooks or scripts.
+- Never extract or proxy consumer OAuth tokens or run unattended headless `agy -p` / `claude -p` loops from hooks or scripts.
 
 ## Not Stored Here
 
@@ -44,6 +59,7 @@ Routine subtasks go to local Ollama (`local-model`) or cheaper same-family subag
 ## Common Tasks
 
 - **Edit a skill or rule:** change the file under `skills/` or `rules/` and commit. Symlinked sessions pick it up immediately.
+- **Open the settings console:** run `node ~/.agent-workflow/server.mjs --open` (local and LAN access on port `47831`).
 - **Add a global skill:** create `skills/global/<name>/SKILL.md` (plus an optional `install.sh`) and run `bash install.sh`.
 - **Link an Android or Compose Multiplatform project:** run `bash scripts/link-project.sh <project-dir> --replace`. Project-specific notes belong in `<project>/.agents/rules/project.md`, never in this public repo.
 - **Update plugins (`plan-keeper`, `token-saver`):** Antigravity sees edits immediately. For Claude Code, bump `version` in `.claude-plugin/{plugin,marketplace}.json` and re-run `bash install.sh`.

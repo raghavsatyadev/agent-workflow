@@ -53,9 +53,13 @@ function Read-Quota {
   if (Test-Path $cache) { foreach ($l in Get-Content $cache) { if ($l -match '^(\w+)=(.*)$') { $q[$matches[1]] = $matches[2] } } }
   $q
 }
-function Save-Quota($pct, $resets) {
+function Save-Quota($pct, $resets, $weekPct = $null, $weekResets = $null) {
   $tmp = "$cache.$PID"
-  "QUOTA_PCT=$pct`nQUOTA_RESETS=$resets`nQUOTA_UPDATED=$now`nQUOTA_SRC=endpoint`n" | Set-Content -NoNewline -Encoding ascii $tmp
+  $lines = @("QUOTA_PCT=$pct", "QUOTA_RESETS=$resets")
+  if ($null -ne $weekPct) { $lines += "QUOTA_WEEK_PCT=$weekPct" }
+  if ($null -ne $weekResets) { $lines += "QUOTA_WEEK_RESETS=$weekResets" }
+  $lines += @("QUOTA_UPDATED=$now", "QUOTA_SRC=endpoint")
+  ($lines -join "`n") + "`n" | Set-Content -NoNewline -Encoding ascii $tmp
   Move-Item -Force $tmp $cache
 }
 # Fallback: the usage endpoint, at most every 5 minutes across sessions, only with an unexpired token.
@@ -74,7 +78,9 @@ function Invoke-Fetch {
       $r = Invoke-RestMethod -Uri 'https://api.anthropic.com/api/oauth/usage' -Headers $h -TimeoutSec 5
       if ($r.five_hour -and $null -ne $r.five_hour.utilization) {
         $resets = ([DateTimeOffset]::Parse([string]$r.five_hour.resets_at)).ToUnixTimeSeconds()
-        Save-Quota ([int][math]::Floor($r.five_hour.utilization)) $resets
+        $wp = if ($r.seven_day -and $null -ne $r.seven_day.utilization) { [int][math]::Floor($r.seven_day.utilization) } else { $null }
+        $wr = if ($r.seven_day -and $r.seven_day.resets_at) { ([DateTimeOffset]::Parse([string]$r.seven_day.resets_at)).ToUnixTimeSeconds() } else { $null }
+        Save-Quota ([int][math]::Floor($r.five_hour.utilization)) $resets $wp $wr
       }
     }
   } catch {} finally { Remove-Item -Force $lock }

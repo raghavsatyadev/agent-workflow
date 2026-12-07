@@ -39,36 +39,43 @@ function readClaudeQuotaEnv() {
     const now = Math.floor(Date.now() / 1000);
     const updated = Number(kv.QUOTA_UPDATED || 0);
     const resets = Number(kv.QUOTA_RESETS || 0);
-    const used5h = kv.QUOTA_PCT !== undefined ? Number(kv.QUOTA_PCT) : null;
-    const used7d = kv.QUOTA_WEEK_PCT !== undefined ? Number(kv.QUOTA_WEEK_PCT) : null;
+    const used5h = kv.QUOTA_PCT !== undefined && kv.QUOTA_PCT !== "" ? Number(kv.QUOTA_PCT) : null;
+    const used7d = kv.QUOTA_WEEK_PCT !== undefined && kv.QUOTA_WEEK_PCT !== "" ? Number(kv.QUOTA_WEEK_PCT) : null;
     if (used5h === null || !Number.isFinite(used5h)) return null;
-    if (resets && now >= resets) {
-      return { remainingPct: 100, usedPct: 0, resetsAt: null, stale: false, source: "claude-quota-env-reset" };
-    }
-    const stale = updated > 0 && (now - updated) > STALE_SECONDS;
     const has7d = used7d !== null && Number.isFinite(used7d);
     const weekResets = Number(kv.QUOTA_WEEK_RESETS || 0);
-    const worstUsed = has7d ? Math.max(used5h, used7d) : used5h;
+    const reset5h = resets > 0 && now >= resets;
+    const reset7d = weekResets > 0 && now >= weekResets;
+    const eff5h = reset5h ? 0 : used5h;
+    const eff7d = has7d ? (reset7d ? 0 : used7d) : null;
+    const stale = updated > 0 && (now - updated) > STALE_SECONDS;
+    const worstUsed = eff7d !== null ? Math.max(eff5h, eff7d) : eff5h;
     const buckets = [
-      { id: "claude-5h", label: "5-hour", remainingPct: Math.max(0, 100 - used5h), resetsAt: resets ? new Date(resets * 1000).toISOString() : null }
+      {
+        id: "claude-5h",
+        label: "5-hour",
+        remainingPct: Math.max(0, 100 - eff5h),
+        resetsAt: !reset5h && resets ? new Date(resets * 1000).toISOString() : null
+      }
     ];
-    if (has7d) {
+    if (eff7d !== null) {
       buckets.push({
         id: "claude-weekly",
         label: "Weekly",
-        remainingPct: Math.max(0, 100 - used7d),
-        resetsAt: weekResets ? new Date(weekResets * 1000).toISOString() : null
+        remainingPct: Math.max(0, 100 - eff7d),
+        resetsAt: !reset7d && weekResets ? new Date(weekResets * 1000).toISOString() : null
       });
     }
+    const tightest = buckets.reduce((a, b) => (b.remainingPct < a.remainingPct ? b : a), buckets[0]);
     return {
       remainingPct: Math.max(0, 100 - worstUsed),
       usedPct: worstUsed,
-      used5hPct: used5h,
-      used7dPct: used7d,
-      resetsAt: resets ? new Date(resets * 1000).toISOString() : null,
+      used5hPct: eff5h,
+      used7dPct: eff7d,
+      resetsAt: tightest.resetsAt,
       buckets,
       stale,
-      source: "claude-quota-env"
+      source: reset5h && !has7d ? "claude-quota-env-reset" : "claude-quota-env"
     };
   } catch {
     return null;
