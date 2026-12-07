@@ -12,6 +12,7 @@ Each skill is a folder with a `SKILL.md`. Skills are symlinks, so an edit here i
 | Skill | What it does | Entry point | Installs |
 | --- | --- | --- | --- |
 | [ats](global/ats/SKILL.md) | Scripted 0–100 ATS resume score + optional recruiter-grade review, verdict, and before/after rewrite plan | `/ats` or natural prompt | — |
+| [build-install](global/build-install/SKILL.md) | Build all release/debug APKs and Desktop MSI/MSIX packages first, install across Samsung, Mi 11X Pro (MIUI), and Windows Desktop, and verify first-screen opening | `/build-install` or `$build-install` | — |
 | [cross-delegate](global/cross-delegate/SKILL.md) | Multi-provider Plan → Implement → Review orchestration in T3 Code across Antigravity, Claude CLI, Codex, OpenCode, OpenClaw, and Ollama, with M3E settings & savings console ([README](global/cross-delegate/README.md)) | `cross-delegate-ui` | `~/.agent-workflow/`, `~/.agents/cross-delegate.json`, `agent-workflow` plugin |
 | [headless-emulator](global/headless-emulator/SKILL.md) | Android emulators with no window, viewed in a browser tab | `emu up/shot/web/down/idle` | `~/.headless-emu/emu` |
 | [local-model](global/local-model/SKILL.md) | Local Ollama model for verdicts on long output, search by meaning, file ranking, diff checks. Also ships the `token-saver` plugin for Claude Code + Antigravity ([README](global/local-model/README.md)) | `lm-ask`, `jgl`, `lm-rank`, `lm-diffcheck`, `lm-savings` | `~/.local-model/`, `token-saver` plugin |
