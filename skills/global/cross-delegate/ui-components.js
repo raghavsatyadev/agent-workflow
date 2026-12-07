@@ -63,19 +63,20 @@ export function initTheme(btnId) {
       return;
     }
     const r = btn.getBoundingClientRect();
-    const vv = window.visualViewport;
-    const x = Math.round((e.clientX || (r.left + r.width / 2)) + (vv ? vv.offsetLeft : 0));
-    const y = Math.round((e.clientY || (r.top + r.height / 2)) + (vv ? vv.offsetTop : 0));
+    const x = Math.round(r.left + r.width / 2);
+    const y = Math.round(r.top + r.height / 2);
     const viewW = Math.max(window.innerWidth, document.documentElement.clientWidth);
     const viewH = Math.max(window.innerHeight, document.documentElement.clientHeight);
     const endR = Math.ceil(Math.hypot(Math.max(x, viewW - x), Math.max(y, viewH - y)));
+    let st = document.getElementById("vt-origin");
+    if (!st) {
+      st = document.createElement("style");
+      st.id = "vt-origin";
+      document.head.appendChild(st);
+    }
+    st.textContent = `@keyframes cd-theme-reveal{from{clip-path:circle(0px at ${x}px ${y}px)}to{clip-path:circle(${endR}px at ${x}px ${y}px)}}::view-transition-new(root){clip-path:circle(0px at ${x}px ${y}px);animation:cd-theme-reveal 500ms cubic-bezier(0.4,0,0.2,1) both}`;
     const vt = document.startViewTransition(() => apply(next));
-    vt.ready.then(() => {
-      document.documentElement.animate(
-        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endR}px at ${x}px ${y}px)`] },
-        { duration: 500, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "both", pseudoElement: "::view-transition-new(root)" }
-      );
-    }).catch(() => {});
+    vt.finished.catch(() => {}).then(() => { const el = document.getElementById("vt-origin"); if (el) el.remove(); });
   });
 }
 

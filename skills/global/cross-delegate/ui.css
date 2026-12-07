@@ -437,10 +437,20 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
   .stage-arrow { display: none; }
   .prov-settings, .limit-row { grid-template-columns: 1fr; }
 }
+::view-transition-group(root),
+::view-transition-image-pair(root),
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
   mix-blend-mode: normal;
+  height: 100%;
+  width: 100%;
+  object-fit: none;
+  object-position: top;
+  overflow: clip;
 }
 ::view-transition-old(root) { z-index: 1; }
 ::view-transition-new(root) { z-index: 9999; }
