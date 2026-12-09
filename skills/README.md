@@ -19,6 +19,8 @@ Each skill is a folder with a `SKILL.md`. Skills are symlinks, so an edit here i
 | [local-model](global/local-model/SKILL.md) | Local Ollama model for verdicts on long output, search by meaning, file ranking, diff checks. Also ships the `token-saver` plugin for Claude Code + Antigravity ([README](global/local-model/README.md)) | `lm-ask`, `jgl`, `lm-rank`, `lm-diffcheck`, `lm-savings` | `~/.local-model/`, `token-saver` plugin |
 | [readme-craft](global/readme-craft/SKILL.md) | Plain, human-readable GitHub READMEs with zero AI jargon/tells, normalized uniform screenshot grids, and visual layout checks | — | — |
 | [ui-design-taste](global/ui-design-taste/SKILL.md) | Visual design taste, OKLCH colour harmony, expressive typography pairing, anti-AI-slop rules, desktop/mobile adaptive ergonomics, and unanchored visual critique | — | — |
+| [web-review](global/web-review/SKILL.md) | Offline website code review (HTML/CSS/JS/TS) across fluid zero-overflow layout, WCAG 2.2 AA, motion/touch, contrast, Core Web Vitals, SEO/security, and content restraint, with terse `P0`/`P1`/`P2`/`Nit` + `file:line` findings and a 2-pass fix/verify flow | — | — |
+| [web-visual-qa](global/web-visual-qa/SKILL.md) | Rendered website QA: Playwright multi-viewport plus real mobile Chrome (`adb reverse`), viewport × font-scale × theme matrix, true overflow/sticky audit, pixel-contrast over imagery, runtime/interaction audit, optional Lighthouse gate | — | — |
 
 A folder with its own `install.sh` also gets tool shims (one-line launchers that run the repo files)
 in `~/.<tool>`. **Add one:** `skills/global/<name>/SKILL.md` (plus optional `install.sh`), then
