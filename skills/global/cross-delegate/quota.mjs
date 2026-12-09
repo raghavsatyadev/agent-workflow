@@ -184,8 +184,11 @@ function parseAgyUsageJson(parsed) {
 
 function fetchAgyQuotaJson(timeoutMs = 8000) {
   const cleanEnv = { ...process.env };
+  const dummySsh = Boolean(cleanEnv.ANTIGRAVITY_AGENT) || /^(127\.0\.0\.1|::1)\s/.test(cleanEnv.SSH_CONNECTION || "");
   for (const k of Object.keys(cleanEnv)) {
-    if (/^(ANTIGRAVITY_|AGY_|GEMINI_HOME)/.test(k)) delete cleanEnv[k];
+    if (/^(ANTIGRAVITY_|AGY_|GEMINI_HOME)/.test(k) || (dummySsh && /^SSH_(CONNECTION|CLIENT|TTY)$/.test(k))) {
+      delete cleanEnv[k];
+    }
   }
   return new Promise((resolve) => {
     execFile("agy", ["usage", "--json"], { timeout: timeoutMs, windowsHide: true, env: cleanEnv }, (err, stdout) => {
