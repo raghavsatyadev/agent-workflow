@@ -72,6 +72,11 @@ Run the quota & health check before delegating:
 node ~/.agent-workflow/quota.mjs check <leadProvider> <targetProvider> <targetModel>
 ```
 
+**Quota sources:** `quota.mjs` reads only local data and keeps the newest reading per provider: T3 Code's
+provider caches (`~/.t3/caches/*.json`), the official `agy usage --json` CLI, `~/.claude/quota.env` and Codex
+session logs. Claude needs zero network calls and zero credential access. A stale reading is flagged
+(`stale: true`) and an expired stale window reports `remainingPct: null`, never a fake `100`.
+
 **Plan types:** respect `quota.providerPlans` in `~/.agents/cross-delegate.json` — `windowed` (e.g.
 5-hour / 7-day rolling limits), `none` (no 5h window), and `unlimited` (local GPU like Ollama —
 never triggers quota warnings). Whenever a delegate succeeds or fails/hangs/returns 429, record it:
@@ -80,14 +85,14 @@ never triggers quota warnings). Whenever a delegate succeeds or fails/hangs/retu
 **Always present choices using your host's native questions UI** (`ask_question` in Antigravity/T3 Code,
 `AskUserQuestion` in Claude Code, or the native interactive prompt UI in OpenCode / OpenClaw):
 
-1. **`status: "implementer_low"`** (implementer remaining `< minRemainingPct`, default `10%`, while lead or another healthy/unlimited provider is available):
+1. **`status: "implementer_low"`** (implementer remaining `<= minRemainingPct`, default `10%`, while lead or another healthy/unlimited provider is available):
    - Ask the user via native questions UI to pick:
      1. Switch implementer to a healthy/unlimited alternative (list `alternatives`, including local Ollama if online)
      2. Implement directly using the Planner/Reviewer's own provider (`leadProvider`)
      3. Pause all work and save progress to `.agents/PLAN.md` (`plan-keeper`)
      4. Continue anyway with the current implementer
    - If the user skips or does not choose a provider, **pause all work** and update `.agents/PLAN.md` via `plan-keeper`.
-2. **`status: "both_low"`** (both lead and implementer remaining `< minRemainingPct`):
+2. **`status: "both_low"`** (both lead and implementer remaining `<= minRemainingPct`):
    - Intimate the user (include remaining % and reset times if known) and **update `.agents/PLAN.md` via `plan-keeper` immediately** so progress is safe.
    - Ask via native questions UI: **(Recommended) Pause all work until reset**, **Switch to an unlimited/healthy provider (e.g. Ollama)**, or **Continue anyway**.
    - **If the user insists on continuing, allow them.**

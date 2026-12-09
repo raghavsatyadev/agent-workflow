@@ -10,8 +10,11 @@ const CLAUDE_QUOTA_ENV = process.env.PLAN_KEEPER_QUOTA_FILE || path.join(os.home
 const CODEX_SESSIONS_DIR = path.join(os.homedir(), ".codex", "sessions");
 const QUOTA_STATE_PATH = path.join(os.homedir(), ".agents", "cross-delegate-quota.json");
 const HEALTH_STATE_PATH = path.join(os.homedir(), ".agents", "cross-delegate-health.json");
+const T3_CACHES_DIR = process.env.T3_CACHES_DIR || path.join(os.homedir(), ".t3", "caches");
 const STALE_SECONDS = 900;
 const MIN_POLL_MS = 300_000; // never poll faster than 5 minutes
+// Conservative remaining-% rounding shared by every source (never overstate headroom).
+const floorPct = (v) => Math.max(0, Math.min(100, Math.floor(v + 1e-9)));
 
 function readJsonSafe(filePath, fallback = {}) {
   try {
@@ -27,7 +30,71 @@ function writeJsonSafe(filePath, data) {
   fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + "\n", "utf8");
 }
 
-function readClaudeQuotaEnv() {
+function pickTightest(buckets) {
+  const numeric = (buckets || []).filter((b) => typeof b.remainingPct === "number");
+  return numeric.length ? numeric.reduce((a, b) => (b.remainingPct < a.remainingPct ? b : a), numeric[0]) : null;
+}
+
+// An elapsed window: a stale snapshot cannot prove it is healthy, so never fabricate 100% from it.
+function elapsedBucket(base, stale) {
+  return stale
+    ? { ...base, remainingPct: null, resetsAt: null, expiredStale: true }
+    : { ...base, remainingPct: 100, resetsAt: null, resetElapsed: true };
+}
+
+// Passive read of T3 Code's local provider cache (~/.t3/caches/<provider>.json). No network, no credentials.
+function readT3CacheQuota(providerId, now = Date.now()) {
+  try {
+    const filePath = path.join(T3_CACHES_DIR, `${providerId}.json`);
+    if (!fs.existsSync(filePath)) return null;
+    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    const all = parsed?.usageLimits?.windows;
+    if (!Array.isArray(all) || !all.length) return null;
+    const parsedAt = Date.parse(parsed?.usageLimits?.checkedAt || parsed?.checkedAt || "");
+    const checkedAt = Number.isFinite(parsedAt) ? parsedAt : fs.statSync(filePath).mtimeMs;
+    let windows = all.filter((w) => w && typeof w.usedPercent === "number" && Number.isFinite(w.usedPercent));
+    if (providerId === "antigravity") {
+      // Unused 3p-* windows must not distort Gemini quota (matches parseAgyUsageJson).
+      const gemini = windows.filter((w) => /^gemini-/i.test(w.id || "") || /gemini/i.test(w.label || ""));
+      if (gemini.length) windows = gemini;
+    }
+    if (!windows.length) return null;
+    const stale = (now - checkedAt) > STALE_SECONDS * 1000;
+    const buckets = windows
+      .map((w) => {
+        const is5h = w.kind === "session" || /5-?h|five_hour/i.test(w.id || w.label || "");
+        const is7d = w.kind === "weekly" || /week|seven_day/i.test(w.id || w.label || "");
+        const base = {
+          id: w.id || w.label,
+          label: is5h ? "5-hour" : is7d ? "Weekly" : (w.label || w.id || "Window"),
+          order: is5h ? 0 : is7d ? 1 : 2
+        };
+        const resetMs = w.resetsAt ? Date.parse(w.resetsAt) : NaN;
+        if (Number.isFinite(resetMs) && resetMs <= now) return elapsedBucket(base, stale);
+        return {
+          ...base,
+          remainingPct: floorPct(100 - w.usedPercent),
+          resetsAt: w.resetsAt || null
+        };
+      })
+      .sort((a, b) => a.order - b.order);
+    const tightest = pickTightest(buckets);
+    return {
+      remainingPct: tightest ? tightest.remainingPct : null,
+      usedPct: tightest ? 100 - tightest.remainingPct : null,
+      resetsAt: tightest ? tightest.resetsAt : null,
+      buckets,
+      updatedAt: checkedAt,
+      fetchedAt: checkedAt,
+      stale,
+      source: "t3-cache"
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readClaudeQuotaEnv(now = Date.now()) {
   try {
     if (!fs.existsSync(CLAUDE_QUOTA_ENV)) return null;
     const raw = fs.readFileSync(CLAUDE_QUOTA_ENV, "utf8");
@@ -36,7 +103,7 @@ function readClaudeQuotaEnv() {
       const m = line.match(/^(\w+)=(.*)$/);
       if (m) kv[m[1]] = m[2].trim();
     }
-    const now = Math.floor(Date.now() / 1000);
+    const nowS = Math.floor(now / 1000);
     const updated = Number(kv.QUOTA_UPDATED || 0);
     const resets = Number(kv.QUOTA_RESETS || 0);
     const used5h = kv.QUOTA_PCT !== undefined && kv.QUOTA_PCT !== "" ? Number(kv.QUOTA_PCT) : null;
@@ -44,36 +111,33 @@ function readClaudeQuotaEnv() {
     if (used5h === null || !Number.isFinite(used5h)) return null;
     const has7d = used7d !== null && Number.isFinite(used7d);
     const weekResets = Number(kv.QUOTA_WEEK_RESETS || 0);
-    const reset5h = resets > 0 && now >= resets;
-    const reset7d = weekResets > 0 && now >= weekResets;
-    const eff5h = reset5h ? 0 : used5h;
-    const eff7d = has7d ? (reset7d ? 0 : used7d) : null;
-    const stale = updated > 0 && (now - updated) > STALE_SECONDS;
-    const worstUsed = eff7d !== null ? Math.max(eff5h, eff7d) : eff5h;
-    const buckets = [
-      {
-        id: "claude-5h",
-        label: "5-hour",
-        remainingPct: Math.max(0, 100 - eff5h),
-        resetsAt: !reset5h && resets ? new Date(resets * 1000).toISOString() : null
-      }
-    ];
-    if (eff7d !== null) {
-      buckets.push({
-        id: "claude-weekly",
-        label: "Weekly",
-        remainingPct: Math.max(0, 100 - eff7d),
-        resetsAt: !reset7d && weekResets ? new Date(weekResets * 1000).toISOString() : null
-      });
-    }
-    const tightest = buckets.reduce((a, b) => (b.remainingPct < a.remainingPct ? b : a), buckets[0]);
+    // Keep the file's real timestamp: never stamp "now" onto an old reading.
+    const updatedAt = updated > 0 ? updated * 1000 : fs.statSync(CLAUDE_QUOTA_ENV).mtimeMs;
+    const stale = (now - updatedAt) > STALE_SECONDS * 1000;
+    const reset5h = resets > 0 && nowS >= resets;
+    const reset7d = weekResets > 0 && nowS >= weekResets;
+    const mk = (id, label, used, resetEpoch, elapsed, order) => {
+      const base = { id, label, order };
+      if (elapsed) return elapsedBucket(base, stale);
+      return {
+        ...base,
+        remainingPct: floorPct(100 - used),
+        resetsAt: resetEpoch ? new Date(resetEpoch * 1000).toISOString() : null
+      };
+    };
+    const buckets = [mk("claude-5h", "5-hour", used5h, resets, reset5h, 0)];
+    if (has7d) buckets.push(mk("claude-weekly", "Weekly", used7d, weekResets, reset7d, 1));
+    const tightest = pickTightest(buckets);
+    const usedOf = (b) => (typeof b.remainingPct === "number" ? 100 - b.remainingPct : null);
     return {
-      remainingPct: Math.max(0, 100 - worstUsed),
-      usedPct: worstUsed,
-      used5hPct: eff5h,
-      used7dPct: eff7d,
-      resetsAt: tightest.resetsAt,
+      remainingPct: tightest ? tightest.remainingPct : null,
+      usedPct: tightest ? 100 - tightest.remainingPct : null,
+      used5hPct: usedOf(buckets[0]),
+      used7dPct: has7d ? usedOf(buckets[1]) : null,
+      resetsAt: tightest ? tightest.resetsAt : null,
       buckets,
+      updatedAt,
+      fetchedAt: updatedAt,
       stale,
       source: reset5h && !has7d ? "claude-quota-env-reset" : "claude-quota-env"
     };
@@ -93,7 +157,7 @@ function parseAgyUsageJson(parsed) {
           id: b.id || b.window,
           label: b.window === "5h" ? "5-hour" : b.window === "weekly" ? "Weekly" : (b.name || b.window),
           order: b.window === "5h" ? 0 : b.window === "weekly" ? 1 : 2,
-          remainingPct: Math.max(0, Math.min(100, Math.round(b.remaining_fraction * 100))),
+          remainingPct: floorPct(b.remaining_fraction * 100),
           resetsAt: b.reset_time || null
         }))
         .sort((a, b) => a.order - b.order);
@@ -112,7 +176,7 @@ function parseAgyUsageJson(parsed) {
   );
   if (typeof pct !== "number" || !Number.isFinite(pct)) return null;
   return {
-    remainingPct: Math.max(0, Math.min(100, Math.round(pct))),
+    remainingPct: floorPct(pct),
     resetsAt: parsed.resetsAt || parsed.resets_at || null,
     source: "agy-usage-json"
   };
@@ -135,7 +199,7 @@ function fetchAgyQuotaJson(timeoutMs = 8000) {
   });
 }
 
-function readCodexSessionQuota() {
+function readCodexSessionQuota(now = Date.now()) {
   try {
     if (!fs.existsSync(CODEX_SESSIONS_DIR)) return null;
     // Find the most recently modified .jsonl session log (passive local read, zero network calls)
@@ -162,24 +226,28 @@ function readCodexSessionQuota() {
         const p = rl?.primary;
         if (p && typeof p.used_percent === "number") {
           const s = rl?.secondary;
-          const worstUsed = s && typeof s.used_percent === "number" ? Math.max(p.used_percent, s.used_percent) : p.used_percent;
-          const resetsAt = typeof p.resets_in_seconds === "number" ? new Date(latest.mt + p.resets_in_seconds * 1000).toISOString() : null;
-          if (resetsAt && Date.parse(resetsAt) <= Date.now()) {
-            return { remainingPct: 100, usedPct: 0, resetsAt: null, stale: false, source: "codex-session-reset" };
-          }
-          const buckets = [
-            { id: "codex-5h", label: "5-hour", remainingPct: Math.max(0, Math.round(100 - p.used_percent)), resetsAt }
-          ];
-          if (s && typeof s.used_percent === "number") {
-            const sReset = typeof s.resets_in_seconds === "number" ? new Date(latest.mt + s.resets_in_seconds * 1000).toISOString() : null;
-            buckets.push({ id: "codex-weekly", label: "Weekly", remainingPct: Math.max(0, Math.round(100 - s.used_percent)), resetsAt: sReset });
-          }
+          const stale = (now - latest.mt) > STALE_SECONDS * 1000;
+          const mk = (id, label, order, w) => {
+            const resetMs = typeof w.resets_in_seconds === "number" ? latest.mt + w.resets_in_seconds * 1000 : null;
+            const base = { id, label, order };
+            if (resetMs !== null && resetMs <= now) return elapsedBucket(base, stale);
+            return {
+              ...base,
+              remainingPct: floorPct(100 - w.used_percent),
+              resetsAt: resetMs !== null ? new Date(resetMs).toISOString() : null
+            };
+          };
+          const buckets = [mk("codex-5h", "5-hour", 0, p)];
+          if (s && typeof s.used_percent === "number") buckets.push(mk("codex-weekly", "Weekly", 1, s));
+          const tightest = pickTightest(buckets);
           return {
-            remainingPct: Math.max(0, Math.round(100 - worstUsed)),
-            usedPct: Math.round(worstUsed),
-            resetsAt,
+            remainingPct: tightest ? tightest.remainingPct : null,
+            usedPct: tightest ? 100 - tightest.remainingPct : null,
+            resetsAt: tightest ? tightest.resetsAt : null,
             buckets,
-            stale: (Date.now() - latest.mt) > STALE_SECONDS * 1000,
+            updatedAt: latest.mt,
+            fetchedAt: latest.mt,
+            stale,
             source: "codex-session-log"
           };
         }
@@ -191,41 +259,59 @@ function readCodexSessionQuota() {
   }
 }
 
-function normalizeSavedBuckets(entry, now) {
+function normalizeSavedBuckets(entry, now, stale) {
   if (!Array.isArray(entry.buckets) || !entry.buckets.length) return null;
   return entry.buckets.map((b) => {
-    const expired = b.resetsAt && Date.parse(b.resetsAt) <= now;
-    return expired ? { ...b, remainingPct: 100, resetsAt: null, resetElapsed: true } : b;
+    const expired = Boolean((b.resetElapsed && stale) || (b.resetsAt && Date.parse(b.resetsAt) <= now));
+    return expired ? elapsedBucket(b, stale) : b;
   });
 }
 
 function buildFromSaved(id, meta, planType, entry, now) {
-  if (!entry || typeof entry.remainingPct !== "number") return null;
-  const buckets = normalizeSavedBuckets(entry, now);
-  let remainingPct = entry.remainingPct;
+  if (!entry) return null;
+  const hasBuckets = Array.isArray(entry.buckets) && entry.buckets.length > 0;
+  if (typeof entry.remainingPct !== "number" && !hasBuckets) return null;
+  const fetchedAt = entry.fetchedAt || entry.updatedAt || null;
+  const stale = fetchedAt ? (now - fetchedAt) > STALE_SECONDS * 1000 : true;
+  const buckets = normalizeSavedBuckets(entry, now, stale);
+  let remainingPct = typeof entry.remainingPct === "number" ? entry.remainingPct : null;
   let resetsAt = entry.resetsAt || null;
   if (buckets && buckets.length) {
-    const tightest = buckets.reduce((a, b) => (b.remainingPct < a.remainingPct ? b : a), buckets[0]);
-    remainingPct = tightest.remainingPct;
-    resetsAt = tightest.resetsAt || null;
+    // All buckets expired-and-stale: surface null (stale) rather than silently hiding the provider.
+    const tightest = pickTightest(buckets);
+    remainingPct = tightest ? tightest.remainingPct : null;
+    resetsAt = tightest ? tightest.resetsAt : null;
   } else if (resetsAt && Date.parse(resetsAt) <= now) {
-    remainingPct = 100;
+    remainingPct = stale ? null : 100;
     resetsAt = null;
   }
-  const fetchedAt = entry.fetchedAt || entry.updatedAt || null;
   return {
     provider: id,
     label: meta.label,
     planType,
     remainingPct,
-    usedPct: 100 - remainingPct,
+    usedPct: remainingPct === null ? null : 100 - remainingPct,
+    ...(entry.used5hPct !== undefined ? { used5hPct: entry.used5hPct } : {}),
+    ...(entry.used7dPct !== undefined ? { used7dPct: entry.used7dPct } : {}),
     resetsAt,
     buckets,
     fetchedAt,
-    cached: true,
-    stale: fetchedAt ? (now - fetchedAt) > STALE_SECONDS * 1000 : false,
+    updatedAt: entry.updatedAt || fetchedAt,
+    cached: !entry.live,
+    stale,
     source: entry.source || "cached"
   };
+}
+
+// Candidate ordering: newest reading wins; on a tie prefer live CLI > t3-cache > local files > saved.
+const ORIGIN_RANK = { live: 0, t3: 1, local: 2, saved: 3 };
+const candidateTime = (c) => c.updatedAt || c.fetchedAt || 0;
+
+function pickCandidate(cands) {
+  return [...cands].sort((a, b) =>
+    candidateTime(b) - candidateTime(a)
+    || ORIGIN_RANK[a.origin] - ORIGIN_RANK[b.origin]
+  )[0] || null;
 }
 
 export async function getQuotaSnapshot({ force = false } = {}) {
@@ -237,6 +323,7 @@ export async function getQuotaSnapshot({ force = false } = {}) {
   const now = Date.now();
   const out = {};
   let savedDirty = false;
+  let liveAgyCandidate = null;
 
   const pollMin = Math.max(5, Number(cfg.quota?.pollIntervalMinutes ?? 10));
   if ((plans.antigravity || "windowed") === "windowed") {
@@ -250,8 +337,7 @@ export async function getQuotaSnapshot({ force = false } = {}) {
     if (!agyFresh) {
       const liveAgy = await fetchAgyQuotaJson();
       if (liveAgy) {
-        saved.antigravity = { ...liveAgy, fetchedAt: now, updatedAt: now, lastAttemptAt: now };
-        savedDirty = true;
+        liveAgyCandidate = { ...liveAgy, fetchedAt: now, updatedAt: now, lastAttemptAt: now, origin: "live", live: true };
       } else {
         // Record attempt timestamp without overwriting the last good fetchedAt/values.
         saved.antigravity = { ...(prevAgy || {}), lastAttemptAt: now };
@@ -275,27 +361,33 @@ export async function getQuotaSnapshot({ force = false } = {}) {
       continue;
     }
 
-    if (id === "claudeAgent") {
-      const cq = readClaudeQuotaEnv();
-      if (cq) {
-        saved[id] = { ...cq, fetchedAt: now, updatedAt: now };
-        savedDirty = true;
-        out[id] = { provider: id, label: meta.label, planType, fetchedAt: now, ...cq };
-        continue;
-      }
+    // Collect every source's reading; the newest wins. Sources keep their true timestamps, so a
+    // manual `record` (stamped now) is never clobbered by an older file and staleness stays truthful.
+    const cands = [];
+    const prev = saved[id];
+    // Local files (claude env, codex log) are re-read live with true timestamps; a legacy saved copy must not outrank t3-cache.
+    const LIVE_LOCAL_SOURCES = ["claude-quota-env", "claude-quota-env-reset", "codex-session-log"];
+    if (prev && (prev.fetchedAt || prev.updatedAt) && !LIVE_LOCAL_SOURCES.includes(prev.source)
+      && (typeof prev.remainingPct === "number" || (Array.isArray(prev.buckets) && prev.buckets.length > 0))) {
+      cands.push({ ...prev, origin: "saved" });
     }
+    const addLocal = (origin, c) => { if (c) cands.push({ ...c, origin, live: true }); };
+    addLocal("t3", readT3CacheQuota(id, now));
+    if (id === "antigravity" && liveAgyCandidate) cands.push(liveAgyCandidate);
+    if (id === "claudeAgent") addLocal("local", readClaudeQuotaEnv(now));
+    if (id === "codex") addLocal("local", readCodexSessionQuota(now));
 
-    if (id === "codex") {
-      const cx = readCodexSessionQuota();
-      if (cx) {
-        saved[id] = { ...cx, fetchedAt: now, updatedAt: now };
-        savedDirty = true;
-        out[id] = { provider: id, label: meta.label, planType, fetchedAt: now, ...cx };
-        continue;
+    const winner = pickCandidate(cands);
+    if (winner && winner.origin !== "saved") {
+      const { origin, live, stale, cached, ...persist } = winner;
+      if (id === "antigravity") {
+        const attempt = Math.max(winner.lastAttemptAt || 0, prev?.lastAttemptAt || 0);
+        if (attempt) persist.lastAttemptAt = attempt;
       }
+      saved[id] = persist;
+      savedDirty = true;
     }
-
-    const fromSaved = buildFromSaved(id, meta, planType, saved[id], now);
+    const fromSaved = winner ? buildFromSaved(id, meta, planType, winner, now) : null;
     if (fromSaved) {
       out[id] = fromSaved;
     } else {
@@ -352,7 +444,7 @@ export async function checkRoute(leadProvider, targetProvider, targetModel = "")
   const lead = snap.providers[leadProvider] || { provider: leadProvider, remainingPct: null, planType: "unknown" };
   const target = snap.providers[targetProvider] || { provider: targetProvider, remainingPct: null, planType: "unknown" };
 
-  const isLow = (p) => p.planType === "windowed" && typeof p.remainingPct === "number" && p.remainingPct < threshold;
+  const isLow = (p) => p.planType === "windowed" && typeof p.remainingPct === "number" && p.remainingPct <= threshold;
   const leadLow = isLow(lead);
   const targetLow = isLow(target);
 

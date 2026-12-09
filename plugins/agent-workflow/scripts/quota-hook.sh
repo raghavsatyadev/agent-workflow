@@ -3,7 +3,9 @@
 # Usage: quota-hook.sh <post|prompt|stop>   (PostToolUse, UserPromptSubmit, Stop)
 # When the 5-hour plan limit passes PLAN_KEEPER_QUOTA_HANDOFF (90%) and again PLAN_KEEPER_QUOTA_FINAL
 # (95%), each working session is told once to write its handoff to PLAN.md and wind down cleanly.
-# Quota comes from ~/.claude/quota.env (written by quota-statusline.sh or quota-statusline.ps1).
+# Quota comes from ~/.claude/quota.env (written by quota-statusline.sh or quota-statusline.ps1) and from
+# T3 Code's local cache ~/.t3/caches/claudeAgent.json (passive file read; no network, no credentials).
+# The fresher source wins; the 5-hour and weekly windows are both checked and the tighter one is used.
 # In desktop sessions (no status line) one working session at a time is asked, at most every 10 minutes,
 # to call the app's get_usage tool and save the result with: quota-hook.sh save <percentUsed> <resetsAt>.
 # Needs bash + sed/grep.
@@ -32,7 +34,8 @@ STATE="$HOME/.claude/quota-handoff"
 AT1="${PLAN_KEEPER_QUOTA_HANDOFF:-90}"
 AT2="${PLAN_KEEPER_QUOTA_FINAL:-95}"
 BACKSTOP="${PLAN_KEEPER_QUOTA_BACKSTOP:-15}"   # tool calls allowed after the final notice; 0 = never force a stop
-STALE=600                                      # ignore quota data older than this (seconds)
+STALE=900                                      # ignore quota data older than this (seconds)
+T3CACHE="${T3_CACHES_DIR:-$HOME/.t3/caches}/claudeAgent.json"
 ASK_EVERY=600                                  # get_usage request: at most once per this many seconds
 NOW="$(date +%s)"
 SELF="$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })/quota-hook.sh"
@@ -59,8 +62,41 @@ json_true() { printf '%s' "$INPUT" | grep -Eq "\"$1\"[[:space:]]*:[[:space:]]*tr
 json_str() { printf '%s' "$INPUT" | sed -nE 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -n 1; }
 esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
-load() { QUOTA_PCT=""; QUOTA_RESETS=""; QUOTA_UPDATED=0
-  [ -f "$CACHE" ] && . "$CACHE" 2>/dev/null; }
+# Prints "checkedAt|fiveHourUsed|fiveHourResets|weeklyUsed|weeklyResets" (epoch seconds, % rounded up) from the T3 cache.
+t3_read() { local p="$T3CACHE"
+  command -v cygpath >/dev/null 2>&1 && p="$(cygpath -w "$p")"   # Windows node.exe cannot read Git Bash /c/... paths
+  node -e '
+try {
+  const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), u = j.usageLimits || {};
+  const t = Math.floor(Date.parse(u.checkedAt || j.checkedAt || "") / 1000);
+  if (!(t > 0) || !Array.isArray(u.windows)) process.exit(0);
+  const f = (id, kind) => { const w = u.windows.find((x) => x && (x.id === id || x.kind === kind) && typeof x.usedPercent === "number");
+    return w ? [Math.ceil(w.usedPercent), Math.floor(Date.parse(w.resetsAt) / 1000) || ""] : ["", ""]; };
+  const a = f("five_hour", "session"), b = f("seven_day", "weekly");
+  console.log([t, a[0], a[1], b[0], b[1]].join("|"));
+} catch {}' "$p" 2>/dev/null; }
+
+# Loads both sources into P5/R5 (5-hour used %, reset epoch), PW/RW (weekly) and UPD (epoch of the reading); fresher source wins.
+load() { QUOTA_PCT=""; QUOTA_RESETS=""; QUOTA_UPDATED=0; QUOTA_WEEK_PCT=""; QUOTA_WEEK_RESETS=""
+  [ -f "$CACHE" ] && . "$CACHE" 2>/dev/null
+  P5="${QUOTA_PCT%%.*}"; R5="${QUOTA_RESETS%%.*}"; PW="${QUOTA_WEEK_PCT%%.*}"; RW="${QUOTA_WEEK_RESETS%%.*}"; UPD="${QUOTA_UPDATED:-0}"
+  UPD="${UPD%$'\r'}"; case "$UPD" in ''|*[!0-9]*) UPD=0 ;; esac
+  if [ -f "$T3CACHE" ] && command -v node >/dev/null 2>&1; then
+    IFS='|' read -r T3U T3P5 T3R5 T3PW T3RW <<EOF
+$(t3_read)
+EOF
+    case "$T3U" in ''|*[!0-9]*) ;; *) [ "$T3U" -gt "${UPD:-0}" ] && { UPD="$T3U"; P5="$T3P5"; R5="$T3R5"; PW="$T3PW"; RW="$T3RW"; } ;; esac
+  fi
+}
+
+# consider <id> <label> <usedPct> <resetsEpoch>: keep the tightest non-expired window as WIN_*.
+consider() {
+  case "$3" in ''|*[!0-9]*) return ;; esac
+  case "$4" in ''|*[!0-9]*) return ;; esac
+  [ "$4" -gt "$NOW" ] || return
+  [ -z "$WIN_ID" ] || [ "$3" -gt "$WIN_PCT" ] || return
+  WIN_ID="$1"; WIN_LABEL="$2"; WIN_PCT="$3"; WIN_RESETS="$4"
+}
 
 emit() { case "$HOOK" in
   post)   printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"%s"}}
@@ -84,14 +120,18 @@ ask() {
 }
 
 load
-if [ -z "$QUOTA_PCT" ] || [ -z "$QUOTA_RESETS" ] || [ $((NOW - ${QUOTA_UPDATED:-0})) -ge $STALE ]   || [ "$NOW" -ge "$QUOTA_RESETS" ]; then ask; exit 0; fi        # missing, stale or window reset
-TIER=0; [ "$QUOTA_PCT" -ge "$AT1" ] && TIER=1; [ "$QUOTA_PCT" -ge "$AT2" ] && TIER=2
+WIN_ID=""; WIN_LABEL=""; WIN_PCT=0; WIN_RESETS=0
+case "$UPD" in ''|*[!0-9]*) UPD=0 ;; esac
+if [ $((NOW - UPD)) -lt $STALE ]; then consider 5h 5-hour "$P5" "$R5"; consider 7d weekly "$PW" "$RW"; fi
+[ -n "$WIN_ID" ] || { ask; exit 0; }                              # missing, stale or every window reset
+TIER=0; [ "$WIN_PCT" -ge "$AT1" ] && TIER=1; [ "$WIN_PCT" -ge "$AT2" ] && TIER=2
 [ "$TIER" = 0 ] && exit 0
 
 SID="$(json_str session_id)"; SID="${SID:-nosession}"
 mkdir -p "$STATE" 2>/dev/null
-KEY="$STATE/$SID-$QUOTA_RESETS"                                  # markers reset with the window
-WHEN="$(date -d "@$QUOTA_RESETS" +%H:%M 2>/dev/null || date -r "$QUOTA_RESETS" +%H:%M 2>/dev/null)"
+KEY="$STATE/$SID-$WIN_ID-$WIN_RESETS"                            # 5-hour and weekly tracked apart; markers reset with the window
+FMT=%H:%M; [ "$WIN_ID" = 7d ] && FMT="%a %H:%M"
+WHEN="$(date -d "@$WIN_RESETS" +"$FMT" 2>/dev/null || date -r "$WIN_RESETS" +"$FMT" 2>/dev/null)"
 
 if [ -f "$KEY-$TIER" ]; then
   # Already told. Backstop: if a session keeps working long after the final notice, end its turn once.
@@ -100,16 +140,16 @@ if [ -f "$KEY-$TIER" ]; then
   [ "$N" -gt "$BACKSTOP" ] || exit 0
   : > "$KEY-stopped"
   printf '{"continue":false,"stopReason":"%s"}\n' \
-    "$(esc "quota-handoff: ${QUOTA_PCT}% of the 5-hour limit used; handoff written. Resume in a new session after $WHEN.")"
+    "$(esc "quota-handoff: ${WIN_PCT}% of the ${WIN_LABEL} limit used; handoff written. Resume in a new session after $WHEN.")"
   exit 0
 fi
 [ "$HOOK" = stop ] && json_true stop_hook_active && exit 0      # never block a stop twice in a row
 
 echo 0 > "$KEY-$TIER"; [ "$TIER" = 2 ] && echo 0 > "$KEY-1"     # 95% first: skip the 90% notice
 if [ "$TIER" = 1 ]; then
-  MSG="[quota-handoff] Claude plan usage is at ${QUOTA_PCT}% of the 5-hour limit (resets $WHEN). Before anything else, write a handoff so a new session can take over: update $PLAN with Now = what is in progress, each with the exact next action and the files it touches; half-done edits, uncommitted files and anything currently broken; Next = what remains, in order. Follow the plan-writing-rules: keep PLAN.md under 60 lines (Now items carry the resume state; no extra sections); append one line per finished item to ${PLAN%/PLAN.md}/HISTORY.md with a shell append, without reading it; put only open questions in ${PLAN%/PLAN.md}/DECISIONS.md and delete settled ones. If the Write or Edit tool refuses that path (worktree), write it with Bash. Then wind down: finish only the step you are in, start no new work, leave the code in a consistent state (or say in the plan what is broken), and end your turn with a two-line summary for the user."
+  MSG="[quota-handoff] Claude plan usage is at ${WIN_PCT}% of the ${WIN_LABEL} limit (resets $WHEN). Before anything else, write a handoff so a new session can take over: update $PLAN with Now = what is in progress, each with the exact next action and the files it touches; half-done edits, uncommitted files and anything currently broken; Next = what remains, in order. Follow the plan-writing-rules: keep PLAN.md under 60 lines (Now items carry the resume state; no extra sections); append one line per finished item to ${PLAN%/PLAN.md}/HISTORY.md with a shell append, without reading it; put only open questions in ${PLAN%/PLAN.md}/DECISIONS.md and delete settled ones. If the Write or Edit tool refuses that path (worktree), write it with Bash. Then wind down: finish only the step you are in, start no new work, leave the code in a consistent state (or say in the plan what is broken), and end your turn with a two-line summary for the user."
 else
-  MSG="[quota-handoff] Claude plan usage is at ${QUOTA_PCT}% of the 5-hour limit (resets $WHEN); it is nearly used up. Update the handoff in $PLAN with anything that changed since you last wrote it (write it with Bash if the Write tool refuses the path), then stop: do not start or continue other work, and end your turn with one line saying the handoff is saved."
+  MSG="[quota-handoff] Claude plan usage is at ${WIN_PCT}% of the ${WIN_LABEL} limit (resets $WHEN); it is nearly used up. Update the handoff in $PLAN with anything that changed since you last wrote it (write it with Bash if the Write tool refuses the path), then stop: do not start or continue other work, and end your turn with one line saying the handoff is saved."
 fi
 
 emit "$MSG"

@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const hook = process.argv[2] || "";
@@ -99,6 +100,101 @@ const planTouched = () => {
 };
 const inject = (text) => emit({ injectSteps: [{ systemMessage: { systemMessage: text } }] });
 
+// Passive Antigravity quota handoff: local files only (T3 Code cache + cross-delegate state), no network, no credentials.
+const QUOTA_STALE_MS = 900_000;
+const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
+
+function agyQuotaWindows(now) {
+  const home = os.homedir();
+  const cachePath = path.join(process.env.T3_CACHES_DIR || path.join(home, ".t3", "caches"), "antigravity.json");
+  const kind = (w) => {
+    const t = `${w.id || ""} ${w.label || ""}`;
+    return w.kind === "session" || /5-?h|five_hour/i.test(t) ? { id: "5h", label: "5-hour" }
+      : w.kind === "weekly" || /week|seven_day/i.test(t) ? { id: "7d", label: "weekly" }
+      : { id: String(w.id || "window"), label: String(w.label || "window") };
+  };
+  const sources = [];
+  const t3 = readJson(cachePath);
+  let all = (t3?.usageLimits?.windows || []).filter((w) => w && typeof w.usedPercent === "number" && Number.isFinite(w.usedPercent));
+  const gemini = all.filter((w) => /^gemini-/i.test(w.id || "") || /gemini/i.test(w.label || ""));
+  if (gemini.length) all = gemini;
+  if (all.length) {
+    let at = Date.parse(t3.usageLimits.checkedAt || t3.checkedAt || "");
+    if (!Number.isFinite(at)) { try { at = fs.statSync(cachePath).mtimeMs; } catch { at = 0; } }
+    sources.push({ at, wins: all.map((w) => ({ ...kind(w), used: Math.ceil(w.usedPercent), resets: Date.parse(w.resetsAt || "") })) });
+  }
+  const sv = readJson(path.join(home, ".agents", "cross-delegate-quota.json"))?.antigravity;
+  const svAt = Number(sv?.fetchedAt || sv?.updatedAt || 0);
+  if (svAt) {
+    // A manual `quota.mjs record antigravity <pct> <resetsAt>` has no buckets: treat it as the 5-hour window.
+    const svBuckets = Array.isArray(sv.buckets) && sv.buckets.length ? sv.buckets
+      : typeof sv.remainingPct === "number" && Number.isFinite(sv.remainingPct)
+        ? [{ id: "5h", label: "5-hour", remainingPct: sv.remainingPct, resetsAt: sv.resetsAt || null }] : [];
+    const wins = svBuckets
+      .filter((b) => b && typeof b.remainingPct === "number" && Number.isFinite(b.remainingPct))
+      .map((b) => {
+        const parsed = b.resetsAt ? Date.parse(b.resetsAt) : null;
+        return { ...kind({ id: b.id, label: b.label }), used: Math.ceil(100 - b.remainingPct), resets: b.resetsAt ? parsed : null };
+      })
+      .filter((w) => w.resets === null || (Number.isFinite(w.resets) && w.resets > now));
+    if (wins.length) sources.push({ at: svAt, wins });
+  }
+  const best = sources.sort((a, b) => b.at - a.at)[0];
+  if (!best || now - best.at > QUOTA_STALE_MS) return [];
+  return best.wins.filter((w) => w.resets === null || (Number.isFinite(w.resets) && w.resets > now));
+}
+
+// Returns a message to inject (pre-invocation) or a continue reason (stop), once per window and tier; else null.
+function checkAgyQuotaHandoff(hookName, input, planPath, histPath, decPath) {
+  if (process.env.PLAN_KEEPER_QUOTA === "0") return null;
+  const home = os.homedir();
+  const cfg = readJson(path.join(home, ".agents", "cross-delegate.json"))?.quota || {};
+  if (cfg.pauseWithPlanKeeper === false) return null;
+  if (cfg.providerPlans?.antigravity !== undefined && cfg.providerPlans.antigravity !== "windowed") return null;
+  const pk = {};
+  try {
+    for (const l of fs.readFileSync(path.join(home, ".plan-keeper.env"), "utf8").split(/\r?\n/)) {
+      const m = l.match(/^(PLAN_KEEPER_\w+)=(.*)$/);
+      if (m) pk[m[1]] = m[2].trim();
+    }
+  } catch {}
+  const num = (...vals) => { for (const v of vals) { if (v != null && String(v).trim() !== "" && Number.isFinite(Number(v))) return Number(v); } return null; };
+  const at1 = num(process.env.PLAN_KEEPER_QUOTA_HANDOFF, pk.PLAN_KEEPER_QUOTA_HANDOFF, cfg.handoffPct,
+    typeof cfg.minRemainingPct === "number" && Number.isFinite(cfg.minRemainingPct) ? 100 - cfg.minRemainingPct : undefined) ?? 90;
+  const at2 = num(process.env.PLAN_KEEPER_QUOTA_FINAL, pk.PLAN_KEEPER_QUOTA_FINAL, cfg.finalStopPct) ?? 95;
+  const now = Date.now();
+  const win = agyQuotaWindows(now).reduce((a, b) => (!a || b.used > a.used ? b : a), null);
+  if (!win || win.used < at1) return null;
+  const tier = win.used >= at2 ? 2 : 1;
+  const convId = String(input.conversationId || input.sessionId || "nosession").replace(/[^\w.-]/g, "_");
+  const markerDir = path.join(home, ".gemini", "quota-handoff");
+  const resetKey = Number.isFinite(win.resets) ? Math.floor(win.resets / 1000) : "manual";
+  const key = path.join(markerDir, `${convId}-${win.id.replace(/[^\w.-]/g, "_")}-${resetKey}`);
+  const marker = (name) => `${key}-${name}`;
+  const touch = (name) => { try { fs.mkdirSync(markerDir, { recursive: true }); fs.writeFileSync(marker(name), "0\n"); } catch {} };
+  const fmt = (p) => p.replace(/\\/g, "/");
+  const dflt = { hour: "2-digit", minute: "2-digit" };
+  const when = Number.isFinite(win.resets)
+    ? new Date(win.resets).toLocaleString("en-GB", win.id === "7d" ? { weekday: "short", ...dflt } : dflt)
+    : "next reset";
+  const head = `[quota-handoff] Antigravity (Gemini) usage is at ${win.used}% of the ${win.label} limit (resets ${when})`;
+  if (hookName === "pre-invocation") {
+    if (fs.existsSync(marker(String(tier)))) return null;
+    touch(String(tier));
+    if (tier === 2) touch("1");
+    return tier === 1
+      ? `${head}. Before anything else, write a handoff so a new session can take over: update ${fmt(planPath)} with Now = what is in progress, each with the exact next action and the files it touches (note half-done edits, uncommitted files and anything broken); Next = what remains, in order. Keep PLAN.md under 60 lines, append finished items as one line each to ${fmt(histPath)} with a shell append, and keep only open questions in ${fmt(decPath)}. Then wind down: finish only the step you are in, start no new work, and end your turn with a two-line summary.`
+      : `${head}; it is nearly used up. Update the handoff in ${fmt(planPath)} with anything that changed since you last wrote it, then stop: start or continue no other work and end your turn with one line saying the handoff is saved.`;
+  }
+  if (hookName === "stop") {
+    if (input.continuationActive || (input.terminationReason && input.terminationReason !== "NO_TOOL_CALL")) return null;
+    if (fs.existsSync(marker(`stop-${tier}`)) || planTouched()) return null;
+    touch(`stop-${tier}`);
+    return `${head}. Save the quota handoff in ${fmt(planPath)} now in ONE edit (Now = in-progress items with the exact next action and files; Next = what remains), then stop without further work.`;
+  }
+  return null;
+}
+
 if (hook === "session-start") {
   const parts = [];
   if (fs.existsSync(planPath)) {
@@ -145,8 +241,9 @@ if (hook === "session-start") {
 
 if (hook === "pre-invocation") {
   // Proto3 JSON omits 0: first invocation of a turn has invocationNum === 0 / undefined; >= 1 are tool follow-ups.
+  const quotaMsg = checkAgyQuotaHandoff("pre-invocation", input, planPath, histPath, decPath);
   if (Number(input.invocationNum || 0) >= 1) {
-    emit({});
+    if (quotaMsg) inject(quotaMsg); else emit({});
     process.exit(0);
   }
   if (inGit()) {
@@ -155,11 +252,17 @@ if (hook === "pre-invocation") {
       fs.writeFileSync(tstatePath, fingerprint() + "\n", "utf8");
     } catch {}
   }
-  inject(`[plan-keeper] Multi-step task: add/merge it into ${planPath.replace(/\\/g, "/")} first (skip quick ones).`);
+  const planMsg = `[plan-keeper] Multi-step task: add/merge it into ${planPath.replace(/\\/g, "/")} first (skip quick ones).`;
+  inject(quotaMsg ? `${quotaMsg}\n\n${planMsg}` : planMsg);
   process.exit(0);
 }
 
 if (hook === "stop") {
+  const quotaReason = checkAgyQuotaHandoff("stop", input, planPath, histPath, decPath);
+  if (quotaReason) {
+    emit({ decision: "continue", reason: quotaReason });
+    process.exit(0);
+  }
   if (input.continuationActive || (input.terminationReason && input.terminationReason !== "NO_TOOL_CALL")) {
     emit({});
     process.exit(0);

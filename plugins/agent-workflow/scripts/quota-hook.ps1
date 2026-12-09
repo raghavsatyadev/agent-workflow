@@ -1,6 +1,7 @@
 # plan-keeper quota handoff, PowerShell port of quota-hook.sh (Windows without Git Bash).
 # Usage: quota-hook.ps1 <post|prompt|stop>   (PostToolUse, UserPromptSubmit, Stop)
 # Same behaviour and files as quota-hook.sh: see that script for the full description.
+# Reads ~/.claude/quota.env and T3 Code's local ~/.t3/caches/claudeAgent.json (passive file reads, no network).
 param([string]$Hook, [string]$SavePct, [string]$SaveResets)
 $ErrorActionPreference = 'SilentlyContinue'
 if ($env:PLAN_KEEPER_QUOTA -eq '0') { exit 0 }
@@ -29,15 +30,23 @@ $state = "$home_/.claude/quota-handoff"
 $at1 = if ($env:PLAN_KEEPER_QUOTA_HANDOFF) { [int]$env:PLAN_KEEPER_QUOTA_HANDOFF } elseif ($pkCfg['PLAN_KEEPER_QUOTA_HANDOFF']) { [int]$pkCfg['PLAN_KEEPER_QUOTA_HANDOFF'] } else { 90 }
 $at2 = if ($env:PLAN_KEEPER_QUOTA_FINAL) { [int]$env:PLAN_KEEPER_QUOTA_FINAL } elseif ($pkCfg['PLAN_KEEPER_QUOTA_FINAL']) { [int]$pkCfg['PLAN_KEEPER_QUOTA_FINAL'] } else { 95 }
 $backstop = if ($env:PLAN_KEEPER_QUOTA_BACKSTOP) { [int]$env:PLAN_KEEPER_QUOTA_BACKSTOP } else { 15 }
-$stale = 600; $askEvery = 600
+$stale = 900; $askEvery = 600
+$t3Cache = if ($env:T3_CACHES_DIR) { "$($env:T3_CACHES_DIR)/claudeAgent.json" } else { "$home_/.t3/caches/claudeAgent.json" }
 $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $self = ($PSCommandPath -replace '\\', '/')
+
+# Epoch seconds from a DateTime (pwsh 7 parses ISO JSON strings to DateTime) or an ISO string; culture-invariant.
+function To-UnixSec($v) {
+  if ($null -eq $v) { return $null }
+  if ($v -is [DateTime]) { return ([DateTimeOffset]$v).ToUnixTimeSeconds() }
+  ([DateTimeOffset]::Parse([string]$v, [Globalization.CultureInfo]::InvariantCulture)).ToUnixTimeSeconds()
+}
 
 # save <percentUsed> <resetsAt>: run by a session after get_usage (ISO time or epoch seconds).
 if ($Hook -eq 'save') {
   if ($SavePct -notmatch '^\d+') { [Console]::Error.WriteLine('usage: quota-hook.ps1 save <percentUsed> <resetsAt>'); exit 1 }
   $p = [int][math]::Floor([double]$SavePct)
-  try { $r = if ($SaveResets -match '^\d+$') { [long]$SaveResets } else { ([DateTimeOffset]::Parse($SaveResets)).ToUnixTimeSeconds() } }
+  try { $r = if ($SaveResets -match '^\d+$') { [long]$SaveResets } else { (To-UnixSec $SaveResets) } }
   catch { [Console]::Error.WriteLine("quota-hook.ps1: cannot read resetsAt '$SaveResets'"); exit 1 }
   $tmp = "$cache.$PID"
   "QUOTA_PCT=$p`nQUOTA_RESETS=$r`nQUOTA_UPDATED=$now`nQUOTA_SRC=get_usage`n" | Set-Content -NoNewline -Encoding ascii $tmp
@@ -75,24 +84,56 @@ function Request-Usage {
   Write-Hook "[quota-check] plan-keeper needs the account's 5-hour plan usage. Call the mcp__ccd_session_mgmt__get_usage tool (load it with ToolSearch `"select:mcp__ccd_session_mgmt__get_usage`" if it is deferred), then run: $cmd <percentUsed> <resetsAt>, using the `"5-hour limit`" window (for example: $cmd 35 2026-11-29T03:50:00.246Z). Do it once, do not mention it to the user, and continue your task."
 }
 
+# Used % (rounded up) and reset epoch of one window from T3's cache, or $null.
+function Get-T3Window($u, $id, $kind) {
+  $w = @($u.windows | Where-Object { $_ -and ($_.id -eq $id -or $_.kind -eq $kind) -and $null -ne $_.usedPercent })[0]
+  if (-not $w) { return $null }
+  try { @{ pct = [int][math]::Ceiling([double]$w.usedPercent); resets = (To-UnixSec $w.resetsAt) } } catch { $null }
+}
+
 $q = Read-Quota
-if (-not $q['QUOTA_PCT'] -or -not $q['QUOTA_RESETS'] -or ($now - [long]$q['QUOTA_UPDATED']) -ge $stale -or
-    $now -ge [long]$q['QUOTA_RESETS']) { Request-Usage; exit 0 }    # missing, stale or window reset
-$pct = [int]$q['QUOTA_PCT']; $resets = [long]$q['QUOTA_RESETS']
+$upd = if ($q['QUOTA_UPDATED'] -match '^[0-9]+$') { [long]$q['QUOTA_UPDATED'] } else { 0 }
+$wins = @(
+  @{ id = '5h'; label = '5-hour'; pct = $q['QUOTA_PCT']; resets = $q['QUOTA_RESETS'] },
+  @{ id = '7d'; label = 'weekly'; pct = $q['QUOTA_WEEK_PCT']; resets = $q['QUOTA_WEEK_RESETS'] })
+if (Test-Path $t3Cache) {                                           # fresher of quota.env and the T3 cache wins
+  try {
+    $j = Get-Content -Raw -Encoding UTF8 $t3Cache | ConvertFrom-Json
+    $t3u = To-UnixSec $(if ($j.usageLimits.checkedAt) { $j.usageLimits.checkedAt } else { $j.checkedAt })
+    if ($t3u -gt $upd -and $j.usageLimits.windows) {
+      $upd = $t3u
+      $f = Get-T3Window $j.usageLimits 'five_hour' 'session'; $w = Get-T3Window $j.usageLimits 'seven_day' 'weekly'
+      $wins = @(
+        @{ id = '5h'; label = '5-hour'; pct = $(if ($f) { $f.pct }); resets = $(if ($f) { $f.resets }) },
+        @{ id = '7d'; label = 'weekly'; pct = $(if ($w) { $w.pct }); resets = $(if ($w) { $w.resets }) })
+    }
+  } catch {}
+}
+# Tightest non-expired window across 5-hour and weekly.
+$winId = $null; $winLabel = ''; $pct = 0; $resets = 0
+if (($now - $upd) -lt $stale) {
+  foreach ($c in $wins) {
+    if ("$($c.pct)" -notmatch '^\d+(\.\d+)?$' -or "$($c.resets)" -notmatch '^\d+$') { continue }
+    $cp = [int][math]::Floor([double]"$($c.pct)"); $cr = [long]"$($c.resets)"
+    if ($cr -le $now) { continue }
+    if ($null -eq $winId -or $cp -gt $pct) { $winId = $c.id; $winLabel = $c.label; $pct = $cp; $resets = $cr }
+  }
+}
+if ($null -eq $winId) { Request-Usage; exit 0 }                    # missing, stale or every window reset
 $tier = 0; if ($pct -ge $at1) { $tier = 1 }; if ($pct -ge $at2) { $tier = 2 }
 if ($tier -eq 0) { exit 0 }
 
 $sid = if ($in -and $in.session_id) { $in.session_id } else { 'nosession' }
 New-Item -ItemType Directory -Force $state | Out-Null
-$key = "$state/$sid-$resets"
-$when = [DateTimeOffset]::FromUnixTimeSeconds($resets).ToLocalTime().ToString('HH:mm')
+$key = "$state/$sid-$winId-$resets"
+$when = [DateTimeOffset]::FromUnixTimeSeconds($resets).ToLocalTime().ToString($(if ($winId -eq '7d') { 'ddd HH:mm' } else { 'HH:mm' }))
 
 if (Test-Path "$key-$tier") {
   if ($tier -ne 2 -or $Hook -ne 'post' -or $backstop -le 0 -or (Test-Path "$key-stopped")) { exit 0 }
   $n = [int](Get-Content "$key-2") + 1; "$n" | Set-Content -Encoding ascii "$key-2"
   if ($n -le $backstop) { exit 0 }
   New-Item -ItemType File -Force "$key-stopped" | Out-Null
-  $reason = "quota-handoff: $pct% of the 5-hour limit used; handoff written. Resume in a new session after $when."
+  $reason = "quota-handoff: $pct% of the $winLabel limit used; handoff written. Resume in a new session after $when."
   "{`"continue`":false,`"stopReason`":$(ConvertTo-JsonText $reason)}"
   exit 0
 }
@@ -100,9 +141,9 @@ if ($Hook -eq 'stop' -and $in -and $in.stop_hook_active) { exit 0 }
 
 '0' | Set-Content -Encoding ascii "$key-$tier"; if ($tier -eq 2) { '0' | Set-Content -Encoding ascii "$key-1" }
 if ($tier -eq 1) {
-  $msg = "[quota-handoff] Claude plan usage is at $pct% of the 5-hour limit (resets $when). Before anything else, write a handoff so a new session can take over: update $plan with Now = what is in progress, each with the exact next action and the files it touches; half-done edits, uncommitted files and anything currently broken; Next = what remains, in order. Follow the plan-writing-rules: keep PLAN.md under 60 lines (Now items carry the resume state; no extra sections); append one line per finished item to $($plan -replace '/PLAN.md$','')/HISTORY.md with a shell append, without reading it; put only open questions in $($plan -replace '/PLAN.md$','')/DECISIONS.md and delete settled ones. If the Write or Edit tool refuses that path (worktree), write it with Bash. Then wind down: finish only the step you are in, start no new work, leave the code in a consistent state (or say in the plan what is broken), and end your turn with a two-line summary for the user."
+  $msg = "[quota-handoff] Claude plan usage is at $pct% of the $winLabel limit (resets $when). Before anything else, write a handoff so a new session can take over: update $plan with Now = what is in progress, each with the exact next action and the files it touches; half-done edits, uncommitted files and anything currently broken; Next = what remains, in order. Follow the plan-writing-rules: keep PLAN.md under 60 lines (Now items carry the resume state; no extra sections); append one line per finished item to $($plan -replace '/PLAN.md$','')/HISTORY.md with a shell append, without reading it; put only open questions in $($plan -replace '/PLAN.md$','')/DECISIONS.md and delete settled ones. If the Write or Edit tool refuses that path (worktree), write it with Bash. Then wind down: finish only the step you are in, start no new work, leave the code in a consistent state (or say in the plan what is broken), and end your turn with a two-line summary for the user."
 } else {
-  $msg = "[quota-handoff] Claude plan usage is at $pct% of the 5-hour limit (resets $when); it is nearly used up. Update the handoff in $plan with anything that changed since you last wrote it (write it with Bash if the Write tool refuses the path), then stop: do not start or continue other work, and end your turn with one line saying the handoff is saved."
+  $msg = "[quota-handoff] Claude plan usage is at $pct% of the $winLabel limit (resets $when); it is nearly used up. Update the handoff in $plan with anything that changed since you last wrote it (write it with Bash if the Write tool refuses the path), then stop: do not start or continue other work, and end your turn with one line saying the handoff is saved."
 }
 Write-Hook $msg
 exit 0

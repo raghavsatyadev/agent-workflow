@@ -116,6 +116,8 @@ function configuredProviderSet(state) {
   return set;
 }
 
+const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
 function buildPacedLimits(quotaSnap, catalog, allowed) {
   const wrap = document.createElement("section");
   wrap.className = "an-card";
@@ -133,7 +135,8 @@ function buildPacedLimits(quotaSnap, catalog, allowed) {
           .sort((a, b) => bucketRank(a.label) - bucketRank(b.label))
           .map((b) => ({
             sub: /5-?h/i.test(b.label) ? "5-hour" : /week/i.test(b.label) ? "Weekly" : b.label,
-            pct: b.remainingPct,
+            pct: typeof b.remainingPct === "number" ? b.remainingPct : null,
+            expiredStale: !!b.expiredStale,
             resetsAt: b.resetsAt
           }))
       : [{
@@ -145,18 +148,20 @@ function buildPacedLimits(quotaSnap, catalog, allowed) {
 
     const group = document.createElement("div");
     group.className = "limit-group";
-    group.innerHTML = `<div class="limit-group-head"><span class="dot" style="background:${color}"></span><span>${meta.label}</span></div>`;
+    group.innerHTML = `<div class="limit-group-head"><span class="dot" style="background:${color}"></span><span>${escHtml(meta.label)}</span>${p.stale && !p.unlimited && p.planType !== "none" ? '<span class="stage-badge">stale</span>' : ""}</div>`;
 
     for (const r of rows) {
       const resetStr = fmtReset(r.resetsAt);
       const valHtml = r.valText
         ? r.valText
-        : (r.pct !== null ? `<strong>${r.pct}%</strong> left` : "No live meter");
+        : (r.pct !== null
+          ? `<strong${!p.unlimited && p.planType === "windowed" && r.pct <= (quotaSnap.thresholdPct ?? 10) ? ' style="color:var(--err)"' : ""}>${r.pct}%</strong> left`
+          : (r.expiredStale ? "Stale · refresh needed" : "No live meter"));
       const row = document.createElement("div");
       row.className = "limit-row";
       row.innerHTML = `
         <div class="limit-meta">
-          <span class="limit-sub">${r.sub}</span>
+          <span class="limit-sub">${escHtml(r.sub)}</span>
           <span class="limit-val">${valHtml}</span>
         </div>
         <div class="paced-track">

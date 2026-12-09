@@ -79,7 +79,7 @@ function renderTabs() {
     let badgeHtml = "";
     if (planType === "unlimited") badgeHtml = `<span class="tab-badge ok">GPU</span>`;
     else if (typeof live?.remainingPct === "number") {
-      const cls = live.remainingPct < (q.minRemainingPct ?? 10) ? "low" : "ok";
+      const cls = live.remainingPct <= (q.minRemainingPct ?? 10) ? "low" : "ok";
       badgeHtml = `<span class="tab-badge ${cls}">${live.remainingPct}%</span>`;
     }
     tab.innerHTML = `<span>${meta.label}</span>${badgeHtml}`;
@@ -343,7 +343,7 @@ function renderWorkspace() {
   ));
   if (planType === "unlimited" || typeof live?.remainingPct === "number") {
     const pct = planType === "unlimited" ? 100 : live.remainingPct;
-    const low = planType !== "unlimited" && pct < (q.minRemainingPct ?? 10);
+    const low = planType !== "unlimited" && pct <= (q.minRemainingPct ?? 10);
     b1.insertAdjacentHTML("beforeend", `<div class="prov-bar"><div class="prov-bar-fill${low ? " low" : ""}" style="width:${Math.max(2, pct)}%"></div></div>`);
   }
   b1.appendChild(createM3Select({
