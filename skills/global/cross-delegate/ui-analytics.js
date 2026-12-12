@@ -239,7 +239,7 @@ export function renderAnalyticsView(container, { stats, quotaSnap, catalog, stat
         <div class="brk-row">
           <div class="brk-main">
             <span class="dot" style="background:${color}"></span>
-            <span class="brk-model">${row.model}</span>
+            <span class="brk-model">${escHtml(row.model)}</span>
             <span class="brk-stats">${fmtUsd(row.savedUsd)} saved · ${share}% · ${fmtTokens(row.tokens)}</span>
           </div>
           <div class="brk-bar"><div style="width:${Math.max(3, (row.tokens / maxTok) * 100)}%;background:${color}"></div></div>

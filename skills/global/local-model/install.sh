@@ -15,13 +15,13 @@ bin="$HOME/.local-model"
 . "$here/../../../scripts/shim.sh"
 shim "$bin" "$here/local-model.sh" "$here"/lm-ask "$here"/lm-off "$here"/lm-on "$here"/lm-backend "$here"/lm-savings "$here"/jgl "$here"/lm-rank "$here"/lm-diffcheck "$here"/*.mjs
 # Shims of renamed scripts, and the copy of the old mod.
-rm -rf "$bin/lm-enforce.mjs" "$bin/lm-steer.mjs" "$bin/lm-session.mjs" "$bin/lm-shell.mjs" "$bin/mod"
+trash_path "$bin/lm-enforce.mjs" "$bin/lm-steer.mjs" "$bin/lm-session.mjs" "$bin/lm-shell.mjs" "$bin/mod"
 old="$HOME/.nimble"
 if [ -d "$old" ]; then
   [ -f "$old/usage.log" ] && cat "$old/usage.log" >>"$bin/usage.log"
-  rm -rf "$old"
+  trash_path "$old"
 fi
-rm -rf "$HOME/.claude/nimble" "$HOME/.claude/skills/nimble" "$HOME/.gemini/skills/nimble" "$HOME/.agents/skills/nimble"
+trash_path "$HOME/.claude/nimble" "$HOME/.claude/skills/nimble" "$HOME/.gemini/skills/nimble" "$HOME/.agents/skills/nimble"
 # The plugin loads the skill for Claude Code; a skills link too would list it twice.
 lnk="$HOME/.claude/skills/local-model"
 if [ -L "$lnk" ] || [ -d "$lnk" ]; then

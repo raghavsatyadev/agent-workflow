@@ -83,6 +83,14 @@ function headTailLines(st) {
   return n;
 }
 
+// sed -n 'a,bp' (or 'ap') that prints at most LINES lines
+function sedSmall(st) {
+  const script = st.args.find((x) => /^\d+(,\d+)?p$/.test(x));
+  if (!st.args.includes("-n") || !script) return false;
+  const [a, b = a] = script.slice(0, -1).split(",").map(Number);
+  return b - a + 1 <= LINES;
+}
+
 // stage -> kind of dump it is ("logcat" | "read" | "search") or null
 function dump(st) {
   const { cmd, args } = st;
@@ -104,11 +112,7 @@ function dump(st) {
     return files().some(isLog) && headTailLines(st) > LINES ? "read" : null;
   if (cmd === "sed") {
     if (!files().some(isLog) || args.some((x) => /^-[a-zA-Z]*i/.test(x) || x.startsWith("--in-place"))) return null;
-    const script = args.find((x) => /^\d+(,\d+)?p$/.test(x));
-    if (args.includes("-n") && script) {
-      const [a, b = a] = script.slice(0, -1).split(",").map(Number);
-      if (b - a + 1 <= LINES) return null;
-    }
+    if (sedSmall(st)) return null;
     return "read";
   }
   if (GREPS.has(cmd)) {
@@ -135,6 +139,7 @@ function cuts(st) {
     return n >= 0 && num(st.args[n + 1] ?? "") <= LINES;
   }
   if (st.cmd === "head" || st.cmd === "tail") return headTailLines(st) <= LINES;
+  if (st.cmd === "sed" && sedSmall(st)) return true;
   if (GREPS.has(st.cmd)) return grepInfo(st).small;
   return st.out;
 }

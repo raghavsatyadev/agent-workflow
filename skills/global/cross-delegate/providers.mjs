@@ -105,7 +105,10 @@ export const BASE_PROVIDERS = {
 };
 
 function fetchOllamaModels(timeoutMs = 900) {
-  const base = (process.env.OLLAMA_HOST || "http://localhost:11434").replace(/\/+$/, "");
+  // OLLAMA_HOST may be host:port (Ollama's documented form) with no scheme; http.get would throw on that.
+  const rawHost = (process.env.OLLAMA_HOST || "localhost:11434").trim();
+  const withPort = /:\d+\/?$/.test(rawHost) ? rawHost : `${rawHost}:11434`;
+  const base = (/^https?:\/\//i.test(withPort) ? withPort : `http://${withPort}`).replace(/\/+$/, "");
   return new Promise((resolve) => {
     const req = http.get(`${base}/api/tags`, { timeout: timeoutMs }, (res) => {
       if (res.statusCode !== 200) {

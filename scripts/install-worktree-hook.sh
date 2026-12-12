@@ -31,7 +31,9 @@ for P in "$@"; do
   if [ ! -f "$f" ]; then
     printf '%s\n' "$stub" > "$f"
   elif ! grep -q "$marker" "$f"; then
-    printf '\n# agent-workflow: link private agent files into new worktrees\nh="$(git config --get agentkit.linkHook)"; [ -n "$h" ] && [ -f "$h" ] && sh "$h" "$@"\n' >> "$f"
+    # Insert after the shebang: appending would put the call after a final `exit 0`, where it never runs.
+    snip='# agent-workflow: link private agent files into new worktrees'$'\n''h="$(git config --get agentkit.linkHook)"; [ -n "$h" ] && [ -f "$h" ] && sh "$h" "$@" || true'
+    awk -v s="$snip" 'NR==1{print; print s; next} {print}' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
   fi
   chmod +x "$f"
   if [ -n "$hp" ] && git -C "$P" ls-files --error-unmatch "$hp" >/dev/null 2>&1; then

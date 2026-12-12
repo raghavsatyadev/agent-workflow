@@ -113,8 +113,11 @@ ask() {
   [ "$A" = auto ] && { [ "$CLAUDE_CODE_ENTRYPOINT" = claude-desktop ] && A=1 || A=0; }
   [ "$A" = 1 ] && { [ "$HOOK" = post ] || [ "$HOOK" = prompt ]; } || return
   mkdir -p "$STATE" 2>/dev/null
-  [ -f "$STATE/.ask-at" ] && [ $((NOW - $(cat "$STATE/.ask-at" 2>/dev/null || echo 0))) -lt $ASK_EVERY ] && return
   mkdir "$STATE/.ask-lock" 2>/dev/null || return                # another session is being asked
+  # The recent-ask check runs under the lock, so two sessions cannot both pass it.
+  if [ -f "$STATE/.ask-at" ] && [ $((NOW - $(cat "$STATE/.ask-at" 2>/dev/null || echo 0))) -lt $ASK_EVERY ]; then
+    rmdir "$STATE/.ask-lock" 2>/dev/null; return
+  fi
   echo "$NOW" > "$STATE/.ask-at"; rmdir "$STATE/.ask-lock" 2>/dev/null
   emit "[quota-check] plan-keeper needs the account's 5-hour plan usage. Call the mcp__ccd_session_mgmt__get_usage tool (load it with ToolSearch \"select:mcp__ccd_session_mgmt__get_usage\" if it is deferred), then run with Bash: bash \"$SELF\" save <percentUsed> <resetsAt>, using the \"5-hour limit\" window (for example: bash \"$SELF\" save 35 2026-11-29T03:50:00.246Z). Do it once, do not mention it to the user, and continue your task."
 }

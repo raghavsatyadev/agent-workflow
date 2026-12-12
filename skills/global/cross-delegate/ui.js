@@ -430,7 +430,7 @@ document.getElementById("viewAnalyticsBtn").addEventListener("click", () => setV
 
 document.getElementById("ollamaChip").addEventListener("click", async () => {
   setStatus("Refreshing…");
-  const res = await fetch("/api/refresh", { method: "POST" });
+  const res = await fetch("/api/refresh", { method: "POST", headers: { "Content-Type": "application/json" } });
   const data = await res.json();
   if (data.ok) {
     catalog = data.catalog;
@@ -456,9 +456,10 @@ async function save() {
 }
 
 document.getElementById("saveBtn").addEventListener("click", save);
+window.addEventListener("unhandledrejection", (e) => setStatus(`Request failed: ${e.reason?.message || e.reason}`, "err"));
 document.getElementById("resetBtn").addEventListener("click", async () => {
   if (tabGuard.isLocked()) return;
-  const res = await fetch("/api/reset", { method: "POST" });
+  const res = await fetch("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" } });
   const data = await res.json();
   if (res.ok && data.ok) {
     state = data.config;

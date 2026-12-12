@@ -38,6 +38,8 @@
 # Bash + curl + sed + awk + tr only (no jq, no python). CRLF-safe.
 
 LOCAL_MODEL_URL="${LOCAL_MODEL_URL:-http://127.0.0.1:11434}"
+# The console (cross-delegate) writes the decision model to ~/.local-model/model; use it unless the env var is set.
+LOCAL_MODEL_NAME="${LOCAL_MODEL_NAME:-$(tr -d ' \r\n' 2>/dev/null <"${HOME}/.local-model/model")}"
 LOCAL_MODEL_NAME="${LOCAL_MODEL_NAME:-nimble}"
 # Local budget in bytes: Nimble's context (8194 tokens) binds first, ~4 bytes/token for Gradle
 # logs, ~2.5 for path-heavy text. _lm_post retries smaller when the server says too many tokens.

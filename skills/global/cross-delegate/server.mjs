@@ -132,6 +132,12 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   const url = new URL(req.url || "/", "http://127.0.0.1");
+  // Cross-site pages can send text/plain or form POSTs without CORS; only application/json (which needs a
+  // preflight that this server never grants) may change state, so a web page cannot rewrite the config.
+  if (req.method === "POST" && !/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) {
+    sendJson(res, 415, { error: "POST requires Content-Type: application/json" });
+    return;
+  }
 
   if (req.method === "GET" && STATIC_ASSETS[url.pathname]) {
     const asset = STATIC_ASSETS[url.pathname];

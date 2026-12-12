@@ -7,7 +7,7 @@
 #   lm-on           # the token-saver plugin runs this at SessionStart
 d="$(cd "$(dirname "$0")" && pwd)"
 url="${LOCAL_MODEL_URL:-http://127.0.0.1:11434}"; url="${url%/}"
-model="${LOCAL_MODEL_NAME:-nimble}"
+model="${LOCAL_MODEL_NAME:-$(tr -d ' \r\n' 2>/dev/null <"$HOME/.local-model/model")}"; model="${model:-nimble}"
 [ "${LOCAL_MODEL_HOOKS:-1}" = "0" ] && exit 0
 mkdir -p "$HOME/.local-model"
 port="${JG_PROXY_PORT:-11435}"

@@ -119,7 +119,8 @@ if (verdictMode) {
     while (j < lines.length && j < i + 8 && (j === i || lines[j].trim())) errors.push(lines[j++]);
     i = j - 1;
   }
-  if (pYes >= 0.9 && results.length) {
+  // A "passed" summary next to error lines (e.g. "12 passed, 3 failed") is not a pass: the scan wins.
+  if (pYes >= 0.9 && results.length && errors.length === 0) {
     verdict = `passed ${pYes}`;
     out = [
       `[lm-gate] PASSED (local model, yes ${pYes}). ${lines.length} lines shortened.`,

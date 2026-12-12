@@ -71,7 +71,8 @@ if (["PLAN.md", "DECISIONS.md", "HISTORY.md"].some((f) => fs.existsSync(path.joi
 const planPath = path.join(dir, "PLAN.md");
 const decPath = path.join(dir, "DECISIONS.md");
 const histPath = path.join(dir, "HISTORY.md");
-const tstatePath = path.join(dir, ".turn-start");
+// Own file: plan-hook.sh/.ps1 (Claude) write a different fingerprint format to ".turn-start".
+const tstatePath = path.join(dir, ".turn-start-agy");
 
 const inGit = () => Boolean(git(wtRoot, "rev-parse", "--is-inside-work-tree"));
 const fingerprint = () => {

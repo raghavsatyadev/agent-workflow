@@ -123,4 +123,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Piped stdout on Windows is cp1252 by default; emoji and CJK text in the dump would raise.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main())

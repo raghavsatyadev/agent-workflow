@@ -57,14 +57,21 @@ def adb(serial: str, *args: str, timeout: float = 15.0) -> subprocess.CompletedP
 def ensure_pushed(serial: str, jar: Path) -> str | None:
     digest = hashlib.sha256(jar.read_bytes()).hexdigest()[:12]
     remote = f"/data/local/tmp/aw-ui-agent-{digest}.jar"
-    check = adb(serial, "shell", f"[ -f '{remote}' ] && echo ok", timeout=5)
-    if "ok" in check.stdout:
-        return remote
-    push = adb(serial, "push", str(jar), remote, timeout=15)
-    if push.returncode != 0:
+    size = jar.stat().st_size
+    # Trust a remote copy only when its byte count matches; a push cut short by a timeout leaves a partial file.
+    tmp = remote + ".part"
+    try:
+        check = adb(serial, "shell", f"[ \"$(wc -c < '{remote}' 2>/dev/null | tr -d ' ')\" = '{size}' ] && echo ok", timeout=5)
+        if "ok" in check.stdout:
+            return remote
+        push = adb(serial, "push", str(jar), tmp, timeout=15)
+        if push.returncode != 0:
+            return None
+        # Rename only after a complete push, so the final name never holds a partial jar.
+        mv = adb(serial, "shell", f"mv '{tmp}' '{remote}' && chmod 444 '{remote}'", timeout=5)
+    except subprocess.TimeoutExpired:
         return None
-    adb(serial, "shell", f"chmod 444 '{remote}'", timeout=5)
-    return remote
+    return remote if mv.returncode == 0 else None
 
 
 def json_to_uiautomator_xml(data: dict) -> str:

@@ -246,7 +246,9 @@ case "$cmd" in
     fi
     # Fallback: input text needs spaces escaped; %s is safest for punctuation-free ASCII strings.
     esc=$(printf '%s' "$s" | sed 's/ /%s/g')
-    dt_adb shell input text "$esc"
+    # The device shell parses its own argument: single-quote it so & ; ( ) etc. stay literal.
+    q=$(printf '%s' "$esc" | sed "s/'/'\\\\''/g")
+    dt_adb shell "input text '$q'"
     ;;
 
   key)  dt_adb shell input keyevent "${1:?keycode}" ;;

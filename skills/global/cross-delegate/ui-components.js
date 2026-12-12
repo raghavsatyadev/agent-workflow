@@ -189,7 +189,8 @@ export function createM3Select({ ariaLabel, items, value, onChange }) {
     opt.className = "m3-opt";
     opt.setAttribute("role", "option");
     opt.setAttribute("aria-selected", String(item.value === cur.value));
-    opt.innerHTML = `<span>${item.label}</span>${CHECK_SVG}`;
+    opt.innerHTML = `<span></span>${CHECK_SVG}`;
+    opt.firstChild.textContent = item.label;
     opt.addEventListener("click", () => {
       closeAllMenus();
       btn.focus();

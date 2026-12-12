@@ -9,5 +9,6 @@ plan-archive/
 .last-prompt
 .turn
 .turn-start
+.turn-start-agy
 .plan-pending
 .plan-agy*

@@ -176,6 +176,7 @@ dt_init() {
   # Screen geometry, used to keep taps and swipes resolution-independent.
   local size dens
   size=$(dt_cache_get SCREEN_SIZE || true)
+  case "$size" in [0-9]*x[0-9]*) ;; *) size="" ;; esac   # an old empty "x" cache must not stick
   if [ -z "$size" ]; then
     size=$(dt_adb shell wm size 2>/dev/null | sed -n 's/.*Physical size:[[:space:]]*//p' | tr -d '\r' | head -1)
     dens=$(dt_adb shell wm density 2>/dev/null | sed -n 's/.*Physical density:[[:space:]]*//p' | tr -d '\r' | head -1)
@@ -187,7 +188,7 @@ dt_init() {
   # Persist whatever we just learned so later runs skip discovery entirely.
   dt_cache_set SERIAL      "$DT_SERIAL"
   dt_cache_set APP_ID      "$DT_APP_ID"
-  dt_cache_set SCREEN_SIZE "${DT_SCREEN_W}x${DT_SCREEN_H}"
+  case "$DT_SCREEN_W" in ""|*[!0-9]*) ;; *) case "$DT_SCREEN_H" in ""|*[!0-9]*) ;; *) dt_cache_set SCREEN_SIZE "${DT_SCREEN_W}x${DT_SCREEN_H}" ;; esac ;; esac
   dt_cache_set ADB_BIN     "$DT_ADB_BIN"
 }
 

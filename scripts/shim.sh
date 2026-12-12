@@ -29,3 +29,29 @@ shim() {
     esac
   done
 }
+
+# trash_path <path>...: remove files or folders without permanent deletion. A symlink or junction is
+# unlinked (its target stays). On Windows the item goes to the Recycle Bin; elsewhere, or if that fails,
+# it is moved to a new ~/.agent-workflow-backup/<timestamp>-XXXX/ folder. Missing paths are skipped.
+trash_path() {
+  local p w lt m bk
+  for p in "$@"; do
+    { [ -e "$p" ] || [ -L "$p" ]; } || continue
+    if command -v cygpath >/dev/null 2>&1 && command -v powershell.exe >/dev/null 2>&1; then
+      w="$(cygpath -w "$p")"
+      lt="$(powershell.exe -NoProfile -Command "(Get-Item -LiteralPath '$w' -Force).LinkType" 2>/dev/null | tr -d '\r')" || lt=""
+      if [ -L "$p" ] || [ -n "$lt" ]; then
+        MSYS2_ARG_CONV_EXCL='*' cmd /c rmdir "$w" >/dev/null 2>&1 || unlink "$p" 2>/dev/null || true
+        continue
+      fi
+      m=DeleteFile; [ -d "$p" ] && m=DeleteDirectory
+      powershell.exe -NoProfile -Command "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::$m('$w', 'OnlyErrorDialogs', 'SendToRecycleBin')" >/dev/null 2>&1 || true
+      [ -e "$p" ] || continue
+    elif [ -L "$p" ]; then
+      unlink "$p"; continue
+    fi
+    mkdir -p "$HOME/.agent-workflow-backup"
+    bk="$(mktemp -d "$HOME/.agent-workflow-backup/$(date +%Y%m%d-%H%M%S)-XXXX")"
+    mv "$p" "$bk/" || echo "  kept (could not move): $p" >&2
+  done
+}

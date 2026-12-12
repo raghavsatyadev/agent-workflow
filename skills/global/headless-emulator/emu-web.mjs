@@ -82,6 +82,8 @@ async function focusClick(x, y) {
 }
 
 http.createServer(async (req, res) => {
+  // DNS rebinding: a public name that resolves to 127.0.0.1 keeps its own Host header, so only accept ours.
+  if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) { res.writeHead(403); return res.end(); }
   used();
   const url = new URL(req.url, "http://x");
   try {

@@ -326,6 +326,7 @@ export async function getQuotaSnapshot({ force = false } = {}) {
   const now = Date.now();
   const out = {};
   let savedDirty = false;
+  const dirtyKeys = new Set();
   let liveAgyCandidate = null;
 
   const pollMin = Math.max(5, Number(cfg.quota?.pollIntervalMinutes ?? 10));
@@ -345,6 +346,7 @@ export async function getQuotaSnapshot({ force = false } = {}) {
         // Record attempt timestamp without overwriting the last good fetchedAt/values.
         saved.antigravity = { ...(prevAgy || {}), lastAttemptAt: now };
         savedDirty = true;
+        dirtyKeys.add("antigravity");
       }
     }
   }
@@ -389,6 +391,7 @@ export async function getQuotaSnapshot({ force = false } = {}) {
       }
       saved[id] = persist;
       savedDirty = true;
+      dirtyKeys.add(id);
     }
     const fromSaved = winner ? buildFromSaved(id, meta, planType, winner, now) : null;
     if (fromSaved) {
@@ -405,7 +408,12 @@ export async function getQuotaSnapshot({ force = false } = {}) {
     }
   }
 
-  if (savedDirty) writeJsonSafe(QUOTA_STATE_PATH, saved);
+  // Re-read before writing: other agents may have recorded quota while we awaited; merge only our keys.
+  if (savedDirty) {
+    const latest = readJsonSafe(QUOTA_STATE_PATH, {});
+    for (const k of dirtyKeys) latest[k] = saved[k];
+    writeJsonSafe(QUOTA_STATE_PATH, latest);
+  }
 
   return { thresholdPct: cfg.quota?.minRemainingPct ?? 10, maxFailures: cfg.quota?.maxConsecutiveFailures ?? 2, providers: out, health };
 }

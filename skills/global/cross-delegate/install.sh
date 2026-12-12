@@ -8,7 +8,7 @@ bin="$HOME/.agent-workflow"
 . "$here/../../../scripts/shim.sh"
 shim "$bin" "$here/cross-delegate-ui" "$here/config.mjs" "$here/providers.mjs" "$here/quota.mjs" "$here/stats.mjs" "$here/server.mjs"
 # Clean legacy ~/.cross-delegate shim folder if present.
-[ -d "$HOME/.cross-delegate" ] && rm -rf "$HOME/.cross-delegate" 2>/dev/null || true
+trash_path "$HOME/.cross-delegate"
 
 # Seed ~/.agents/cross-delegate.json without overwriting existing user settings.
 mkdir -p "$HOME/.agents"

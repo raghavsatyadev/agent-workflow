@@ -114,7 +114,8 @@ link() {
     if [ "$REPLACE" = 0 ]; then echo "  skip (real copy, use --replace): $l"; missing=$((missing + 1)); return; fi
     git -C "$P" rm -r -q --cached --ignore-unmatch -- "$l" >/dev/null 2>&1 || true
     mkdir -p "$P/tmp/agents-replaced/$(dirname "$l")"
-    rm -rf "$P/tmp/agents-replaced/$l"
+    # Keep the previous backup under a dated name instead of deleting it.
+    [ -e "$P/tmp/agents-replaced/$l" ] && mv "$P/tmp/agents-replaced/$l" "$P/tmp/agents-replaced/$l.prev-$(date +%Y%m%d-%H%M%S)"
     mv "$abs" "$P/tmp/agents-replaced/$l"
   fi
   mkdir -p "$(dirname "$abs")"
@@ -164,7 +165,8 @@ retire_old() {
   elif [ "$REPLACE" = 1 ]; then
     git -C "$P" rm -r -q --cached --ignore-unmatch -- "$l" >/dev/null 2>&1 || true
     mkdir -p "$P/tmp/agents-replaced/$(dirname "$l")"
-    rm -rf "$P/tmp/agents-replaced/$l"
+    # Keep the previous backup under a dated name instead of deleting it.
+    [ -e "$P/tmp/agents-replaced/$l" ] && mv "$P/tmp/agents-replaced/$l" "$P/tmp/agents-replaced/$l.prev-$(date +%Y%m%d-%H%M%S)"
     mv "$abs" "$P/tmp/agents-replaced/$l"
     pruned=$((pruned + 1))
   else
