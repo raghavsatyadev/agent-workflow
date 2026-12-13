@@ -164,22 +164,52 @@ case "$HOOK" in
     fi
     T0="$(cat "$TURN" 2>/dev/null)"
     MSG="$(printf '%s' "$MSG" | tail -c 3000)"
-    PROMPT="Below is an AI coding assistant's reply to its user. List every question in it that asks the user to decide, choose, confirm or answer something before work can continue. Rhetorical questions and questions the assistant answers itself do not count. Output one question per line, at most 5, each understandable by someone who never saw the reply: name the feature or file it concerns and the options offered. If there are none, output exactly NONE. No other text.
+    esc() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/[[:cntrl:]]/ /g' | awk 'BEGIN { ORS = "" } NR > 1 { print "\\n" } { print }'; }
+    use_systemone=0
+    case "$PLAN_KEEPER_OLLAMA_MODEL" in nimble|nimble:*) use_systemone=1 ;; esac
+    if [ "$use_systemone" = 0 ]; then
+      PROMPT="Below is an AI coding assistant's reply to its user. List every question in it that asks the user to decide, choose, confirm or answer something before work can continue. Rhetorical questions and questions the assistant answers itself do not count. Output one question per line, at most 5, each understandable by someone who never saw the reply: name the feature or file it concerns and the options offered. If there are none, output exactly NONE. No other text.
 
 REPLY:
 $MSG"
-    esc() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/[[:cntrl:]]/ /g' | awk 'BEGIN { ORS = "" } NR > 1 { print "\\n" } { print }'; }
-    BODY="{\"model\":\"$(printf '%s' "$PLAN_KEEPER_OLLAMA_MODEL" | esc)\",\"prompt\":\"$(printf '%s' "$PROMPT" | esc)\",\"stream\":false,\"think\":false,\"keep_alive\":\"${LOCAL_MODEL_KEEP_ALIVE:-10m}\",\"options\":{\"temperature\":0,\"num_predict\":200}}"
-    RESP="$(printf '%s' "$BODY" | curl -s -m "${PLAN_KEEPER_OLLAMA_TIMEOUT:-60}" -H 'Content-Type: application/json' \
-      --data-binary @- "$OURL/api/generate" | tr -d '\n')"
-    printf '%s' "$RESP" | grep -q '"response"' || exit 0          # Ollama down or error: keep regex result
-    ASKS="$(json_str response "$RESP" | awk '
-      /<think>/ { t = 1 } t { if (/<\/think>/) t = 0; next }
-      { sub(/^[[:space:]]*([-*>]|[0-9]+[.)])?[[:space:]]*/, ""); sub(/[[:space:]]+$/, "") }
-      $0 == "" || toupper($0) ~ /^NONE[.]?$/ { next }
-      n < 5 && length($0) < 600 { print; n++ }')"
-    [ "$(cat "$TURN" 2>/dev/null)" = "$T0" ] || exit 0           # user already replied: stale
-    if [ -n "$ASKS" ]; then mkdir -p "$DIR"; printf '%s\n' "$ASKS" > "$LASTASK"; else rm -f "$LASTASK"; fi
+      BODY="{\"model\":\"$(printf '%s' "$PLAN_KEEPER_OLLAMA_MODEL" | esc)\",\"prompt\":\"$(printf '%s' "$PROMPT" | esc)\",\"stream\":false,\"think\":false,\"keep_alive\":\"${LOCAL_MODEL_KEEP_ALIVE:-10m}\",\"options\":{\"temperature\":0,\"num_predict\":200}}"
+      RESP="$(printf '%s' "$BODY" | curl -s -m "${PLAN_KEEPER_OLLAMA_TIMEOUT:-60}" -H 'Content-Type: application/json' \
+        --data-binary @- "$OURL/api/generate" | tr -d '\n')"
+      if printf '%s' "$RESP" | grep -q 'does not support generate'; then
+        use_systemone=1
+      else
+        printf '%s' "$RESP" | grep -q '"response"' || exit 0          # Ollama down or error: keep regex result
+        ASKS="$(json_str response "$RESP" | awk '
+          /<think>/ { t = 1 } t { if (/<\/think>/) t = 0; next }
+          { sub(/^[[:space:]]*([-*>]|[0-9]+[.)])?[[:space:]]*/, ""); sub(/[[:space:]]+$/, "") }
+          $0 == "" || toupper($0) ~ /^NONE[.]?$/ { next }
+          n < 5 && length($0) < 600 { print; n++ }')"
+        [ "$(cat "$TURN" 2>/dev/null)" = "$T0" ] || exit 0           # user already replied: stale
+        if [ -n "$ASKS" ]; then mkdir -p "$DIR"; printf '%s\n' "$ASKS" > "$LASTASK"; else rm -f "$LASTASK"; fi
+        exit 0
+      fi
+    fi
+    # Decision models (e.g. nimble:latest) only support /v1/systemone, not /api/generate.
+    S_BODY="{\"model\":\"$(printf '%s' "$PLAN_KEEPER_OLLAMA_MODEL" | esc)\",\"keep_alive\":\"${LOCAL_MODEL_KEEP_ALIVE:-10m}\",\"state\":\"$(printf '%s' "$MSG" | esc)\",\"questions\":{\"a\":{\"type\":\"noul\",\"instructions\":\"Does this AI assistant reply ask the user to decide, choose, confirm, or answer a blocking question before work can continue? Rhetorical questions and self-answered questions do not count.\"}}}"
+    S_RESP="$(printf '%s' "$S_BODY" | curl -s -m "${PLAN_KEEPER_OLLAMA_TIMEOUT:-30}" -H 'Content-Type: application/json' \
+      --data-binary @- "$OURL/v1/systemone" | tr -d '\n')"
+    NOUL="$(printf '%s' "$S_RESP" | sed -nE 's/.*"noul"[[:space:]]*:[[:space:]]*([0-9]+(\.[0-9]+)?).*/\1/p' | head -n 1)"
+    [ -n "$NOUL" ] || exit 0
+    [ "$(cat "$TURN" 2>/dev/null)" = "$T0" ] || exit 0               # user already replied: stale
+    if awk -v p="$NOUL" 'BEGIN { exit !(p < 0.5) }'; then
+      rm -f "$LASTASK"
+    elif [ ! -s "$LASTASK" ]; then
+      ASKS="$(printf '%s\n' "$MSG" | awk '
+        { line = $0; gsub(/^[[:space:]>*_#-]+|[[:space:]*_]+$/, "", line) }
+        line == "" { next }
+        { last = line }
+        line ~ /\?/ && length(line) < 400 && n < 5 { qs[++n] = line }
+        END {
+          if (n > 0) { for (i = 1; i <= n; i++) print qs[i] }
+          else if (last != "" && length(last) < 400) print last
+        }')"
+      [ -n "$ASKS" ] && { mkdir -p "$DIR"; printf '%s\n' "$ASKS" > "$LASTASK"; }
+    fi
     ;;
 
   stop)

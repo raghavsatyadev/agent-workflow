@@ -29,7 +29,7 @@ const r = await choice(
     easy: "a question, a status check or one small action that needs no planning",
     hard: "multi-step work: code changes, a fix, a feature, an investigation or testing",
   },
-  { timeoutMs: 3000 },
+  { timeoutMs: 5000 },
 );
 if (!r || r.p === null) process.exit(0);
 await usage("lm-route", Date.now() - t0, Buffer.byteLength(prompt), `${r.choice} ${r.p.toFixed(3)}`, prompt.slice(0, 80));

@@ -169,18 +169,51 @@ switch ($Hook) {
       if (-not ($ps.models | Where-Object { $_.name -eq $env:PLAN_KEEPER_OLLAMA_MODEL })) { exit 0 }
     }
     $timeout = if ($env:PLAN_KEEPER_OLLAMA_TIMEOUT) { [int]$env:PLAN_KEEPER_OLLAMA_TIMEOUT } else { 60 }
+    $useSystemOne = $env:PLAN_KEEPER_OLLAMA_MODEL -match '^nimble(:|$)'
+    if (-not $useSystemOne) {
+      try {
+        $r = Invoke-RestMethod -Uri "$url/api/generate" -Method Post -ContentType 'application/json; charset=utf-8' -Body $utf8.GetBytes($body) -TimeoutSec $timeout -ErrorAction Stop
+        $text = ([string]$r.response) -replace '(?s)<think>.*?</think>', ''
+        $asks = @($text -split "`r?`n" | ForEach-Object { ($_ -replace '^\s*([-*>]|\d+[.)])?\s*', '').TrimEnd() } |
+          Where-Object { $_ -and $_ -notmatch '^NONE\.?$' -and $_.Length -lt 600 } | Select-Object -First 5)
+        $t1 = if (Test-Path -LiteralPath $turn) { [IO.File]::ReadAllText($turn) } else { '' }
+        if ($t1 -ne $t0) { exit 0 }
+        if ($asks.Count -gt 0) {
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          [IO.File]::WriteAllLines($lastAsk, [string[]]$asks, $utf8)
+        } else { Remove-Item -LiteralPath $lastAsk -Force -ErrorAction SilentlyContinue }
+        exit 0
+      } catch {
+        $errBody = if ($_.ErrorDetails) { $_.ErrorDetails.Message } else { '' }
+        if ($errBody -notmatch 'does not support generate') { exit 0 }
+        $useSystemOne = $true
+      }
+    }
+    # Decision models (e.g. nimble:latest) only support /v1/systemone, not /api/generate.
+    $sBody = @{
+      model = $env:PLAN_KEEPER_OLLAMA_MODEL
+      keep_alive = $keep
+      state = $msg
+      questions = @{ a = @{ type = 'noul'; instructions = 'Does this AI assistant reply ask the user to decide, choose, confirm, or answer a blocking question before work can continue? Rhetorical questions and self-answered questions do not count.' } }
+    } | ConvertTo-Json -Depth 5 -Compress
     try {
-      $r = Invoke-RestMethod -Uri "$url/api/generate" -Method Post -ContentType 'application/json; charset=utf-8' -Body $utf8.GetBytes($body) -TimeoutSec $timeout -ErrorAction Stop
+      $sr = Invoke-RestMethod -Uri "$url/v1/systemone" -Method Post -ContentType 'application/json; charset=utf-8' -Body $utf8.GetBytes($sBody) -TimeoutSec ([Math]::Min($timeout, 30)) -ErrorAction Stop
     } catch { exit 0 }
-    $text = ([string]$r.response) -replace '(?s)<think>.*?</think>', ''
-    $asks = @($text -split "`r?`n" | ForEach-Object { ($_ -replace '^\s*([-*>]|\d+[.)])?\s*', '').TrimEnd() } |
-      Where-Object { $_ -and $_ -notmatch '^NONE\.?$' -and $_.Length -lt 600 } | Select-Object -First 5)
+    $noul = $sr.answers.a.noul
+    if ($null -eq $noul) { exit 0 }
     $t1 = if (Test-Path -LiteralPath $turn) { [IO.File]::ReadAllText($turn) } else { '' }
     if ($t1 -ne $t0) { exit 0 }
-    if ($asks.Count -gt 0) {
-      New-Item -ItemType Directory -Force -Path $dir | Out-Null
-      [IO.File]::WriteAllLines($lastAsk, [string[]]$asks, $utf8)
-    } else { Remove-Item -LiteralPath $lastAsk -Force }
+    if ([double]$noul -lt 0.5) {
+      Remove-Item -LiteralPath $lastAsk -Force -ErrorAction SilentlyContinue
+    } elseif (-not (Test-Path -LiteralPath $lastAsk) -or (Get-Item -LiteralPath $lastAsk).Length -eq 0) {
+      $lines = @($msg -split "`r?`n" | ForEach-Object { ($_ -replace '^[\s>*_#-]+|[\s*_]+$', '') } | Where-Object { $_ })
+      $qs = @($lines | Where-Object { $_ -match '\?' -and $_.Length -lt 400 } | Select-Object -First 5)
+      if ($qs.Count -eq 0 -and $lines.Count -gt 0 -and $lines[-1].Length -lt 400) { $qs = @($lines[-1]) }
+      if ($qs.Count -gt 0) {
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        [IO.File]::WriteAllLines($lastAsk, [string[]]$qs, $utf8)
+      }
+    }
   }
 
   'stop' {

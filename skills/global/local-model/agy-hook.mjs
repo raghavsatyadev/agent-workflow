@@ -49,11 +49,47 @@ if (hook === "session-start") {
   process.exit(0);
 }
 
+const sid = String(input.conversationId || "agy").replace(/[^\w-]/g, "");
+const cwd = input.cwd || input.workspacePaths?.[0] || process.cwd();
+
+function runHook(script, payload) {
+  try {
+    const r = spawnSync(process.execPath, [scriptPath(script)], {
+      input: JSON.stringify(payload),
+      encoding: "utf8",
+      timeout: 8000,
+      cwd,
+    });
+    const out = (r.stdout || "").trim();
+    return out ? JSON.parse(out) : null;
+  } catch {
+    return null;
+  }
+}
+
+if (hook === "pre-invocation") {
+  // Classify only on the first model call of a turn (proto3 omits 0).
+  if (Number(input.invocationNum || 0) >= 1) failOpen();
+  const prompt = String(input.lastUserInput || "").trim();
+  if (prompt.length < 12 || prompt.startsWith("/")) failOpen();
+  const res = runHook("lm-route.mjs", {
+    hook_event_name: "UserPromptSubmit",
+    session_id: sid,
+    cwd,
+    prompt,
+  });
+  const ctx = res?.hookSpecificOutput?.additionalContext;
+  if (ctx) {
+    emit({ injectSteps: [{ systemMessage: { systemMessage: String(ctx) } }] });
+  } else {
+    emit({});
+  }
+  process.exit(0);
+}
+
 const tc = input.toolCall || {};
 const name = String(tc.name || "");
 const args = tc.args || {};
-const sid = String(input.conversationId || "agy").replace(/[^\w-]/g, "");
-const cwd = input.cwd || input.workspacePaths?.[0] || process.cwd();
 
 function mapTool() {
   if (name === "run_command") {
@@ -69,21 +105,6 @@ function mapTool() {
     return { tool_name: "Edit", tool_input: { file_path: String(args.Path || "") } };
   }
   return null;
-}
-
-function runHook(script, payload) {
-  try {
-    const r = spawnSync(process.execPath, [scriptPath(script)], {
-      input: JSON.stringify(payload),
-      encoding: "utf8",
-      timeout: 8000,
-      cwd,
-    });
-    const out = (r.stdout || "").trim();
-    return out ? JSON.parse(out) : null;
-  } catch {
-    return null;
-  }
 }
 
 const mapped = mapTool();
