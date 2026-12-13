@@ -14,7 +14,15 @@ port="${JG_PROXY_PORT:-11435}"
 proxy() {
   if [ -f "$d/jg-local-proxy.mjs" ] && command -v node >/dev/null 2>&1 \
      && ! curl -s -m 1 "http://127.0.0.1:$port/api/v1/me" >/dev/null 2>&1; then
-    nohup node "$d/jg-local-proxy.mjs" >"$HOME/.local-model/jg-proxy.log" 2>&1 &
+    if [ -n "${LOCALAPPDATA:-}" ] && command -v powershell.exe >/dev/null 2>&1; then
+      local node_w script_w
+      node_w="$(cygpath -w "$(command -v node)" 2>/dev/null || command -v node)"
+      script_w="$(cygpath -w "$d/jg-local-proxy.mjs" 2>/dev/null || echo "$d/jg-local-proxy.mjs")"
+      powershell.exe -NoProfile -Command "\$si = New-CimInstance -ClassName Win32_ProcessStartup -Namespace root/cimv2 -Property @{ ShowWindow = [uint16]0 } -ClientOnly; Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '\"$node_w\" \"$script_w\"'; ProcessStartupInformation = \$si } | Out-Null" >/dev/null 2>&1 || \
+        nohup node "$d/jg-local-proxy.mjs" >"$HOME/.local-model/jg-proxy.log" 2>&1 &
+    else
+      nohup node "$d/jg-local-proxy.mjs" >"$HOME/.local-model/jg-proxy.log" 2>&1 &
+    fi
   fi
 }
 backend="${LM_BACKEND:-$(tr -d ' \r\n' 2>/dev/null <"$HOME/.local-model/backend")}"
@@ -30,7 +38,11 @@ start_ollama() {
   case "$url" in *://127.0.0.1:*|*://localhost:*) ;; *) return 1 ;; esac
   local app="${LOCALAPPDATA:-}/Programs/Ollama/ollama app.exe"
   if [ -n "${LOCALAPPDATA:-}" ] && [ -f "$app" ]; then
-    powershell.exe -NoProfile -Command "Start-Process -FilePath '$(cygpath -w "$app" 2>/dev/null || echo "$app")'" >/dev/null 2>&1
+    local app_w
+    app_w="$(cygpath -w "$app" 2>/dev/null || echo "$app")"
+    # Use Win32_Process.Create so Ollama survives Windows Job Object teardown when the hook exits.
+    powershell.exe -NoProfile -Command "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '\"$app_w\"' } | Out-Null" >/dev/null 2>&1 || \
+      powershell.exe -NoProfile -Command "Start-Process -FilePath '$app_w'" >/dev/null 2>&1
   elif [ "$(uname)" = Darwin ] && open -Ra Ollama >/dev/null 2>&1; then
     open -ga Ollama
   elif command -v ollama >/dev/null 2>&1; then

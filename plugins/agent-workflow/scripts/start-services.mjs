@@ -111,7 +111,34 @@ function isTcpListening(port, host = "127.0.0.1", timeoutMs = 350) {
   });
 }
 
+function psSingleQuote(s) {
+  return "'" + String(s).replace(/'/g, "''") + "'";
+}
+
+function winCmdLine(bin, binArgs) {
+  const quote = (a) => (/[\s"&|<>^]/.test(a) ? `"${String(a).replace(/"/g, '\\"')}"` : String(a));
+  return [`"${String(bin).replace(/"/g, '\\"')}"`, ...binArgs.map(quote)].join(" ");
+}
+
 function spawnDetached(bin, binArgs, hideWindow = false) {
+  // On Windows, hook runners place child processes in a Job Object (KILL_ON_JOB_CLOSE), which
+  // kills plain detached spawns and Start-Process children when the hook exits. Spawning via
+  // WMI Win32_Process.Create starts the process outside the hook's Job Object so it survives.
+  if (process.platform === "win32") {
+    try {
+      const cmdLine = winCmdLine(bin, binArgs);
+      const startup = hideWindow
+        ? "$si = New-CimInstance -ClassName Win32_ProcessStartup -Namespace root/cimv2 -Property @{ ShowWindow = [uint16]0 } -ClientOnly; " +
+          `Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${psSingleQuote(cmdLine)}; ProcessStartupInformation = $si } | Out-Null`
+        : `Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${psSingleQuote(cmdLine)} } | Out-Null`;
+      execFileSync("powershell.exe", ["-NoProfile", "-Command", startup], {
+        stdio: "ignore",
+        timeout: 5000,
+        windowsHide: true,
+      });
+      return true;
+    } catch {}
+  }
   try {
     const child = spawn(bin, binArgs, {
       detached: true,

@@ -31,16 +31,16 @@ const homeBin = path.join(os.homedir(), ".local-model");
 const scriptPath = (name) => (fs.existsSync(path.join(here, name)) ? path.join(here, name) : path.join(homeBin, name));
 
 if (hook === "session-start") {
-  // Warm Ollama + jgl proxy in the background (best effort; silent if bash/Ollama unavailable).
+  // Run lm-on synchronously (it returns quickly after dispatching Ollama + jgl proxy via
+  // Win32_Process.Create on Windows / background on Unix, so the hook's Job Object doesn't
+  // kill bash before Ollama is launched).
   try {
     const lmOn = scriptPath("lm-on");
     if (fs.existsSync(lmOn)) {
       const bash = process.platform === "win32" && fs.existsSync("C:\\Program Files\\Git\\bin\\bash.exe")
         ? "C:\\Program Files\\Git\\bin\\bash.exe"
         : "bash";
-      const child = spawn(bash, [lmOn], { detached: true, stdio: "ignore", windowsHide: true });
-      child.on("error", () => {});
-      child.unref();
+      spawnSync(bash, [lmOn], { stdio: "ignore", timeout: 6000, windowsHide: true });
     }
   } catch {}
   emit({});
