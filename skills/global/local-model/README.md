@@ -25,7 +25,7 @@ No MCP server: every tool is a shell command printing one short line, costing ze
 | `lm-rank` | yes | ranks `rg` hits or whole files against a task |
 | `lm-diffcheck` | yes | runs `.agents/diff-checks.txt` yes/no rules over a branch diff |
 | `lm-savings` | no | prints token-savings table from `~/.local-model/usage.log` (CLI sibling of Claude's `/tool-savings`) |
-| `lm-on` / `lm-off` | no | starts Ollama, warms the model, starts `jgl` proxy / unloads |
+| `lm-on` / `lm-off` | no | starts Ollama, warms the model, starts `jgl` proxy / unloads (`lm-off --disable` / `lm-on --enable` / `--status` toggle globally across all sessions via `~/.local-model/disabled`) |
 | `lm-backend` | no | prints or sets the main backend (`local` \| `jev`) |
 | `local-model.sh`, `lm-client.mjs` | client | bash and Node clients for `/v1/systemone` |
 
@@ -68,7 +68,7 @@ node skills/global/local-model/test/session-size.test.mjs
 ## Settings
 
 `LM_BACKEND` (`local` \| `jev`), `LOCAL_MODEL_URL`, `LOCAL_MODEL_NAME`, `LOCAL_MODEL_MAX_BYTES`,
-`LOCAL_MODEL_KEEP_ALIVE` (`10m`), `LOCAL_MODEL_TIMEOUT` (`30` s), `LOCAL_MODEL_HOOKS=0` (all off),
+`LOCAL_MODEL_KEEP_ALIVE` (`10m`), `LOCAL_MODEL_TIMEOUT` (`30` s), `LOCAL_MODEL_HOOKS=0` (all off; or `~/.local-model/disabled` via `lm-off --disable` / `lm-on --enable` for all sessions),
 `LOCAL_MODEL_GATE=0`, `LOCAL_MODEL_GATE_LINES` (`200`), `LOCAL_MODEL_COMPRESS=0`,
 `LOCAL_MODEL_COMPRESS_KB` (`8`), `LOCAL_MODEL_COMPRESS_BUDGET` (`6000`), `LOCAL_MODEL_LOOP=0`,
 `LOCAL_MODEL_LOOP_MAX` (`3`), `LOCAL_MODEL_ENFORCE=0` (`LM_ENFORCE=0` per command),

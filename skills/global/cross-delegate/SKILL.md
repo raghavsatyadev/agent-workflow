@@ -130,5 +130,5 @@ never triggers quota warnings). Whenever a delegate succeeds or fails/hangs/retu
 ## 6. Fallback: Local Ollama & Native Same-Family Subagents
 
 When `enabled: false`, running outside T3 Code, or delegating trivial read-only lookups:
-- **Local Ollama (`local-model`):** Send log verdicts, search ranking, and diff checks to `lm-ask` / `lm-rank` / `lm-diffcheck` (`~/.local-model/model`). For short local generation (`qwen3.6:35b-a3b`), unload afterward (`ollama stop qwen3.6:35b-a3b`) so GPU VRAM stays free for the decision model.
+- **Local Ollama (`local-model`):** Send log verdicts, search ranking, and diff checks to `lm-ask` / `lm-rank` / `lm-diffcheck` (`~/.local-model/model`). Use `bash ~/.local-model/lm-off --disable` / `lm-on --enable` to pause or resume `lm-on` and local-model hooks globally across all sessions. For short local generation (`qwen4`), unload afterward (`ollama stop qwen4`) so GPU VRAM stays free for the decision model.
 - **Same-family subagents:** On Claude Code, use `haiku` for search/reading/small edits and end Haiku prompts with `"Do not call the advisor tool."` (subagents inherit `advisorModel`). On Antigravity, use `invoke_subagent` with `flash_lite` / `flash` for lightweight lookups and `pro` / `inherit` for deeper work.

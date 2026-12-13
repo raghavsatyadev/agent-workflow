@@ -160,7 +160,7 @@ export async function discoverCatalog() {
     const cached = readOllamaCache();
     catalog.ollama.models = cached
       ? cached.models
-      : [{ id: "qwen3.6:35b-a3b", label: "qwen3.6:35b-a3b (fallback)" }];
+      : [{ id: "qwen4", label: "qwen4 (fallback)" }];
     catalog.ollama.cached = !!cached;
     if (cached?.fetchedAt) catalog.ollama.fetchedAt = cached.fetchedAt;
   }

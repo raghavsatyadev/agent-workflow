@@ -112,13 +112,13 @@ Each folder has its own short `README.md` indexing every skill, rule, plugin, or
 
 Routine subtasks go to local Ollama (`local-model`) or cheaper same-family subagents. Interactive T3 Code Planner, Implementer, and Reviewer workflows across providers are handled by [`cross-delegate`](skills/global/cross-delegate/SKILL.md) (Antigravity, Claude CLI, ChatGPT/Codex, OpenCode, OpenClaw, and Ollama) using `~/.agents/cross-delegate.json`:
 
-- **Claude Code:** local Ollama (`lm-ask` or `qwen3.6:35b-a3b`), then Haiku, then Sonnet or Opus; or `delegate_task` to Antigravity Gemini models in T3 Code.
-- **Gemini / Antigravity:** local Ollama (`lm-ask` or `qwen3.6:35b-a3b`), then `flash_lite` or `flash`, then `pro` or `inherit`; or `delegate_task` to Claude Code CLI in T3 Code.
+- **Claude Code:** local Ollama (`lm-ask` or `qwen4`), then Haiku, then Sonnet or Opus; or `delegate_task` to Antigravity Gemini models in T3 Code.
+- **Gemini / Antigravity:** local Ollama (`lm-ask` or `qwen4`), then `flash_lite` or `flash`, then `pro` or `inherit`; or `delegate_task` to Claude Code CLI in T3 Code.
 - Never extract or proxy consumer OAuth tokens or run unattended headless `agy -p` / `claude -p` loops from hooks or scripts.
 
 ## Not Stored Here
 
-- Local Ollama models (`nimble` and `qwen3.6:35b-a3b`). Pull or build them with Ollama; see [`skills/global/local-model/SKILL.md`](skills/global/local-model/SKILL.md).
+- Local Ollama models (`nimble` and `qwen4`). Pull or build them with Ollama; see [`skills/global/local-model/SKILL.md`](skills/global/local-model/SKILL.md).
 - External MCP servers such as [google/artemis](https://github.com/google/artemis) or AndroidWorld.
 - Personal credentials, logs, session history, hook state, or `~/.agent-local/` files.
 
