@@ -36,13 +36,38 @@ AT2="${PLAN_KEEPER_QUOTA_FINAL:-95}"
 BACKSTOP="${PLAN_KEEPER_QUOTA_BACKSTOP:-15}"   # tool calls allowed after the final notice; 0 = never force a stop
 STALE=900                                      # ignore quota data older than this (seconds)
 T3CACHE="${T3_CACHES_DIR:-$HOME/.t3/caches}/claudeAgent.json"
+if [ -z "${T3_CACHES_DIR:-}" ] && [ ! -f "$T3CACHE" ]; then
+  for _d in \
+    "$HOME/Library/Application Support/T3 Code/caches" \
+    "$HOME/Library/Caches/T3 Code" \
+    "$HOME/Library/Application Support/t3-code/caches" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/T3 Code/caches" \
+    "${XDG_CACHE_HOME:-$HOME/.cache}/T3 Code" \
+    "${XDG_CACHE_HOME:-$HOME/.cache}/t3"; do
+    if [ -f "$_d/claudeAgent.json" ]; then T3CACHE="$_d/claudeAgent.json"; break; fi
+  done
+fi
 ASK_EVERY=600                                  # get_usage request: at most once per this many seconds
 NOW="$(date +%s)"
 SELF="$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })/quota-hook.sh"
 
 [ "${PLAN_KEEPER_QUOTA:-1}" = 0 ] && exit 0
 
-to_epoch() { case "$1" in ''|*[!0-9]*) date -d "$1" +%s 2>/dev/null   || date -j -u -f '%Y-%m-%dT%H:%M:%S' "${1%%.*}" +%s 2>/dev/null ;; *) echo "$1" ;; esac; }
+to_epoch() {
+  case "$1" in
+    '' | *[!0-9]*)
+      if command -v node >/dev/null 2>&1; then
+        local e
+        e="$(node -e 'const t = Date.parse(process.argv[1]); if (t > 0) console.log(Math.floor(t / 1000));' "$1" 2>/dev/null || true)"
+        [ -n "$e" ] && { echo "$e"; return 0; }
+      fi
+      local s="${1%%.*}"
+      s="${s%Z}"
+      date -d "$1" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M:%S' "$s" +%s 2>/dev/null
+      ;;
+    *) echo "$1" ;;
+  esac
+}
 
 # save <percentUsed> <resetsAt>: run by a session after get_usage (ISO time or epoch seconds).
 if [ "$HOOK" = save ]; then

@@ -7,6 +7,83 @@ winpath() { if is_win; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 # Forward-slash absolute path (C:/Users/... on Windows): safe inside JSON and @imports.
 fwdpath() { if is_win; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
+# Portable canonical path resolver (replaces GNU realpath; works on stock macOS <13, BSD, Linux, MSYS).
+# Resolves symlinks on existing ancestor directories even when the leaf path does not exist yet.
+canon_path() {
+  [ -n "${1:-}" ] || return 1
+  local p
+  p="$(fwdpath "$1")"
+  if command -v node >/dev/null 2>&1; then
+    node -e '
+const fs = require("fs"), path = require("path");
+function canon(x) {
+  x = path.resolve(x);
+  try { return fs.realpathSync(x); } catch {}
+  const d = path.dirname(x);
+  return d === x ? x : path.join(canon(d), path.basename(x));
+}
+let out = canon(process.argv[1]).replace(/\\/g, "/");
+out = out.replace(/^([a-z]):/, (_, d) => d.toUpperCase() + ":");
+process.stdout.write(out);
+' "$p" 2>/dev/null && return 0
+  fi
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import os,sys; p=os.path.realpath(sys.argv[1]).replace("\\","/"); print(p[:1].upper()+p[1:] if len(p)>1 and p[1]==":" else p, end="")' "$p" 2>/dev/null && return 0
+  fi
+  if [ -d "$1" ]; then
+    (cd -P "$1" 2>/dev/null && pwd) | sed 's/\\/\//g'
+  elif [ -e "$(dirname "$1")" ]; then
+    printf '%s/%s' "$(cd -P "$(dirname "$1")" 2>/dev/null && pwd | sed 's/\\/\//g')" "$(basename "$1")"
+  else
+    printf '%s' "$p"
+  fi
+}
+
+# Portable relative path from directory <$1> to target <$2> (replaces GNU realpath --relative-to).
+rel_path() {
+  local from to
+  from="$(canon_path "$1")"
+  to="$(canon_path "$2")"
+  if command -v node >/dev/null 2>&1; then
+    node -e '
+const path = require("path");
+const r = path.relative(process.argv[1], process.argv[2]).replace(/\\/g, "/");
+process.stdout.write(r || ".");
+' "$from" "$to" && return 0
+  fi
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import os,sys; print(os.path.relpath(sys.argv[2], sys.argv[1]).replace("\\","/"), end="")' "$from" "$to" && return 0
+  fi
+  realpath --relative-to="$1" "$2"
+}
+
+# Discover T3 Code Antigravity provider config dirs across Windows, macOS, and Linux.
+t3_antigravity_configs() {
+  local base cfg
+  for base in \
+    "$HOME/.t3/userdata" \
+    "$HOME/.t3" \
+    "$HOME/Library/Application Support/T3 Code/userdata" \
+    "$HOME/Library/Application Support/T3 Code" \
+    "$HOME/Library/Application Support/t3-code/userdata" \
+    "$HOME/Library/Application Support/t3-code" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/T3 Code/userdata" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/T3 Code" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/t3-code/userdata" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/t3-code" \
+    "${XDG_DATA_HOME:-$HOME/.local/share}/T3 Code/userdata" \
+    "${XDG_DATA_HOME:-$HOME/.local/share}/T3 Code" \
+    "${XDG_DATA_HOME:-$HOME/.local/share}/t3-code/userdata" \
+    "${XDG_DATA_HOME:-$HOME/.local/share}/t3-code" \
+    "${APPDATA:-}/T3 Code/userdata" \
+    "${LOCALAPPDATA:-}/T3 Code/userdata"; do
+    [ -n "$base" ] && [ -d "$base/providers/antigravity" ] || continue
+    for cfg in "$base"/providers/antigravity/*/config; do
+      [ -d "$cfg" ] && printf '%s\n' "$cfg"
+    done
+  done
+}
+
 # Remove a symlink or Windows junction without touching what it points at.
 unlink_entry() {
   if is_win; then
@@ -56,12 +133,14 @@ link_dir() {
 # A differing real file is kept unless FORCE_CONFIG=1 (then backed up to $BACKUP).
 # Falls back to copy_config with a warning only if Windows Developer Mode is off.
 link_file() {
-  local target="$1" link="$2"
+  local target="$1" link="$2" cl ct
   mkdir -p "$(dirname "$link")"
-  if [ -L "$link" ] && [ "$(realpath "$link" 2>/dev/null || true)" = "$(realpath "$target" 2>/dev/null || true)" ]; then
-    return 0
-  fi
+  ct="$(canon_path "$target" 2>/dev/null || true)"
   if [ -L "$link" ]; then
+    cl="$(canon_path "$link" 2>/dev/null || true)"
+    if [ -n "$cl" ] && [ "$cl" = "$ct" ]; then
+      return 0
+    fi
     rm -f "$link"
   elif [ -e "$link" ]; then
     if ! cmp -s "$target" "$link" && [ "${FORCE_CONFIG:-0}" != 1 ]; then
@@ -74,7 +153,11 @@ link_file() {
     echo "  linked $link -> $(fwdpath "$target")"
     return 0
   fi
-  echo "  WARN: file symlinks unavailable (enable Windows Developer Mode); falling back to copy for $link" >&2
+  if is_win; then
+    echo "  WARN: file symlinks unavailable (enable Windows Developer Mode); falling back to copy for $link" >&2
+  else
+    echo "  WARN: file symlinks unavailable; falling back to copy for $link" >&2
+  fi
   cp "$target" "$link" && echo "  copied $link"
 }
 
@@ -139,7 +222,8 @@ merge_settings() {
   node - "$(fwdpath "$base")" "$(fwdpath "$dest")" "$(fwdpath "$HOME")" "$(fwdpath "$REPO")" <<'JS'
 const fs = require("fs");
 const [base, dest, home, repo] = process.argv.slice(2);
-const b = JSON.parse(fs.readFileSync(base, "utf8").replace(/^\uFEFF/, "").replaceAll("{{HOME}}", home).replaceAll("{{REPO}}", repo));
+const sub = (txt) => txt.split("{{HOME}}").join(home).split("{{REPO}}").join(repo);
+const b = JSON.parse(sub(fs.readFileSync(base, "utf8").replace(/^\uFEFF/, "")));
 const s = fs.existsSync(dest) ? JSON.parse(fs.readFileSync(dest, "utf8").replace(/^\uFEFF/, "")) : {};
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 const merge = (t, src) => {
@@ -149,6 +233,20 @@ const merge = (t, src) => {
   }
   return t;
 };
-fs.writeFileSync(dest, JSON.stringify(merge(s, b), null, 2) + "\n");
+const merged = merge(s, b);
+// Keep marketplace directory pointed at this machine's clone if a synced path does not exist here.
+const mpSrc = merged.extraKnownMarketplaces?.["agent-workflow"]?.source;
+if (mpSrc?.source === "directory" && typeof mpSrc.path === "string" && !fs.existsSync(mpSrc.path)) {
+  mpSrc.path = `${repo}/plugins/agent-workflow`;
+}
+// On macOS/Linux, rewrite any synced Windows PowerShell quota-statusline command to the bash equivalent.
+if (process.platform !== "win32" && typeof merged.statusLine?.command === "string") {
+  if (/quota-statusline\.ps1/i.test(merged.statusLine.command)) {
+    merged.statusLine.command = `bash "${repo}/plugins/agent-workflow/scripts/quota-statusline.sh"`;
+  } else if (/^\s*powershell(\.exe)?\b/i.test(merged.statusLine.command)) {
+    delete merged.statusLine;
+  }
+}
+fs.writeFileSync(dest, JSON.stringify(merged, null, 2) + "\n");
 JS
 }

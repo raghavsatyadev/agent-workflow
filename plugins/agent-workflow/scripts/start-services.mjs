@@ -153,6 +153,33 @@ function spawnDetached(bin, binArgs, hideWindow = false) {
   }
 }
 
+function isExecutable(filePath) {
+  try {
+    if (!fs.statSync(filePath).isFile()) return false;
+    if (process.platform === "win32") return true;
+    fs.accessSync(filePath, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function whichBin(names) {
+  const dirs = (process.env.PATH || "").split(path.delimiter).filter(Boolean);
+  if (process.platform !== "win32") {
+    for (const extra of [path.join(os.homedir(), ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"]) {
+      if (!dirs.includes(extra)) dirs.push(extra);
+    }
+  }
+  for (const name of names) {
+    for (const dir of dirs) {
+      const cand = path.join(dir, name);
+      if (isExecutable(cand)) return cand;
+    }
+  }
+  return "";
+}
+
 function findAndroidWorldBin() {
   if (process.env.ANDROIDWORLD_BIN && fs.existsSync(process.env.ANDROIDWORLD_BIN)) {
     return process.env.ANDROIDWORLD_BIN;
@@ -163,11 +190,27 @@ function findAndroidWorldBin() {
     return fs.existsSync(candidate) ? candidate : "";
   }
   if (process.platform === "darwin") {
-    const candidate = "/Applications/AndroidWorld.app/Contents/MacOS/AndroidWorld";
-    return fs.existsSync(candidate) ? candidate : "";
+    const candidates = [
+      "/Applications/AndroidWorld.app/Contents/MacOS/AndroidWorld",
+      path.join(os.homedir(), "Applications", "AndroidWorld.app", "Contents", "MacOS", "AndroidWorld"),
+    ];
+    for (const c of candidates) {
+      if (isExecutable(c)) return c;
+    }
+    return whichBin(["androidworld", "AndroidWorld"]);
   }
-  for (const candidate of ["/opt/androidworld/bin/AndroidWorld", "/usr/local/bin/androidworld", "/usr/bin/androidworld"]) {
-    if (fs.existsSync(candidate)) return candidate;
+  const fromPath = whichBin(["androidworld", "AndroidWorld"]);
+  if (fromPath) return fromPath;
+  const home = os.homedir();
+  for (const candidate of [
+    path.join(home, ".local", "bin", "androidworld"),
+    path.join(home, ".local", "bin", "AndroidWorld"),
+    "/opt/androidworld/bin/AndroidWorld",
+    "/opt/androidworld/bin/androidworld",
+    "/usr/local/bin/androidworld",
+    "/usr/bin/androidworld",
+  ]) {
+    if (isExecutable(candidate)) return candidate;
   }
   return "";
 }
@@ -187,6 +230,8 @@ async function ensureAndroidWorld() {
   return spawnDetached(bin, ["--mcp"], true) ? "androidworld:started" : "androidworld:failed";
 }
 
+const LINUX_CHROME_COMM_RE = /^(chrome|google-chrome(-s(table)?)?|chromium(-browse(r)?)?)$/;
+
 function isChromeRunning() {
   try {
     if (process.platform === "win32") {
@@ -199,11 +244,36 @@ function isChromeRunning() {
       return /chrome\.exe/i.test(out);
     }
     if (process.platform === "darwin") {
-      execFileSync("pgrep", ["-x", "Google Chrome"], { stdio: "ignore", timeout: 2000 });
-      return true;
+      try {
+        execFileSync("pgrep", ["-x", "Google Chrome"], { stdio: "ignore", timeout: 2000 });
+        return true;
+      } catch {
+        const out = execFileSync("ps", ["-ax", "-o", "comm="], {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+          timeout: 2000,
+        });
+        return out.split(/\r?\n/).some((l) => /(^|\/)Google Chrome$/.test(l.trim()));
+      }
     }
-    execFileSync("pgrep", ["-x", "chrome|google-chrome|chromium|chromium-browser"], { stdio: "ignore", timeout: 2000 });
-    return true;
+    // Linux: /proc/<pid>/comm truncates process names to 15 chars (e.g. chromium-browse, google-chrome-s).
+    try {
+      const out = execFileSync("ps", ["-eo", "comm="], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 2000,
+      });
+      return out.split(/\r?\n/).some((l) => LINUX_CHROME_COMM_RE.test(l.trim()));
+    } catch {
+      for (const entry of fs.readdirSync("/proc")) {
+        if (!/^\d+$/.test(entry)) continue;
+        try {
+          const comm = fs.readFileSync(path.join("/proc", entry, "comm"), "utf8").trim();
+          if (LINUX_CHROME_COMM_RE.test(comm)) return true;
+        } catch {}
+      }
+      return false;
+    }
   } catch {
     return false;
   }
@@ -225,21 +295,39 @@ function findChromeBin() {
     }
     return "";
   }
-  if (process.platform === "linux") {
-    for (const c of ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"]) {
-      if (fs.existsSync(c)) return c;
+  if (process.platform === "darwin") {
+    for (const app of [
+      "/Applications/Google Chrome.app",
+      path.join(os.homedir(), "Applications", "Google Chrome.app"),
+    ]) {
+      if (fs.existsSync(app)) return app;
     }
+    return "";
+  }
+  const fromPath = whichBin(["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]);
+  if (fromPath) return fromPath;
+  for (const c of [
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/local/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/snap/bin/chromium",
+    "/var/lib/flatpak/exports/bin/com.google.Chrome",
+    "/var/lib/flatpak/exports/bin/org.chromium.Chromium",
+  ]) {
+    if (isExecutable(c)) return c;
   }
   return "";
 }
 
 function ensureChrome() {
   if (isChromeRunning()) return "chrome:already-running";
-  if (process.platform === "darwin") {
-    return spawnDetached("open", ["-ga", "Google Chrome"], false) ? "chrome:started" : "chrome:failed";
-  }
   const bin = findChromeBin();
   if (!bin) return "chrome:not-installed";
+  if (process.platform === "darwin" && bin.endsWith(".app")) {
+    return spawnDetached("open", ["-ga", bin], false) ? "chrome:started" : "chrome:failed";
+  }
   // Launch the user's main Chrome profile (no --user-data-dir override) so CUA driver can attach.
   return spawnDetached(bin, ["--no-first-run", "--no-default-browser-check"], false)
     ? "chrome:started"

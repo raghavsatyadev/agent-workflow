@@ -9,7 +9,7 @@ bin="$HOME/.plan-keeper"
 . "$repo/scripts/shim.sh"
 shim "$bin" "$pk/plan-hook.sh" "$pk/quota-hook.sh" "$pk/quota-statusline.sh" "$pk/agy-plan-hook.mjs" "$pk/agy-local-model-hook.mjs" "$pk/start-services.mjs"
 
-# Migrate legacy statusLine path and prune removed separate plugin/marketplace entries in ~/.claude/settings.json.
+# Migrate legacy statusLine path, convert Windows-only statusLine/hooks on macOS/Linux, and prune removed plugin entries.
 node - "$HOME/.claude/settings.json" <<'JS'
 const fs = require("node:fs");
 const f = process.argv[2];
@@ -20,7 +20,24 @@ if (typeof s.statusLine?.command === "string") {
     /plugins\/plan-keeper\/plugins\/plan-keeper\/scripts\/quota-statusline\.sh/g,
     "plugins/agent-workflow/scripts/quota-statusline.sh"
   );
+  if (process.platform !== "win32") {
+    if (/quota-statusline\.ps1/i.test(s.statusLine.command)) {
+      s.statusLine.command = 'bash "$HOME/.plan-keeper/quota-statusline.sh"';
+    } else if (/^\s*powershell(\.exe)?\b/i.test(s.statusLine.command)) {
+      delete s.statusLine;
+    }
+  }
 }
+const OLD_PK = /(plan-hook|quota-hook)\.(ps1|sh)\b/;
+for (const [ev, list] of Object.entries(s.hooks ?? {})) {
+  if (!Array.isArray(list)) continue;
+  const keep = list
+    .map((g) => ({ ...g, hooks: (g.hooks ?? []).filter((h) => !OLD_PK.test(h.command ?? "")) }))
+    .filter((g) => g.hooks.length);
+  if (keep.length) s.hooks[ev] = keep;
+  else delete s.hooks[ev];
+}
+if (s.hooks && !Object.keys(s.hooks).length) delete s.hooks;
 for (const old of ["plan-keeper@raghav-plugins", "token-saver@token-saver", "cross-delegate@cross-delegate"]) {
   delete s.enabledPlugins?.[old];
 }

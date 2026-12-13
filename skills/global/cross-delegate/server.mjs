@@ -100,12 +100,19 @@ function readBody(req) {
 }
 
 function openUrl(url) {
+  const spawnQuiet = (cmd, args) => {
+    try {
+      const child = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true });
+      child.on("error", () => {});
+      child.unref();
+    } catch {}
+  };
   if (process.platform === "win32") {
-    spawn("cmd", ["/c", "start", "", url], { detached: true, stdio: "ignore" }).unref();
+    spawnQuiet("cmd", ["/c", "start", "", url]);
   } else if (process.platform === "darwin") {
-    spawn("open", [url], { detached: true, stdio: "ignore" }).unref();
+    spawnQuiet("open", [url]);
   } else {
-    spawn("xdg-open", [url], { detached: true, stdio: "ignore" }).unref();
+    spawnQuiet("xdg-open", [url]);
   }
 }
 

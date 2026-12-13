@@ -24,6 +24,12 @@ pkg="${target%%/*}"
 component="$target"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+if ! command -v adb >/dev/null 2>&1; then
+  for _sdk in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/Library/Android/sdk" "$HOME/Android/Sdk" "${LOCALAPPDATA:-$HOME/AppData/Local}/Android/Sdk"; do
+    [ -n "$_sdk" ] && [ -d "$_sdk/platform-tools" ] && { PATH="$PATH:$_sdk/platform-tools"; export PATH; break; }
+  done
+fi
+
 # 1. Install (MIUI helper on Xiaomi/MIUI devices, `install -r -d` elsewhere — never uninstall).
 is_miui="$(adb -s "$serial" shell getprop ro.miui.ui.version.name 2>/dev/null | tr -d '\r\n')"
 if [ -n "$is_miui" ] && [ -f "$script_dir/miui-install.sh" ]; then
@@ -63,7 +69,7 @@ fi
 adb -s "$serial" shell settings put system accelerometer_rotation 0 2>/dev/null || true
 
 # 6. Check crash log and running process.
-crash_log="$(adb -s "$serial" logcat -d -b crash 2>/dev/null | grep -E "Process: ${pkg}\b|FATAL EXCEPTION|NoClassDefFoundError|ClassNotFoundException|VerifyError" || true)"
+crash_log="$(adb -s "$serial" logcat -d -b crash 2>/dev/null | grep -E "Process: ${pkg}([,[:space:]]|$)|FATAL EXCEPTION|NoClassDefFoundError|ClassNotFoundException|VerifyError" || true)"
 pid="$(adb -s "$serial" shell pidof "$pkg" 2>/dev/null | tr -d '\r\n' || true)"
 
 if [ -n "$crash_log" ]; then

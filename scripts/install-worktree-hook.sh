@@ -12,8 +12,10 @@
 #     worktree runs the hooks from its own checkout. The stub holds no paths or private text.
 # An existing post-checkout that does not call the stub gets a call appended, not replaced.
 set -euo pipefail
-AW="$(cd "$(dirname "$0")/.." && pwd)"
-git config --global agentkit.linkHook "$AW/scripts/hooks/link-agent-files.sh"
+AW="$(cd "$(dirname "$0")/.." && pwd -P)"
+HOOK_PATH="$AW/scripts/hooks/link-agent-files.sh"
+command -v cygpath >/dev/null 2>&1 && HOOK_PATH="$(cygpath -m "$HOOK_PATH")"
+git config --global agentkit.linkHook "$HOOK_PATH"
 marker='agentkit.linkHook'
 stub='#!/bin/sh
 # New worktree: link the private agent files from the main checkout (agentkit.linkHook; no-op if unset).
@@ -32,8 +34,10 @@ for P in "$@"; do
     printf '%s\n' "$stub" > "$f"
   elif ! grep -q "$marker" "$f"; then
     # Insert after the shebang: appending would put the call after a final `exit 0`, where it never runs.
-    snip='# agent-workflow: link private agent files into new worktrees'$'\n''h="$(git config --get agentkit.linkHook)"; [ -n "$h" ] && [ -f "$h" ] && sh "$h" "$@" || true'
-    awk -v s="$snip" 'NR==1{print; print s; next} {print}' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    # Pass lines separately so BSD awk (macOS) never sees a literal newline inside a -v string value.
+    s1='# agent-workflow: link private agent files into new worktrees'
+    s2='h="$(git config --get agentkit.linkHook)"; [ -n "$h" ] && [ -f "$h" ] && sh "$h" "$@" || true'
+    awk -v s1="$s1" -v s2="$s2" 'NR==1{print; print s1; print s2; next} {print}' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
   fi
   chmod +x "$f"
   if [ -n "$hp" ] && git -C "$P" ls-files --error-unmatch "$hp" >/dev/null 2>&1; then

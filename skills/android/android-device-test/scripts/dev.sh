@@ -51,9 +51,9 @@ DUMP_FILE="$DT_TMP/ui-dump.xml"
 dt_screen_sig() {
   local act
   act=$(dt_adb_sh dumpsys activity activities \
-        | sed -n 's/.*mResumedActivity.*{[^ ]* [^ ]* \([^ ]*\).*/\1/p' | head -1)
+        | sed -n 's/.*mResumedActivity.*{[^ ]* [^ ]* \([^ ]*\).*/\1/p' | head -n 1)
   [ -z "$act" ] && act=$(dt_adb_sh dumpsys window \
-        | sed -n 's/.*mCurrentFocus=Window{[^ ]* [^ ]* \([^}]*\)}.*/\1/p' | head -1)
+        | sed -n 's/.*mCurrentFocus=Window{[^ ]* [^ ]* \([^}]*\)}.*/\1/p' | head -n 1)
   printf '%s|%sx%s' "${act:-unknown}" "$DT_SCREEN_W" "$DT_SCREEN_H"
 }
 
@@ -110,7 +110,7 @@ case "$cmd" in
     printf 'screen   : %sx%s (density %s)\n' "$DT_SCREEN_W" "$DT_SCREEN_H" "$(dt_cache_get DENSITY || echo '?')"
     printf 'android  : %s (sdk %s)\n' "$(dt_adb_sh getprop ro.build.version.release)" "$(dt_adb_sh getprop ro.build.version.sdk)"
     printf 'model    : %s\n' "$(dt_adb_sh getprop ro.product.model)"
-    printf 'installed: %s\n' "$(dt_adb_sh pm list packages "$DT_APP_ID" | head -1 || echo 'no')"
+    printf 'installed: %s\n' "$(dt_adb_sh pm list packages "$DT_APP_ID" | head -n 1 || echo 'no')"
     printf 'cache    : %s\n' "$DT_CACHE"
     ;;
 
@@ -121,14 +121,14 @@ case "$cmd" in
     dt_adb shell wm dismiss-keyguard   >/dev/null 2>&1
     dt_adb shell cmd statusbar collapse >/dev/null 2>&1
     sleep 1
-    dt_log "device awake: $(dt_adb_sh dumpsys power | sed -n 's/.*mWakefulness=\([A-Za-z]*\).*/\1/p' | head -1)"
+    dt_log "device awake: $(dt_adb_sh dumpsys power | sed -n 's/.*mWakefulness=\([A-Za-z]*\).*/\1/p' | head -n 1)"
     ;;
 
   install)
     apk="${1:?usage: dev.sh install <apk>}"
     [ -f "$apk" ] || dt_die "APK not found: $apk"
     dt_log "Installing $(basename "$apk") ..."
-    dt_adb install -r -g "$apk" 2>&1 | tail -5
+    dt_adb install -r -g "$apk" 2>&1 | tail -n 5
     ;;
 
   launch)
@@ -141,9 +141,9 @@ case "$cmd" in
       act=$(dt_adb_sh cmd package query-activities \
               -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
             | sed -n "s@.*name=\($DT_APP_ID[A-Za-z0-9_./]*\).*@\1@p" \
-            | grep -vi 'leakcanary\|chucker\|flipper' | head -1)
+            | grep -viE 'leakcanary|chucker|flipper' | head -n 1)
       # Fall back to the platform's own preference if filtering found nothing.
-      [ -z "$act" ] && act=$(dt_adb_sh cmd package resolve-activity --brief "$DT_APP_ID" | tail -1)
+      [ -z "$act" ] && act=$(dt_adb_sh cmd package resolve-activity --brief "$DT_APP_ID" | tail -n 1)
 
       # resolve-activity prints prose like "No activity found" when the package is
       # absent. Caching that poisons every later run, so demand a component name.
@@ -162,7 +162,7 @@ case "$cmd" in
       *)   target="$DT_APP_ID/$act" ;;
     esac
 
-    dt_adb shell am start -W -n "$target" 2>&1 | grep -iE "Status|Error|Warning" | head -3
+    dt_adb shell am start -W -n "$target" 2>&1 | grep -iE "Status|Error|Warning" | head -n 3
     sleep 2
     dt_log "launched $target"
     ;;
@@ -341,7 +341,7 @@ case "$cmd" in
         # Ask the package manager for our AccessibilityService rather than hardcoding it.
         comp=$(dt_adb_sh cmd package query-services --brief \
                  -a android.accessibilityservice.AccessibilityService \
-               | tr -d ' ' | grep "^$DT_APP_ID/" | head -1)
+               | tr -d ' ' | grep "^$DT_APP_ID/" | head -n 1)
         [ -z "$comp" ] && dt_die "$DT_APP_ID declares no AccessibilityService (is it installed?)"
         case "$comp" in "$DT_APP_ID/."*) comp="$DT_APP_ID/$DT_APP_ID${comp#"$DT_APP_ID/"}" ;; esac
 

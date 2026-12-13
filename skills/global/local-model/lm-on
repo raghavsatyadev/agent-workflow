@@ -6,6 +6,10 @@
 # the main backend (lm-backend) the model is not loaded: the hooks then run only if Ollama is up.
 #   lm-on           # the token-saver plugin runs this at SessionStart
 d="$(cd "$(dirname "$0")" && pwd)"
+for _p in "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
+  [ -d "$_p" ] && case ":$PATH:" in *":$_p:"*) ;; *) PATH="$PATH:$_p" ;; esac
+done
+export PATH
 url="${LOCAL_MODEL_URL:-http://127.0.0.1:11434}"; url="${url%/}"
 model="${LOCAL_MODEL_NAME:-$(tr -d ' \r\n' 2>/dev/null <"$HOME/.local-model/model")}"; model="${model:-nimble}"
 [ "${LOCAL_MODEL_HOOKS:-1}" = "0" ] && exit 0

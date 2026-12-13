@@ -197,3 +197,20 @@ lm_get() {
 lm_ge() {
   awk -v a="$1" -v b="$2" 'BEGIN { exit !(a + 0 >= b + 0) }'
 }
+
+# Portable millisecond epoch (falls back to second*1000 on macOS/BSD date where %N prints literal N).
+lm_now_ms() {
+  local t
+  t=$(date +%s%3N 2>/dev/null || true)
+  case "$t" in '' | *[!0-9]*) printf '%s000\n' "$(date +%s)" ;; *) printf '%s\n' "$t" ;; esac
+}
+
+# Portable ISO-8601 timestamp with timezone colon (replaces GNU date -Iseconds on older macOS/BSD).
+lm_iso_now() {
+  local z
+  z=$(date +%z)
+  case "$z" in
+    [+-][0-9][0-9][0-9][0-9]) printf '%s%s:%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "${z%??}" "${z#???}" ;;
+    *) date -u '+%Y-%m-%dT%H:%M:%SZ' ;;
+  esac
+}

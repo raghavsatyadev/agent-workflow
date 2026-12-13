@@ -6,23 +6,26 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.mjs";
 import { discoverCatalog } from "./providers.mjs";
 
-const CLAUDE_QUOTA_ENV = process.env.PLAN_KEEPER_QUOTA_FILE || path.join(os.homedir(), ".claude", "quota.env");
-const CODEX_SESSIONS_DIR = path.join(os.homedir(), ".codex", "sessions");
-const QUOTA_STATE_PATH = path.join(os.homedir(), ".agents", "cross-delegate-quota.json");
-const HEALTH_STATE_PATH = path.join(os.homedir(), ".agents", "cross-delegate-health.json");
-const T3_CACHES_DIR = process.env.T3_CACHES_DIR || path.join(os.homedir(), ".t3", "caches");
+const HOME_DIR = os.homedir();
+const CLAUDE_QUOTA_ENV = process.env.PLAN_KEEPER_QUOTA_FILE || path.join(HOME_DIR, ".claude", "quota.env");
+const CODEX_SESSIONS_DIR = path.join(HOME_DIR, ".codex", "sessions");
+const QUOTA_STATE_PATH = path.join(HOME_DIR, ".agents", "cross-delegate-quota.json");
+const HEALTH_STATE_PATH = path.join(HOME_DIR, ".agents", "cross-delegate-health.json");
+const T3_CACHE_DIRS = process.env.T3_CACHES_DIR ? [process.env.T3_CACHES_DIR] : [
+  path.join(HOME_DIR, ".t3", "caches"),
+  path.join(HOME_DIR, "Library", "Application Support", "T3 Code", "caches"),
+  path.join(HOME_DIR, "Library", "Caches", "T3 Code"),
+  path.join(process.env.XDG_CONFIG_HOME || path.join(HOME_DIR, ".config"), "T3 Code", "caches"),
+  path.join(process.env.XDG_CACHE_HOME || path.join(HOME_DIR, ".cache"), "T3 Code"),
+];
 const STALE_SECONDS = 900;
 const MIN_POLL_MS = 300_000; // never poll faster than 5 minutes
 // Conservative remaining-% rounding shared by every source (never overstate headroom).
 const floorPct = (v) => Math.max(0, Math.min(100, Math.floor(v + 1e-9)));
 
 function readJsonSafe(filePath, fallback = {}) {
-  try {
-    if (!fs.existsSync(filePath)) return fallback;
-    return JSON.parse(fs.readFileSync(filePath, "utf8"));
-  } catch {
-    return fallback;
-  }
+  try { return fs.existsSync(filePath) ? JSON.parse(fs.readFileSync(filePath, "utf8")) : fallback; }
+  catch { return fallback; }
 }
 
 function writeJsonSafe(filePath, data) {
@@ -42,11 +45,14 @@ function elapsedBucket(base, stale) {
     : { ...base, remainingPct: 100, resetsAt: null, resetElapsed: true };
 }
 
-// Passive read of T3 Code's local provider cache (~/.t3/caches/<provider>.json). No network, no credentials.
+// Passive read of T3 Code's local provider cache (~/.t3/caches/<provider>.json or OS cache dir). No network, no credentials.
 function readT3CacheQuota(providerId, now = Date.now()) {
   try {
-    const filePath = path.join(T3_CACHES_DIR, `${providerId}.json`);
-    if (!fs.existsSync(filePath)) return null;
+    const filePath = T3_CACHE_DIRS
+      .map((d) => path.join(d, `${providerId}.json`))
+      .filter((p) => fs.existsSync(p))
+      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+    if (!filePath) return null;
     const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
     const all = parsed?.usageLimits?.windows;
     if (!Array.isArray(all) || !all.length) return null;
@@ -190,14 +196,17 @@ function fetchAgyQuotaJson(timeoutMs = 8000) {
       delete cleanEnv[k];
     }
   }
+  if (process.platform !== "win32") {
+    const dirs = (cleanEnv.PATH || "").split(path.delimiter).filter(Boolean);
+    for (const extra of [path.join(HOME_DIR, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"]) {
+      if (!dirs.includes(extra)) dirs.push(extra);
+    }
+    cleanEnv.PATH = dirs.join(path.delimiter);
+  }
   return new Promise((resolve) => {
     execFile("agy", ["usage", "--json"], { timeout: timeoutMs, windowsHide: true, env: cleanEnv }, (err, stdout) => {
       if (err || !stdout) return resolve(null);
-      try {
-        resolve(parseAgyUsageJson(JSON.parse(stdout)));
-      } catch {
-        resolve(null);
-      }
+      try { resolve(parseAgyUsageJson(JSON.parse(stdout))); } catch { resolve(null); }
     });
   });
 }
@@ -420,12 +429,7 @@ export async function getQuotaSnapshot({ force = false } = {}) {
 
 export function recordQuota(provider, remainingPct, resetsAt = null, source = "agent") {
   const saved = readJsonSafe(QUOTA_STATE_PATH, {});
-  saved[provider] = {
-    remainingPct: Math.max(0, Math.min(100, Number(remainingPct))),
-    resetsAt: resetsAt || null,
-    updatedAt: Date.now(),
-    source
-  };
+  saved[provider] = { remainingPct: Math.max(0, Math.min(100, Number(remainingPct))), resetsAt: resetsAt || null, updatedAt: Date.now(), source };
   writeJsonSafe(QUOTA_STATE_PATH, saved);
   return saved[provider];
 }
@@ -433,18 +437,8 @@ export function recordQuota(provider, remainingPct, resetsAt = null, source = "a
 export function recordHealth(provider, model, ok, reason = "") {
   const health = readJsonSafe(HEALTH_STATE_PATH, {});
   const key = `${provider}:${model}`;
-  if (ok) {
-    delete health[key];
-  } else {
-    const prev = health[key]?.consecutiveFailures || 0;
-    health[key] = {
-      provider,
-      model,
-      consecutiveFailures: prev + 1,
-      lastReason: reason || "unresponsive",
-      updatedAt: Date.now()
-    };
-  }
+  if (ok) delete health[key];
+  else health[key] = { provider, model, consecutiveFailures: (health[key]?.consecutiveFailures || 0) + 1, lastReason: reason || "unresponsive", updatedAt: Date.now() };
   writeJsonSafe(HEALTH_STATE_PATH, health);
   return health[key] || { provider, model, consecutiveFailures: 0 };
 }
@@ -478,18 +472,13 @@ export async function checkRoute(leadProvider, targetProvider, targetModel = "")
 }
 
 if (process.argv[1] && path.basename(process.argv[1]) === "quota.mjs") {
-  const [cmd, a, b, c, d] = process.argv.slice(2);
-  if (cmd === "status" || !cmd) {
-    console.log(JSON.stringify(await getQuotaSnapshot(), null, 2));
-  } else if (cmd === "check" && a && b) {
-    console.log(JSON.stringify(await checkRoute(a, b, c || ""), null, 2));
-  } else if (cmd === "record" && a && b !== undefined) {
-    console.log(JSON.stringify(recordQuota(a, Number(b), c || null), null, 2));
-  } else if (cmd === "fail" && a && b) {
-    console.log(JSON.stringify(recordHealth(a, b, false, c || "unresponsive"), null, 2));
-  } else if (cmd === "ok" && a && b) {
-    console.log(JSON.stringify(recordHealth(a, b, true), null, 2));
-  } else {
+  const [cmd, a, b, c] = process.argv.slice(2);
+  if (cmd === "status" || !cmd) console.log(JSON.stringify(await getQuotaSnapshot(), null, 2));
+  else if (cmd === "check" && a && b) console.log(JSON.stringify(await checkRoute(a, b, c || ""), null, 2));
+  else if (cmd === "record" && a && b !== undefined) console.log(JSON.stringify(recordQuota(a, Number(b), c || null), null, 2));
+  else if (cmd === "fail" && a && b) console.log(JSON.stringify(recordHealth(a, b, false, c || "unresponsive"), null, 2));
+  else if (cmd === "ok" && a && b) console.log(JSON.stringify(recordHealth(a, b, true), null, 2));
+  else {
     console.error("Usage: node quota.mjs [status | check <lead> <target> [model] | record <provider> <remainingPct> [resetsAt] | fail <provider> <model> [reason] | ok <provider> <model>]");
     process.exit(2);
   }

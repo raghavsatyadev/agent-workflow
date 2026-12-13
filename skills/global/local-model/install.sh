@@ -22,11 +22,9 @@ if [ -d "$old" ]; then
   trash_path "$old"
 fi
 trash_path "$HOME/.claude/nimble" "$HOME/.claude/skills/nimble" "$HOME/.gemini/skills/nimble" "$HOME/.agents/skills/nimble"
-# The plugin loads the skill for Claude Code; a skills link too would list it twice.
-lnk="$HOME/.claude/skills/local-model"
-if [ -L "$lnk" ] || [ -d "$lnk" ]; then
-  if command -v cygpath >/dev/null 2>&1; then MSYS2_ARG_CONV_EXCL='*' cmd /c rmdir "$(cygpath -w "$lnk")" >/dev/null 2>&1 || true
-  else rm -f "$lnk" 2>/dev/null || true; fi
+# When installed standalone (not via the unified agent-workflow plugin), remove any duplicate skill link.
+if [ "${AW_UNIFIED_PLUGIN:-0}" != 1 ]; then
+  trash_path "$HOME/.claude/skills/local-model"
 fi
 # Old global hooks and the lm-savings mod entries in ~/.claude/settings.json: the plugin has them now.
 node - "$HOME/.claude/settings.json" <<'JS'

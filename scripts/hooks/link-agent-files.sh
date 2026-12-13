@@ -11,13 +11,13 @@
 # Per-worktree files are NOT linked: .agents/PLAN.md, .agents/plan-archive/, dotfiles in .agents/
 # (plan-keeper state), .claude/settings.local.json, .claude/worktrees/.
 
-[ "$1" = "0000000000000000000000000000000000000000" ] || exit 0
+case "${1:-}" in 0000000000000000000000000000000000000000*) ;; *) exit 0 ;; esac
 top="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 main="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 [ -n "$main" ] && [ "$main" != "$top" ] || exit 0
 export MSYS=winsymlinks:nativestrict
 
-lnk() { [ -e "$1" ] && [ ! -e "$2" ] && [ ! -L "$2" ] && ln -s "$1" "$2"; }
+lnk() { { [ -e "$1" ] && [ ! -e "$2" ] && [ ! -L "$2" ] && ln -s "$1" "$2"; } || true; }
 
 for f in AGENTS.md CLAUDE.md GEMINI.md; do lnk "$main/$f" "$top/$f"; done
 

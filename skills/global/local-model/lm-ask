@@ -33,10 +33,11 @@ case "$kind" in
   *) echo "kind must be yesno or choice" >&2; exit 64 ;;
 esac
 
-in=$(mktemp); tmp=$(mktemp)
+in=$(mktemp "${TMPDIR:-/tmp}/lm-ask-in.XXXXXX")
+tmp=$(mktemp "${TMPDIR:-/tmp}/lm-ask-out.XXXXXX")
 trap 'rm -f "$tmp" "$in"' EXIT
 cat >"$in"
-t0=$(date +%s%3N)
+t0=$(lm_now_ms)
 
 # One line per call in ~/.local-model/usage.log (LOCAL_MODEL_USAGE_LOG=0 turns it off):
 # time, tool, ms, input bytes, answer, cwd, question. Never fails the call.
@@ -44,7 +45,7 @@ usage_log() {
   [ "${LOCAL_MODEL_USAGE_LOG:-1}" = 0 ] && return 0
   local f="${LOCAL_MODEL_USAGE_LOG_FILE:-$HOME/.local-model/usage.log}"
   mkdir -p "$(dirname "$f")" 2>/dev/null
-  printf '%s\tlm-ask\t%s\t%s\t%s\t%s\t%s\n' "$(date -Iseconds)" "$(( $(date +%s%3N) - t0 ))" \
+  printf '%s\tlm-ask\t%s\t%s\t%s\t%s\t%s\n' "$(lm_iso_now)" "$(( $(lm_now_ms) - t0 ))" \
     "$(wc -c <"$in" | tr -d ' ')" "$1" "$PWD" "$(printf '%s' "$question" | tr '\t\r\n' '   ')" \
     >>"$f" 2>/dev/null
   return 0

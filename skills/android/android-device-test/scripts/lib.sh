@@ -60,18 +60,19 @@ dt_find_adb() {
   if [ -n "${DT_ADB:-}" ] && [ -x "$DT_ADB" ]; then printf '%s' "$DT_ADB"; return; fi
   if command -v adb >/dev/null 2>&1; then command -v adb; return; fi
 
-  local sdk=""
+  local sdk="" cand
   # local.properties (sdk.dir) is the project's own, untracked SDK pointer.
   if [ -f "$DT_REPO/local.properties" ]; then
     sdk=$(sed -n 's/^[[:space:]]*sdk\.dir[[:space:]]*=[[:space:]]*//p' "$DT_REPO/local.properties" \
-          | head -1 | tr -d '\r' | sed 's/\\\\/\//g; s/\\/\//g')
+          | head -n 1 | tr -d '\r' | sed 's/\\\\/\//g; s/\\/\//g')
   fi
-  [ -z "$sdk" ] && sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-
-  for cand in "$sdk/platform-tools/adb.exe" "$sdk/platform-tools/adb"; do
-    [ -x "$cand" ] && { printf '%s' "$cand"; return; }
+  for _root in "$sdk" "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/Library/Android/sdk" "$HOME/Android/Sdk" "${LOCALAPPDATA:-$HOME/AppData/Local}/Android/Sdk"; do
+    [ -n "$_root" ] || continue
+    for cand in "$_root/platform-tools/adb.exe" "$_root/platform-tools/adb"; do
+      [ -x "$cand" ] && { printf '%s' "$cand"; return; }
+    done
   done
-  dt_die "adb not found. Put it on PATH, set DT_ADB, or set sdk.dir in local.properties."
+  dt_die "adb not found. Put it on PATH, set ANDROID_HOME / DT_ADB, or set sdk.dir in local.properties."
 }
 
 # ------------------------------------------------------------- cache load/save
@@ -133,12 +134,13 @@ dt_discover_app_id() {
   local cached; cached=$(dt_cache_get APP_ID || true)
   [ -n "$cached" ] && { printf '%s' "$cached"; return; }
 
-  local catalog="$DT_REPO/gradle/libs.versions.toml" id=""
-  [ -f "$DT_REPO/agent-kit.env" ] && id=$(sed -n 's/^APPLICATION_ID=//p' "$DT_REPO/agent-kit.env" | tr -d '"[:cntrl:]' | head -1)
+  local catalog="$DT_REPO/gradle/libs.versions.toml" id="" bom
+  bom="$(printf '\357\273\277')"
+  [ -f "$DT_REPO/agent-kit.env" ] && id=$(LC_ALL=C sed -n "1s/^$bom//; s/^[[:space:]]*APPLICATION_ID=//p" "$DT_REPO/agent-kit.env" | tr -d "\"'[:cntrl:]" | head -n 1)
   if [ -n "$id" ]; then printf '%s' "$id"; return; fi
   if [ -f "$catalog" ]; then
-    id=$(sed -n 's/^[[:space:]]*appIdProd[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$catalog" | head -1)
-    [ -z "$id" ] && id=$(sed -n 's/^[[:space:]]*nameSpace[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$catalog" | head -1)
+    id=$(sed -n 's/^[[:space:]]*appIdProd[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$catalog" | head -n 1)
+    [ -z "$id" ] && id=$(sed -n 's/^[[:space:]]*nameSpace[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$catalog" | head -n 1)
   fi
   [ -z "$id" ] && dt_die "Could not discover applicationId. Set DT_APP_ID explicitly."
   printf '%s' "$id"
@@ -161,7 +163,7 @@ dt_init() {
   export DT_SERIAL
 
   # Give this device its own slot in memory/, keyed by a filesystem-safe serial.
-  local safe; safe=$(printf '%s' "$DT_SERIAL" | tr -c 'A-Za-z0-9._-' '_')
+  local safe; safe=$(printf '%s' "$DT_SERIAL" | LC_ALL=C tr -c 'A-Za-z0-9._-' '_')
   local devdir="$DT_MEMORY/devices/$safe"
   mkdir -p "$devdir"
   DT_ENV_FILE="$devdir/device.env"

@@ -15,8 +15,19 @@ dir="$HOME/.headless-emu"
 mkdir -p "$dir"
 here="$(cd "$(dirname "$0")" && pwd)"
 
+# Discover Android SDK (macOS ~/Library/Android/sdk, Linux ~/Android/Sdk, Windows %LOCALAPPDATA%/Android/Sdk)
+# when emulator or adb is not already on PATH.
+if ! command -v emulator >/dev/null 2>&1 || ! command -v adb >/dev/null 2>&1; then
+  for _sdk in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/Library/Android/sdk" "$HOME/Android/Sdk" "${LOCALAPPDATA:-$HOME/AppData/Local}/Android/Sdk"; do
+    [ -n "$_sdk" ] && [ -d "$_sdk" ] || continue
+    ! command -v emulator >/dev/null 2>&1 && [ -d "$_sdk/emulator" ] && PATH="$_sdk/emulator:$PATH"
+    ! command -v adb >/dev/null 2>&1 && [ -d "$_sdk/platform-tools" ] && PATH="$PATH:$_sdk/platform-tools"
+  done
+  export PATH
+fi
+
 touch_used() { date +%s >"$dir/$1.last"; }
-running() { adb devices | awk '/^emulator-[0-9]+\t/ {print $1}'; }
+running() { adb devices | awk '$1 ~ /^emulator-[0-9]+$/ {print $1}'; }
 paused() { [ -f "$dir/$1.paused" ]; }
 
 resume() {

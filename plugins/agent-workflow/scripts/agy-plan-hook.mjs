@@ -16,8 +16,10 @@ const emit = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 
 let input = {};
 try {
-  const raw = fs.readFileSync(0, "utf8").trim();
-  if (raw) input = JSON.parse(raw);
+  if (!process.stdin.isTTY) {
+    const raw = fs.readFileSync(0, "utf8").trim();
+    if (raw) input = JSON.parse(raw);
+  }
 } catch {
   emit({});
   process.exit(0);
@@ -105,9 +107,37 @@ const inject = (text) => emit({ injectSteps: [{ systemMessage: { systemMessage: 
 const QUOTA_STALE_MS = 900_000;
 const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
 
+function findT3CacheFile(fileName) {
+  const home = os.homedir();
+  const dirs = process.env.T3_CACHES_DIR
+    ? [process.env.T3_CACHES_DIR]
+    : [
+        path.join(home, ".t3", "caches"),
+        path.join(home, "Library", "Application Support", "T3 Code", "caches"),
+        path.join(home, "Library", "Caches", "T3 Code"),
+        path.join(home, "Library", "Application Support", "t3-code", "caches"),
+        path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "T3 Code", "caches"),
+        path.join(process.env.XDG_CACHE_HOME || path.join(home, ".cache"), "T3 Code"),
+        path.join(process.env.XDG_CACHE_HOME || path.join(home, ".cache"), "t3"),
+      ];
+  let best = "";
+  let bestMt = -1;
+  for (const d of dirs) {
+    const p = path.join(d, fileName);
+    try {
+      const mt = fs.statSync(p).mtimeMs;
+      if (mt > bestMt) {
+        best = p;
+        bestMt = mt;
+      }
+    } catch {}
+  }
+  return best || path.join(dirs[0], fileName);
+}
+
 function agyQuotaWindows(now) {
   const home = os.homedir();
-  const cachePath = path.join(process.env.T3_CACHES_DIR || path.join(home, ".t3", "caches"), "antigravity.json");
+  const cachePath = findT3CacheFile("antigravity.json");
   const kind = (w) => {
     const t = `${w.id || ""} ${w.label || ""}`;
     return w.kind === "session" || /5-?h|five_hour/i.test(t) ? { id: "5h", label: "5-hour" }

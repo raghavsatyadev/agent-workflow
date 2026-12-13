@@ -20,8 +20,10 @@ if (process.env.LOCAL_MODEL_HOOKS === "0") failOpen();
 
 let input = {};
 try {
-  const raw = fs.readFileSync(0, "utf8").trim();
-  if (raw) input = JSON.parse(raw);
+  if (!process.stdin.isTTY) {
+    const raw = fs.readFileSync(0, "utf8").trim();
+    if (raw) input = JSON.parse(raw);
+  }
 } catch {
   failOpen();
 }

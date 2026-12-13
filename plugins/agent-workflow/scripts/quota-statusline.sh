@@ -10,14 +10,15 @@ IN="$(cat)"
 CACHE="${PLAN_KEEPER_QUOTA_FILE:-$HOME/.claude/quota.env}"
 
 # win NAME FIELD: numeric FIELD of rate_limits.NAME (e.g. win five_hour used_percentage)
-win() { printf '%s' "$IN" | grep -o "\"$1\"[[:space:]]*:[[:space:]]*{[^}]*}" | head -n 1 \
+win() { printf '%s' "$IN" | grep -oE "\"$1\"[[:space:]]*:[[:space:]]*\\{[^}]*\\}" | head -n 1 \
   | sed -nE 's/.*"'"$2"'"[[:space:]]*:[[:space:]]*([0-9.]+).*/\1/p'; }
 P5="$(win five_hour used_percentage)"; R5="$(win five_hour resets_at)"
 P7="$(win seven_day used_percentage)"; R7="$(win seven_day resets_at)"
-CTX="$(printf '%s' "$IN" | grep -o '"context_window"[[:space:]]*:[[:space:]]*{[^}]*}' | head -n 1 \
+CTX="$(printf '%s' "$IN" | grep -oE '"context_window"[[:space:]]*:[[:space:]]*\{[^}]*\}' | head -n 1 \
   | sed -nE 's/.*"used_percentage"[[:space:]]*:[[:space:]]*([0-9.]+).*/\1/p')"
 
 if [ -n "$P5" ] && [ -n "$R5" ]; then
+  mkdir -p "$(dirname "$CACHE")" 2>/dev/null || true
   TMP="$CACHE.$$"
   {
     echo "QUOTA_PCT=${P5%%.*}"
@@ -29,7 +30,7 @@ if [ -n "$P5" ] && [ -n "$R5" ]; then
   } > "$TMP" 2>/dev/null && mv -f "$TMP" "$CACHE" 2>/dev/null
 fi
 
-if [ -n "$PLAN_KEEPER_STATUSLINE_NEXT" ]; then
+if [ -n "${PLAN_KEEPER_STATUSLINE_NEXT:-}" ]; then
   printf '%s' "$IN" | bash -c "$PLAN_KEEPER_STATUSLINE_NEXT"
   exit 0
 fi

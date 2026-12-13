@@ -17,6 +17,12 @@ shift
 
 export LM_ENFORCE=0
 
+if ! command -v adb >/dev/null 2>&1; then
+  for _sdk in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/Library/Android/sdk" "$HOME/Android/Sdk" "${LOCALAPPDATA:-$HOME/AppData/Local}/Android/Sdk"; do
+    [ -n "$_sdk" ] && [ -d "$_sdk/platform-tools" ] && { PATH="$PATH:$_sdk/platform-tools"; export PATH; break; }
+  done
+fi
+
 # Wake the screen and keep it awake on USB so MIUI's AdbInstallActivity isn't hidden behind Doze.
 adb -s "$serial" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
 adb -s "$serial" shell wm dismiss-keyguard >/dev/null 2>&1 || true
@@ -33,7 +39,7 @@ size_raw=$(adb -s "$serial" shell wm size 2>/dev/null | awk -F': ' '/Override|Ph
 w_px="${size_raw%x*}"
 h_px="${size_raw#*x}"
 if [ -z "$w_px" ] || [ "$w_px" = "$size_raw" ]; then
-  density=$(adb -s "$serial" shell wm density 2>/dev/null | awk '{print $NF}' | tr -d '\r' | tail -1)
+  density=$(adb -s "$serial" shell wm density 2>/dev/null | awk '{print $NF}' | tr -d '\r' | tail -n 1)
   density="${density:-440}"
   tap_x=$((113 * density / 160))
   tap_y=$((796 * density / 160))
@@ -50,7 +56,7 @@ tap_prompt_if_focused() {
 for apk in "$@"; do
   [ -f "$apk" ] || { echo "APK not found: $apk" >&2; exit 1; }
   echo "== Installing $apk on $serial"
-  out=$(mktemp)
+  out=$(mktemp "${TMPDIR:-/tmp}/miui-install.XXXXXX")
   adb -s "$serial" install -r -d "$apk" >"$out" 2>&1 &
   pid=$!
   settled=0
@@ -71,7 +77,7 @@ for apk in "$@"; do
   done
   rc=0
   wait "$pid" || rc=$?
-  tail -3 "$out"
+  tail -n 3 "$out"
   rm -f "$out"
   if [ "$rc" -ne 0 ]; then
     echo "Install failed (exit $rc); stopping immediately without retries (MIUI locks out repeated failures)." >&2

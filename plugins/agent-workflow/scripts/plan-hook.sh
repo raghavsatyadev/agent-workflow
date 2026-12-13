@@ -115,8 +115,14 @@ case "$HOOK" in
     fi
 
     # Rotate HISTORY.md (never loaded, but sessions append to it): keep the header and the newest lines.
-    if [ -f "$HIST" ] && [ "$(wc -l < "$HIST")" -gt "$HIST_MAX" ]; then
-      { grep -v '^# ' "$HIST" | head -n -"$HIST_KEEP"; } >> "$DIR/.history-archive.md"         && { grep '^# ' "$HIST" | head -n 1; grep -v '^# ' "$HIST" | tail -n "$HIST_KEEP"; } > "$HIST.tmp" && mv -f "$HIST.tmp" "$HIST"
+    # Avoid GNU-only `head -n -K`, which fails on macOS/BSD `head`.
+    if [ -f "$HIST" ] && [ "$(wc -l < "$HIST" | tr -d ' ')" -gt "$HIST_MAX" ]; then
+      BODY_N="$(grep -cv '^# ' "$HIST" || true)"
+      if [ "$BODY_N" -gt "$HIST_KEEP" ]; then
+        grep -v '^# ' "$HIST" | head -n "$((BODY_N - HIST_KEEP))" >> "$DIR/.history-archive.md" \
+          && { grep '^# ' "$HIST" | head -n 1; grep -v '^# ' "$HIST" | tail -n "$HIST_KEEP"; } > "$HIST.tmp" \
+          && mv -f "$HIST.tmp" "$HIST"
+      fi
     fi
 
     if [ -f "$DEC" ] && grep -q '^- ' "$DEC"; then

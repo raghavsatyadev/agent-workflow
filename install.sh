@@ -44,15 +44,21 @@ skill_roots=(
   "$HOME/.gemini/skills"
   "$HOME/.gemini/config/skills"
 )
-# T3 Code Antigravity provider homes: add each config/skills dir unless it already resolves to a root above.
-for t3 in "$HOME"/.t3/userdata/providers/antigravity/*/config/skills; do
-  [ -d "$t3" ] || continue
+# T3 Code Antigravity provider homes (Windows/macOS/Linux): add each config/skills dir unless it resolves to an existing root.
+while IFS= read -r t3_cfg; do
+  [ -n "$t3_cfg" ] || continue
+  t3="$t3_cfg/skills"
+  t3_c="$(canon_path "$t3" 2>/dev/null || true)"
+  [ -n "$t3_c" ] || continue
   dup=0
   for r in "${skill_roots[@]}"; do
-    [ "$(realpath "$t3" 2>/dev/null)" = "$(realpath "$r" 2>/dev/null)" ] && dup=1
+    r_c="$(canon_path "$r" 2>/dev/null || true)"
+    [ -n "$r_c" ] && [ "$t3_c" = "$r_c" ] && dup=1
   done
   [ "$dup" = 1 ] || skill_roots+=("$t3")
-done
+done <<EOF
+$(t3_antigravity_configs)
+EOF
 count=0
 for d in "$REPO"/skills/global/*/; do
   [ -f "$d/SKILL.md" ] || continue
@@ -96,15 +102,20 @@ git_excludes "$REPO/config/git/ignore"
 
 echo "Antigravity plugins"
 plugin_roots=("$HOME/.gemini/config/plugins")
-for t3_cfg in "$HOME"/.t3/userdata/providers/antigravity/*/config; do
-  [ -d "$t3_cfg" ] || continue
+while IFS= read -r t3_cfg; do
+  [ -n "$t3_cfg" ] || continue
   t3_plugins="$t3_cfg/plugins"
+  t3_c="$(canon_path "$t3_plugins" 2>/dev/null || true)"
+  [ -n "$t3_c" ] || continue
   dup=0
   for r in "${plugin_roots[@]}"; do
-    [ -e "$t3_plugins" ] && [ "$(realpath "$t3_plugins" 2>/dev/null || true)" = "$(realpath "$r" 2>/dev/null || true)" ] && dup=1
+    r_c="$(canon_path "$r" 2>/dev/null || true)"
+    [ -n "$r_c" ] && [ "$t3_c" = "$r_c" ] && dup=1
   done
   [ "$dup" = 1 ] || plugin_roots+=("$t3_plugins")
-done
+done <<EOF
+$(t3_antigravity_configs)
+EOF
 for pr in "${plugin_roots[@]}"; do
   for legacy in plan-keeper token-saver cross-delegate; do
     [ -L "$pr/$legacy" ] && unlink_entry "$pr/$legacy"

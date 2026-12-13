@@ -29,7 +29,8 @@
 set -euo pipefail
 export MSYS=winsymlinks:nativestrict
 
-AW="$(cd "$(dirname "$0")/.." && pwd)"
+AW="$(cd "$(dirname "$0")/.." && pwd -P)"
+. "$AW/scripts/lib.sh"
 SKILLS="$AW/skills/android" RULES="$AW/rules/android"
 # Rules in rules/android that are not Android-specific (linked in every profile).
 SHARED_RULES="branch-pr-policy.md parallel-agents.md"
@@ -52,22 +53,19 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "$P" ] && [ -d "$P" ] || { echo "usage: link-project.sh <project-dir> [--profile auto|android|non-android] [--replace] [--check] [--init-entry]" >&2; exit 2; }
-P="$(cd "$P" && pwd)"
+P="$(cd "$P" && pwd -P)"
 [ "$P" = "$AW" ] && { echo "refusing to link agent-workflow into itself" >&2; exit 2; }
 
 is_windows() { case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) return 0 ;; esac; return 1; }
-rel() { realpath --relative-to="$1" "$2"; }
-unlink_entry() {
-  if is_windows && [ -d "$1" ]; then
-    MSYS_NO_PATHCONV=1 cmd /c rmdir "$(cygpath -w "$1")" >/dev/null 2>&1 || rm -f "$1"
-  else
-    rm -f "$1"
-  fi
-}
-# env_get KEY: last non-comment value of KEY in agent-kit.env (BOM, quotes and CR stripped).
+AW_CANON="$(canon_path "$AW")"
+P_CANON="$(canon_path "$P")"
+rel() { rel_path "$1" "$2"; }
+# env_get KEY: last non-comment value of KEY in agent-kit.env (UTF-8 BOM, quotes and CR stripped).
 env_get() {
   [ -f "$P/agent-kit.env" ] || return 0
-  sed -n 's/^\xef\xbb\xbf//; s/^[[:space:]]*'"$1"'=//p' "$P/agent-kit.env" | tail -1 | tr -d "\"'\r" || true
+  local bom
+  bom="$(printf '\357\273\277')"
+  LC_ALL=C sed -n "1s/^$bom//; s/^[[:space:]]*$1=//p" "$P/agent-kit.env" | tail -n 1 | tr -d "\"'\r" || true
 }
 # Does a tracked (or, outside git, shallow) Gradle file apply an Android plugin?
 has_android_gradle() {
@@ -77,7 +75,7 @@ has_android_gradle() {
       -o \( -name '*.gradle' -o -name '*.gradle.kts' -o -name '*.toml' \) -type f -print 2>/dev/null || true)"
   fi
   [ -n "$files" ] || return 1
-  [ -n "$(cd "$P" && printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 grep -lsE "$re" 2>/dev/null | head -1)" ]
+  [ -n "$(cd "$P" && printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 grep -lsE "$re" 2>/dev/null | head -n 1)" ]
 }
 
 # Resolve the profile: --profile flag > PROJECT_PROFILE in agent-kit.env > auto-detection.
@@ -98,14 +96,18 @@ made=0 kept=0 missing=0 fallback=0 pruned=0
 
 # link <target-abs> <link-path-relative-to-P>
 link() {
-  local target="$1" l="$2" abs="$P/$2" dest local_target=0
+  local target="$1" l="$2" abs="$P/$2" dest local_target=0 target_c abs_c
+  target_c="$(canon_path "$target")"
   # Machine-local targets outside agent-workflow (e.g. $ONDEMAND_DIR under $HOME) get an
   # ABSOLUTE link: a relative path climbing past the drive root breaks under MSYS.
-  case "$(realpath "$target")/" in "$AW"/* | "$P"/*) ;; *) local_target=1 ;; esac
+  case "$target_c/" in "$AW_CANON"/* | "$P_CANON"/*) ;; *) local_target=1 ;; esac
   # Keep a correct symlink (relative for agent-workflow targets); junctions and copies are redone.
-  if [ -L "$abs" ] && [ "$(realpath "$abs" 2>/dev/null || true)" = "$(realpath "$target")" ] \
-    && { [ "$local_target" = 1 ] || case "$(readlink "$abs")" in /* | [A-Za-z]:*) false ;; *) true ;; esac; }; then
-    kept=$((kept + 1)); return
+  if [ -L "$abs" ]; then
+    abs_c="$(canon_path "$abs" 2>/dev/null || true)"
+    if [ -n "$abs_c" ] && [ "$abs_c" = "$target_c" ] \
+      && { [ "$local_target" = 1 ] || case "$(readlink "$abs" 2>/dev/null || true)" in /* | [A-Za-z]:*) false ;; *) true ;; esac; }; then
+      kept=$((kept + 1)); return
+    fi
   fi
   if [ "$CHECK" = 1 ]; then echo "  needs link: $l"; missing=$((missing + 1)); return; fi
   if [ -L "$abs" ]; then
@@ -119,7 +121,7 @@ link() {
     mv "$abs" "$P/tmp/agents-replaced/$l"
   fi
   mkdir -p "$(dirname "$abs")"
-  if [ "$local_target" = 1 ]; then dest="$(realpath "$target")"; else dest="$(rel "$(dirname "$abs")" "$target")"; fi
+  if [ "$local_target" = 1 ]; then dest="$target_c"; else dest="$(rel "$(dirname "$abs")" "$target")"; fi
   if ln -s "$dest" "$abs" 2>/dev/null && [ -L "$abs" ]; then
     made=$((made + 1)); return
   fi
@@ -127,9 +129,12 @@ link() {
   if [ -d "$target" ] && is_windows; then
     MSYS_NO_PATHCONV=1 cmd /c mklink /J "$(cygpath -w "$abs")" "$(cygpath -w "$target")" >/dev/null
     echo "  WARN junction (enable Developer Mode for relative links): $l"
-  else
+  elif is_windows; then
     cp -r "$target" "$abs"
     echo "  WARN COPY (symlinks unavailable; enable Developer Mode): $l"
+  else
+    cp -r "$target" "$abs"
+    echo "  WARN COPY (symlinks unavailable): $l"
   fi
 }
 
@@ -214,10 +219,10 @@ else
   done
   for n in $ANDROID_RULES; do retire_old ".agents/rules/$n" "stray Android rule"; done
   # Official Android CLI skills (linked from $ONDEMAND_DIR) are Android-only too.
-  od="$(realpath "$ONDEMAND_DIR" 2>/dev/null || echo "$ONDEMAND_DIR")"
+  od="$(canon_path "$ONDEMAND_DIR" 2>/dev/null || echo "$ONDEMAND_DIR")"
   for e in "$P"/.agents/skills/*; do
     [ -L "$e" ] || continue
-    case "$(realpath "$e" 2>/dev/null || readlink "$e")" in
+    case "$(canon_path "$e" 2>/dev/null || readlink "$e" 2>/dev/null || true)" in
       "$od"/*)
         n="$(basename "$e")"
         retire_old ".agents/skills/$n" "stray Android skill"
@@ -236,7 +241,7 @@ for d in "$P"/.agents/skills/*/; do
   n="$(basename "$d")"
   if [ "$PROFILE" = non-android ]; then # --check leaves strays in place; don't mirror them
     [ -d "$SKILLS/$n" ] && continue
-    case "$(realpath "$d" 2>/dev/null)" in "$od"/*) continue ;; esac
+    case "$(canon_path "$d" 2>/dev/null || true)" in "$od"/*) continue ;; esac
   fi
   link "$P/.agents/skills/$n" ".claude/skills/$n"
 done
@@ -281,9 +286,9 @@ if [ "$CHECK" = 1 ]; then
   fi
 else
   touch "$gi"
-  tmp="$(mktemp)"
+  tmp="$(mktemp "${TMPDIR:-/tmp}/aw-gitignore.XXXXXX")"
   awk -v b="$begin" -v e="$end" '{s=$0; sub(/\r$/,"",s)} s==b{skip=1;next} s==e{skip=0;next} !skip' "$gi" > "$tmp"
-  [ -s "$tmp" ] && [ -n "$(tail -c1 "$tmp")" ] && echo >> "$tmp"
+  [ -s "$tmp" ] && [ -n "$(tail -c 1 "$tmp")" ] && echo >> "$tmp"
   printf '%s\n' "$begin" "/AGENTS.md" "/CLAUDE.md" "/GEMINI.md" "/.agents/" "/.claude/" "/.gemini/" "/tmp/" "$end" >> "$tmp"
   # Ignore CRLF vs LF (autocrlf checkouts) so an up-to-date block leaves the file untouched.
   if tr -d '\r' < "$gi" | cmp -s "$tmp" -; then rm -f "$tmp"; else mv "$tmp" "$gi"; fi

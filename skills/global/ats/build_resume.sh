@@ -6,10 +6,19 @@ set -euo pipefail
 [ -f "$HOME/.agent-local/ats.env" ] && . "$HOME/.agent-local/ats.env"
 TEX="${1:-${RESUME_TEX:-}}"
 [ -n "$TEX" ] || { echo "Usage: build_resume.sh <resume.tex> (or set RESUME_TEX in ~/.agent-local/ats.env)" >&2; exit 2; }
-export PATH="$LOCALAPPDATA/Programs/MiKTeX/miktex/bin/x64:$PATH"
-command -v pdflatex >/dev/null || { echo "pdflatex not found - install MiKTeX: winget install MiKTeX.MiKTeX --scope user" >&2; exit 1; }
+if [ -n "${LOCALAPPDATA:-}" ] && [ -d "$LOCALAPPDATA/Programs/MiKTeX/miktex/bin/x64" ]; then
+  PATH="$LOCALAPPDATA/Programs/MiKTeX/miktex/bin/x64:$PATH"
+fi
+for _tex in /Library/TeX/texbin "$HOME/Library/TinyTeX/bin/universal-darwin" "$HOME/.TinyTeX/bin/x86_64-linux" /opt/homebrew/bin /usr/local/bin; do
+  [ -d "$_tex" ] && case ":$PATH:" in *":$_tex:"*) ;; *) PATH="$PATH:$_tex" ;; esac
+done
+export PATH
+if ! command -v pdflatex >/dev/null 2>&1; then
+  echo "pdflatex not found. Install TeX (macOS: brew install --cask basictex; Linux: apt/dnf install texlive-latex-base; Windows: winget install MiKTeX.MiKTeX --scope user)" >&2
+  exit 1
+fi
 DIR=$(cd "$(dirname "$TEX")" && pwd); NAME=$(basename "$TEX" .tex)
-BUILD=$(mktemp -d)
+BUILD=$(mktemp -d "${TMPDIR:-/tmp}/ats-resume.XXXXXX")
 trap 'rm -rf "$BUILD"' EXIT
 cd "$DIR"
 if ! pdflatex -interaction=nonstopmode -halt-on-error -output-directory="$BUILD" "$NAME.tex" > "$BUILD/build.log" 2>&1; then
