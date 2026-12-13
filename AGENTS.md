@@ -14,7 +14,7 @@ Break something here and you break every session on the machine.
 | `config/git/ignore` | Global git excludes (plans, hook state) | git `core.excludesFile` |
 | `skills/global/<name>/` | Skills for every project (`local-model`, `headless-emulator`, `cross-delegate`, `ats`, `material3-expressive`, ...) | `install.sh` links into `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, `~/.gemini/config/skills`, and T3 Code Antigravity provider `config/skills` |
 | `skills/android/`, `rules/android/` | Android / CMP project kit (incl. `material3-expressive-android`) | `scripts/link-project.sh --profile android` per project; `--profile non-android` links only the shared rules |
-| `plugins/agent-workflow/` | Unified cross-agent plugin (Cross-Delegate + Plan-Keeper + Token-Saver) | Claude marketplace `agent-workflow` + `~/.gemini/config/plugins/agent-workflow` symlink |
+| `plugins/agent-workflow/` | Unified cross-agent plugin (Cross-Delegate + Plan-Keeper + Token-Saver + service auto-start hooks) | Claude marketplace `agent-workflow` + `~/.gemini/config/plugins/agent-workflow` and T3 Antigravity `config/plugins/agent-workflow` symlinks |
 | `skills/global/local-model/` | Tools (`lm-*`, `jgl`) and the `token-saver` plugin | Shims in `~/.local-model/`, plugin links |
 | `scripts/` | `link-project.sh`, installer helpers `lib.sh`, `shim.sh` | — |
 | `third-party/` | Copied third-party code, credited in `THIRD_PARTY.md` | Claude only |
@@ -33,8 +33,9 @@ rename or remove something, update that README and the root `README.md` table in
   or a tracked Gradle file applies a `com.android.*` plugin.
 - Per-project values come from `<project>/agent-kit.env` (`APP_MODULE`, `APP_VARIANT`,
   `APPLICATION_ID`, `BASE_BRANCH`, `GIT_FLOW`, `GRADLE_DIR`, `FORMAT_CHECK`, `ANDROID_SKILLS`,
-  `PROJECT_PROFILE`).
-  Skills and rules must read these instead of hard-coding an app.
+  `PROJECT_PROFILE`, `START_SERVICES`).
+  Skills and rules must read these instead of hard-coding an app. `START_SERVICES` is a
+  space-separated list (`androidworld`, `chrome`, or `none`) read by `SessionStart` hooks.
 - Project facts live in the project (`AGENTS.md`, tracked `.agents/rules/project.md`, `.agents/flows/`).
 - Links inside `skills/android` (`../other-skill/`, `../../rules/x.md`) are written for the linked
   project's `.agents/` layout, not for this repo's layout.

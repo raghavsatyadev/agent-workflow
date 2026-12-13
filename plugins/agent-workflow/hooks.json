@@ -8,7 +8,12 @@
       },
       {
         "type": "command",
-        "command": "node ../../skills/global/local-model/agy-hook.mjs session-start",
+        "command": "node scripts/agy-local-model-hook.mjs session-start",
+        "timeout": 10
+      },
+      {
+        "type": "command",
+        "command": "node scripts/start-services.mjs agy",
         "timeout": 10
       }
     ],
@@ -25,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ../../skills/global/local-model/agy-hook.mjs pre-tool",
+            "command": "node scripts/agy-local-model-hook.mjs pre-tool",
             "timeout": 10
           }
         ]
@@ -37,7 +42,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ../../skills/global/local-model/agy-hook.mjs post-tool",
+            "command": "node scripts/agy-local-model-hook.mjs post-tool",
             "timeout": 10
           }
         ]

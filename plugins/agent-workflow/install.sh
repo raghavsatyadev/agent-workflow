@@ -7,7 +7,7 @@ repo="$(cd "$here/../.." && pwd)"
 pk="$here/scripts"
 bin="$HOME/.plan-keeper"
 . "$repo/scripts/shim.sh"
-shim "$bin" "$pk/plan-hook.sh" "$pk/quota-hook.sh" "$pk/quota-statusline.sh" "$pk/agy-plan-hook.mjs"
+shim "$bin" "$pk/plan-hook.sh" "$pk/quota-hook.sh" "$pk/quota-statusline.sh" "$pk/agy-plan-hook.mjs" "$pk/agy-local-model-hook.mjs" "$pk/start-services.mjs"
 
 # Migrate legacy statusLine path and prune removed separate plugin/marketplace entries in ~/.claude/settings.json.
 node - "$HOME/.claude/settings.json" <<'JS'

@@ -44,6 +44,7 @@ report a site as mobile-ready from Playwright alone.
 3. Prefer deterministic hooks when the page has scroll-driven or animated scenes: `?p=<0..1>`
    progress, `?screenshot=1` (disable smoothing, wait for images and `document.fonts.ready`, then
    two rAF ticks), `?reducedMotion=1`. Add them only if the project already wants them.
+4. **Chrome main profile (`cua-driver`) & AndroidWorld auto-start:** Projects with `START_SERVICES="chrome"` (or `"chrome androidworld"` when pairing with real mobile Chrome) in `agent-kit.env` automatically launch Google Chrome's main user profile (only when Chrome is not already running) and headless `AndroidWorld --mcp` on `SessionStart` in Claude Code and Antigravity / T3 Code. If Chrome is already running, `cua-driver` attaches directly via `browser_prepare` (`strategy: {"kind": "existing_profile"}`).
 
 ## 3. Viewport × font-scale × theme matrix
 

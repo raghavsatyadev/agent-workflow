@@ -8,7 +8,9 @@
 #                                   (~/.t3/userdata/providers/antigravity/*/config/skills) when present
 #   third-party/prompt-cache-control symlinked into ~/.claude/skills (Claude Code mod)
 #   skills/global/*/install.sh      tool shims in ~/.local-model, ~/.headless-emu, ~/.agent-workflow
-#   plugins/agent-workflow          unified Claude Code plugin "agent-workflow@agent-workflow" + Antigravity symlink ~/.gemini/config/plugins/agent-workflow
+#   plugins/agent-workflow          unified Claude Code plugin "agent-workflow@agent-workflow" + Antigravity symlinks
+#                                   ~/.gemini/config/plugins/agent-workflow and T3 Code Antigravity provider dirs
+#                                   (~/.t3/userdata/providers/antigravity/*/config/plugins/agent-workflow) when present
 #   config/global-rules.md          symlinked to ~/.gemini/GEMINI.md; @imported by ~/.claude/CLAUDE.md (+ config/claude/CLAUDE.md)
 #   config/claude/settings.base.json merged into ~/.claude/settings.json (your values win)
 #   config/git/ignore               git core.excludesFile (plans, hook state)
@@ -93,11 +95,23 @@ fi
 git_excludes "$REPO/config/git/ignore"
 
 echo "Antigravity plugins"
-for legacy in plan-keeper token-saver cross-delegate; do
-  [ -L "$HOME/.gemini/config/plugins/$legacy" ] && unlink_entry "$HOME/.gemini/config/plugins/$legacy"
+plugin_roots=("$HOME/.gemini/config/plugins")
+for t3_cfg in "$HOME"/.t3/userdata/providers/antigravity/*/config; do
+  [ -d "$t3_cfg" ] || continue
+  t3_plugins="$t3_cfg/plugins"
+  dup=0
+  for r in "${plugin_roots[@]}"; do
+    [ -e "$t3_plugins" ] && [ "$(realpath "$t3_plugins" 2>/dev/null || true)" = "$(realpath "$r" 2>/dev/null || true)" ] && dup=1
+  done
+  [ "$dup" = 1 ] || plugin_roots+=("$t3_plugins")
 done
-link_dir "$REPO/plugins/agent-workflow" "$HOME/.gemini/config/plugins/agent-workflow"
-echo "  symlinked unified agent-workflow plugin into ~/.gemini/config/plugins/agent-workflow"
+for pr in "${plugin_roots[@]}"; do
+  for legacy in plan-keeper token-saver cross-delegate; do
+    [ -L "$pr/$legacy" ] && unlink_entry "$pr/$legacy"
+  done
+  link_dir "$REPO/plugins/agent-workflow" "$pr/agent-workflow"
+done
+echo "  symlinked unified agent-workflow plugin across Antigravity and T3 Antigravity (${#plugin_roots[@]} roots)"
 
 if [ "${AW_NO_CLI:-0}" != 1 ] && command -v claude >/dev/null 2>&1; then
   echo "Claude Code plugins"

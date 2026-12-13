@@ -8,7 +8,8 @@ description: When reading an Android screen, tapping, typing, inspecting devices
 **Always use the AndroidWorld MCP server (`androidworld`) instead of native `adb` / `emu adb` / `emu shot` commands whenever AndroidWorld MCP is available.**
 
 1. **Ensure AndroidWorld is running first:**
-   - If the `androidworld` MCP server is not responding or not running yet, **turn it on automatically** if installed:
+   - The `agent-workflow` `SessionStart` hook (`start-services.mjs`) automatically launches headless `AndroidWorld --mcp` in the background for projects with `START_SERVICES="androidworld"` (or auto-detected Android `agent-kit.env` markers) in Claude Code, Antigravity, and T3 Code Antigravity.
+   - If the `androidworld` MCP server is still not responding or not running yet, **turn it on automatically** if installed:
      - **Windows:** `Start-Process "$env:LOCALAPPDATA\AndroidWorld\AndroidWorld.exe" -ArgumentList "--mcp"` (or launch `AndroidWorld.exe` — closing its window keeps it running in the system tray).
      - **macOS:** `/Applications/AndroidWorld.app/Contents/MacOS/AndroidWorld --mcp &` (or `open -a AndroidWorld`).
      - **Linux:** `androidworld --mcp &` (or `/opt/androidworld/bin/AndroidWorld --mcp &`).

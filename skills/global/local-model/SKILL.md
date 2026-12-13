@@ -10,7 +10,7 @@ description: >-
 
 Commands live in `~/.local-model/` and work identically in Claude Code, Antigravity, and Gemini CLI (run with bash).
 
-1. **Startup:** The `token-saver` plugin runs `lm-on` automatically at `SessionStart` in both Claude Code and Antigravity. In environments without hooks (e.g. plain Gemini CLI), run `bash ~/.local-model/lm-on` first (returns immediately; warms Ollama + `jgl` proxy in the background).
+1. **Startup:** The unified `agent-workflow` plugin runs `lm-on` automatically at `SessionStart` in Claude Code, Antigravity, and T3 Code Antigravity (`install.sh` links `plugins/agent-workflow` into both `~/.gemini/config/plugins/` and `~/.t3/userdata/providers/antigravity/*/config/plugins/`). In environments without hooks (e.g. plain Gemini CLI), run `bash ~/.local-model/lm-on` first (returns immediately; warms Ollama + `jgl` proxy in the background).
 2. **Use these before raw shell/grep reads:**
    - Code whose exact name you don't know → `jgl`, then `rg` to confirm. Exact names and error strings → `rg` directly.
    - A log, test output, or file over ~200 lines when you only need a verdict → `lm-ask`.

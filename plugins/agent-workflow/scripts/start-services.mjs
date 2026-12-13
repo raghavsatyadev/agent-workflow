@@ -1,0 +1,256 @@
+#!/usr/bin/env node
+// Project-scoped service starter for Claude Code and Antigravity SessionStart hooks.
+// Reads START_SERVICES from <project>/agent-kit.env (or auto-detects AndroidWorld for Android
+// projects) and launches missing background services without blocking the session:
+//   - androidworld: headless AndroidWorld MCP server (`--mcp`) when not already listening
+//   - chrome: user's main Google Chrome profile (for CUA driver) when Chrome is not running
+// Global Ollama / local-model startup is handled separately by lm-on / agy-hook.mjs.
+// Disable with AW_AUTO_START_SERVICES=0.
+import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+
+const args = process.argv.slice(2);
+const mode = args[0] === "agy" || args[0] === "claude" ? args[0] : "cli";
+
+function done(summary = "") {
+  if (mode === "agy") {
+    process.stdout.write("{}\n");
+  } else if (summary && mode !== "claude") {
+    process.stdout.write(summary + "\n");
+  }
+  process.exit(0);
+}
+
+if (process.env.AW_AUTO_START_SERVICES === "0") done();
+
+let input = {};
+if (mode === "agy" || mode === "claude") {
+  try {
+    if (!process.stdin.isTTY) {
+      const raw = fs.readFileSync(0, "utf8").trim();
+      if (raw) input = JSON.parse(raw);
+    }
+  } catch {}
+}
+
+function flagValue(name) {
+  const idx = args.indexOf(name);
+  return idx >= 0 && args[idx + 1] ? args[idx + 1] : "";
+}
+
+function git(dir, ...gitArgs) {
+  try {
+    return execFileSync("git", gitArgs, {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 3000,
+    }).trim();
+  } catch {
+    return "";
+  }
+}
+
+function parseEnvFile(filePath) {
+  const map = {};
+  try {
+    const text = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+    for (const rawLine of text.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const eq = line.indexOf("=");
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      let val = line.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      map[key] = val;
+    }
+  } catch {}
+  return map;
+}
+
+function findKitEnv(startDir) {
+  if (!startDir || !fs.existsSync(startDir)) return null;
+  const direct = path.join(startDir, "agent-kit.env");
+  if (fs.existsSync(direct)) return direct;
+  const wtRoot = git(startDir, "rev-parse", "--show-toplevel");
+  if (wtRoot) {
+    const inWt = path.join(wtRoot, "agent-kit.env");
+    if (fs.existsSync(inWt)) return inWt;
+    const commonDir = git(wtRoot, "rev-parse", "--git-common-dir");
+    if (commonDir) {
+      const resolved = path.resolve(wtRoot, commonDir);
+      if (path.basename(resolved) === ".git") {
+        const inMain = path.join(path.dirname(resolved), "agent-kit.env");
+        if (fs.existsSync(inMain)) return inMain;
+      }
+    }
+  }
+  return null;
+}
+
+function isTcpListening(port, host = "127.0.0.1", timeoutMs = 350) {
+  return new Promise((resolve) => {
+    const sock = net.createConnection({ port, host });
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      sock.destroy();
+      resolve(ok);
+    };
+    sock.setTimeout(timeoutMs);
+    sock.once("connect", () => finish(true));
+    sock.once("timeout", () => finish(false));
+    sock.once("error", () => finish(false));
+  });
+}
+
+function spawnDetached(bin, binArgs, hideWindow = false) {
+  try {
+    const child = spawn(bin, binArgs, {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: hideWindow,
+    });
+    child.on("error", () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function findAndroidWorldBin() {
+  if (process.env.ANDROIDWORLD_BIN && fs.existsSync(process.env.ANDROIDWORLD_BIN)) {
+    return process.env.ANDROIDWORLD_BIN;
+  }
+  if (process.platform === "win32") {
+    const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+    const candidate = path.join(local, "AndroidWorld", "AndroidWorld.exe");
+    return fs.existsSync(candidate) ? candidate : "";
+  }
+  if (process.platform === "darwin") {
+    const candidate = "/Applications/AndroidWorld.app/Contents/MacOS/AndroidWorld";
+    return fs.existsSync(candidate) ? candidate : "";
+  }
+  for (const candidate of ["/opt/androidworld/bin/AndroidWorld", "/usr/local/bin/androidworld", "/usr/bin/androidworld"]) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return "";
+}
+
+async function ensureAndroidWorld() {
+  let port = 53061;
+  try {
+    const statePath = path.join(os.homedir(), ".androidworld", "state.json");
+    if (fs.existsSync(statePath)) {
+      const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+      if (Number.isInteger(state?.mcpPort) && state.mcpPort > 0) port = state.mcpPort;
+    }
+  } catch {}
+  if (await isTcpListening(port)) return "androidworld:already-running";
+  const bin = findAndroidWorldBin();
+  if (!bin) return "androidworld:not-installed";
+  return spawnDetached(bin, ["--mcp"], true) ? "androidworld:started" : "androidworld:failed";
+}
+
+function isChromeRunning() {
+  try {
+    if (process.platform === "win32") {
+      const out = execFileSync("tasklist", ["/FI", "IMAGENAME eq chrome.exe", "/NH"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 3000,
+        windowsHide: true,
+      });
+      return /chrome\.exe/i.test(out);
+    }
+    if (process.platform === "darwin") {
+      execFileSync("pgrep", ["-x", "Google Chrome"], { stdio: "ignore", timeout: 2000 });
+      return true;
+    }
+    execFileSync("pgrep", ["-x", "chrome|google-chrome|chromium|chromium-browser"], { stdio: "ignore", timeout: 2000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function findChromeBin() {
+  if (process.env.CHROME_BIN && fs.existsSync(process.env.CHROME_BIN)) {
+    return process.env.CHROME_BIN;
+  }
+  if (process.platform === "win32") {
+    const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+    const candidates = [
+      "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+      path.join(local, "Google", "Chrome", "Application", "chrome.exe"),
+    ];
+    for (const c of candidates) {
+      if (fs.existsSync(c)) return c;
+    }
+    return "";
+  }
+  if (process.platform === "linux") {
+    for (const c of ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"]) {
+      if (fs.existsSync(c)) return c;
+    }
+  }
+  return "";
+}
+
+function ensureChrome() {
+  if (isChromeRunning()) return "chrome:already-running";
+  if (process.platform === "darwin") {
+    return spawnDetached("open", ["-ga", "Google Chrome"], false) ? "chrome:started" : "chrome:failed";
+  }
+  const bin = findChromeBin();
+  if (!bin) return "chrome:not-installed";
+  // Launch the user's main Chrome profile (no --user-data-dir override) so CUA driver can attach.
+  return spawnDetached(bin, ["--no-first-run", "--no-default-browser-check"], false)
+    ? "chrome:started"
+    : "chrome:failed";
+}
+
+async function main() {
+  const explicitService = flagValue("--service");
+  const services = new Set();
+
+  if (explicitService) {
+    for (const s of explicitService.split(/[\s,]+/).filter(Boolean)) services.add(s.toLowerCase());
+  } else {
+    const workCwd = flagValue("--project") || input.cwd || input.workspacePaths?.[0] || process.cwd();
+    const envPath = findKitEnv(workCwd);
+    if (envPath) {
+      const env = parseEnvFile(envPath);
+      const raw = (env.START_SERVICES || "").trim().toLowerCase();
+      if (raw) {
+        if (raw !== "none" && raw !== "off" && raw !== "false") {
+          for (const s of raw.split(/[\s,]+/).filter(Boolean)) services.add(s);
+        }
+      } else {
+        const isAndroid =
+          env.PROJECT_PROFILE === "android" ||
+          Boolean((env.APP_MODULE || "").trim()) ||
+          Boolean((env.APPLICATION_ID || "").trim()) ||
+          Boolean((env.ANDROID_SKILLS || "").trim());
+        if (isAndroid) services.add("androidworld");
+      }
+    }
+  }
+
+  const results = [];
+  if (services.has("androidworld")) results.push(await ensureAndroidWorld());
+  if (services.has("chrome")) results.push(ensureChrome());
+
+  done(results.join(" "));
+}
+
+main().catch(() => done());

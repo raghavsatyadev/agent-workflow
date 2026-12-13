@@ -20,6 +20,11 @@
           {
             "type": "command",
             "command": "bash \"$HOME/.local-model/lm-on\""
+          },
+          {
+            "type": "command",
+            "command": "node \"$HOME/.plan-keeper/start-services.mjs\" claude",
+            "timeout": 10
           }
         ]
       }
