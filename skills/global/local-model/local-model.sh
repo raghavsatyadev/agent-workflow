@@ -48,6 +48,10 @@ LOCAL_MODEL_KEEP_ALIVE="${LOCAL_MODEL_KEEP_ALIVE:-10m}"
 JEV_URL="${JEV_URL:-https://api.typesafe.ai}"
 JEV_MODEL="${JEV_MODEL:-jev-latest}"
 JEV_MAX_BYTES="${JEV_MAX_BYTES:-100000}"
+GEMINI_DECISIONS_URL="${GEMINI_DECISIONS_URL:-https://generativelanguage.googleapis.com/v1beta/decisions}"
+GEMINI_DECISIONS_MODEL="${GEMINI_DECISIONS_MODEL:-gemini-decision-1}"
+GEMINI_DECISIONS_MAX_BYTES="${GEMINI_DECISIONS_MAX_BYTES:-800000}"
+GEMINI_OVERFLOW_BYTES="${GEMINI_OVERFLOW_BYTES:-$LOCAL_MODEL_MAX_BYTES}"
 LM_USED=""
 
 lm_enabled() {
@@ -65,6 +69,13 @@ lm_backend() {
 _jev_key() {
   if [ -n "${JEV_API_KEY+x}" ]; then printf '%s' "$JEV_API_KEY" | tr -d ' \r\n'; return 0; fi
   local f="${HOME}/.config/typesafe/api_key"
+  [ -s "$f" ] && tr -d ' \r\n' <"$f"
+}
+
+_gemini_key() {
+  [ "${GEMINI_DECISIONS:-1}" = "0" ] && return 0
+  if [ -n "${GEMINI_API_KEY+x}" ]; then printf '%s' "$GEMINI_API_KEY" | tr -d ' \r\n'; return 0; fi
+  local f="${HOME}/.config/google/gemini_api_key"
   [ -s "$f" ] && tr -d ' \r\n' <"$f"
 }
 
@@ -111,6 +122,37 @@ _lm_post() {
   return 1
 }
 
+# _gemini_post <key> <budget_bytes> <max_seconds> <questions> <raw_text>
+_gemini_post() {
+  local key="$1" budget="$2" max_time="$3" questions="$4" raw="$5"
+  local esc keep resp
+  budget=$((budget - ${#questions}))
+  [ "$budget" -gt 1000 ] || return 1
+  keep=$budget
+  while :; do
+    esc=$(printf '%s' "$raw" | tail -c "$keep" | _lm_escape)
+    [ "${#esc}" -le "$budget" ] && break
+    keep=$((keep * 3 / 4))
+    [ "$keep" -gt 500 ] || return 1
+  done
+  resp=$(printf '{"model":"%s","input":"%s","questions":%s}' "$GEMINI_DECISIONS_MODEL" "$esc" "$questions" \
+    | curl -s --connect-timeout 2 -m "$max_time" \
+        -H 'Content-Type: application/json' -H "x-goog-api-key: $key" \
+        --data-binary @- "$GEMINI_DECISIONS_URL" 2>/dev/null) || return 1
+  resp=$(printf '%s' "$resp" | tr -d '\r\n' | sed 's/"top_option"[[:space:]]*:/"choice":/g')
+  case "$resp" in *'"answers"'*) printf '%s\n' "$resp"; return 0 ;; esac
+  return 1
+}
+
+_gemini_log() {
+  local t
+  t=$(printf '%s' "$1" | sed -n 's/.*"inputTokenCount"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+  mkdir -p "${HOME}/.config/google" 2>/dev/null \
+    && printf '%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${t:-?}" "${LOCAL_MODEL_CALLER:-hook}" \
+      >>"${HOME}/.config/google/decisions-usage.log" 2>/dev/null
+  return 0
+}
+
 # Appends one line per Jev call to ~/.config/typesafe/usage.log (time, input tokens), so the
 # spend is visible. Never fails the call.
 _jev_log() {
@@ -136,12 +178,13 @@ _lm_warm() {
 
 lm_ask() {
   lm_enabled || return 1
-  local max_time="$1" questions="$2" raw size key="" resp jt
+  local max_time="$1" questions="$2" raw size key="" gkey="" resp jt
   LM_USED=""
   # NUL bytes cannot live in a shell variable; drop them. 1 MB is far past any budget.
   raw=$(tail -c 1000000 | tr -d '\000')
   size=${#raw}
   [ "${LOCAL_MODEL_ALLOW_JEV:-0}" = "1" ] && key=$(_jev_key)
+  gkey=$(_gemini_key)
   jt=$((max_time > 20 ? max_time : 20))
   # Main backend jev: Jev first; the local model when Jev fails (bad key, quota, offline).
   if [ -n "$key" ] && [ "$(lm_backend)" = "jev" ]; then
@@ -152,20 +195,29 @@ lm_ask() {
     resp=$(_lm_post "$LOCAL_MODEL_URL" "$LOCAL_MODEL_NAME" "" "$LOCAL_MODEL_MAX_BYTES" "$max_time" "$questions" "$raw") || return 1
     LM_USED=local; printf '%s\n' "$resp"; return 0
   fi
-  # Short enough for the local model: local only; Jev only when no local model answers.
-  if [ "$size" -le "$LOCAL_MODEL_MAX_BYTES" ] || [ -z "$key" ]; then
+  # Large input (> GEMINI_OVERFLOW_BYTES): route to Google Gemini Decisions (262K context) when key exists.
+  if [ "$size" -gt "$GEMINI_OVERFLOW_BYTES" ] && [ -n "$gkey" ]; then
+    if resp=$(_gemini_post "$gkey" "$GEMINI_DECISIONS_MAX_BYTES" "$jt" "$questions" "$raw"); then
+      _gemini_log "$resp"; LM_USED=gemini; printf '%s\n' "$resp"; return 0
+    fi
+  fi
+  # Short enough for the local model (or no cloud overflow key): local first.
+  if [ "$size" -le "$LOCAL_MODEL_MAX_BYTES" ] || { [ -z "$key" ] && [ -z "$gkey" ]; }; then
     if [ "${LOCAL_MODEL_LOCAL:-1}" != "0" ] && resp=$(_lm_post "$LOCAL_MODEL_URL" "$LOCAL_MODEL_NAME" "" "$LOCAL_MODEL_MAX_BYTES" "$max_time" "$questions" "$raw"); then
       LM_USED=local; printf '%s\n' "$resp"; return 0
     fi
     _lm_warm
+    if [ -n "$gkey" ] && resp=$(_gemini_post "$gkey" "$GEMINI_DECISIONS_MAX_BYTES" "$jt" "$questions" "$raw"); then
+      _gemini_log "$resp"; LM_USED=gemini; printf '%s\n' "$resp"; return 0
+    fi
     [ -n "$key" ] || return 1
   fi
   # Too long for the local model (or no local answer), and the caller allows Jev.
-  if resp=$(_lm_post "$JEV_URL" "$JEV_MODEL" "$key" "$JEV_MAX_BYTES" "$jt" "$questions" "$raw"); then
+  if [ -n "$key" ] && resp=$(_lm_post "$JEV_URL" "$JEV_MODEL" "$key" "$JEV_MAX_BYTES" "$jt" "$questions" "$raw"); then
     _jev_log "$resp"
     LM_USED=jev; printf '%s\n' "$resp"; return 0
   fi
-  # Jev failed (bad key, quota, offline): the local model on the tail beats nothing.
+  # Cloud failed (bad key, quota, offline): the local model on the tail beats nothing.
   [ "$size" -gt "$LOCAL_MODEL_MAX_BYTES" ] && [ "${LOCAL_MODEL_LOCAL:-1}" != "0" ] || return 1
   resp=$(_lm_post "$LOCAL_MODEL_URL" "$LOCAL_MODEL_NAME" "" "$LOCAL_MODEL_MAX_BYTES" "$max_time" "$questions" "$raw") || return 1
   LM_USED=local; printf '%s\n' "$resp"

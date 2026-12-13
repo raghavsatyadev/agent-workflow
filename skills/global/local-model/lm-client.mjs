@@ -16,7 +16,9 @@
 // Env, as for lm-ask: LM_BACKEND (local | jev; else ~/.local-model/backend, else local),
 // LOCAL_MODEL_URL, LOCAL_MODEL_NAME, LOCAL_MODEL_MAX_BYTES, LOCAL_MODEL_KEEP_ALIVE,
 // LOCAL_MODEL_HOOKS=0 (all off), LOCAL_MODEL_LOCAL=0 (no local model; legacy for LM_BACKEND=jev),
-// JEV_API_KEY (else ~/.config/typesafe/api_key), JEV_URL, JEV_MODEL, JEV_MAX_BYTES.
+// JEV_API_KEY (else ~/.config/typesafe/api_key), JEV_URL, JEV_MODEL, JEV_MAX_BYTES,
+// GEMINI_API_KEY (else ~/.config/google/gemini_api_key), GEMINI_DECISIONS=0 (disable overflow),
+// GEMINI_DECISIONS_URL, GEMINI_DECISIONS_MODEL, GEMINI_DECISIONS_MAX_BYTES, GEMINI_OVERFLOW_BYTES.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -48,6 +50,13 @@ export function jevKey() {
   return read(path.join(HOME, ".config", "typesafe", "api_key")).replace(/\s+/g, "") || null;
 }
 
+// Google Gemini Decisions key: GEMINI_API_KEY when set (empty = none), else ~/.config/google/gemini_api_key.
+export function geminiKey() {
+  if (env.GEMINI_DECISIONS === "0") return null;
+  if (env.GEMINI_API_KEY !== undefined) return env.GEMINI_API_KEY.trim() || null;
+  return read(path.join(HOME, ".config", "google", "gemini_api_key")).replace(/\s+/g, "") || null;
+}
+
 // The local model's server answers (any HTTP reply counts).
 export async function localUp() {
   if (env.LOCAL_MODEL_HOOKS === "0" || env.LOCAL_MODEL_LOCAL === "0") return false;
@@ -63,44 +72,72 @@ export async function localUp() {
 export async function canAnswer({ jev = false } = {}) {
   if (env.LOCAL_MODEL_HOOKS === "0") return false;
   if (jev && jevKey()) return true;
+  if (geminiKey()) return true;
   return localUp();
 }
 
-export const enabled = () => env.LOCAL_MODEL_HOOKS !== "0" && env.LOCAL_MODEL_LOCAL !== "0";
+export const enabled = () => env.LOCAL_MODEL_HOOKS !== "0" && (env.LOCAL_MODEL_LOCAL !== "0" || Boolean(geminiKey()));
 
 // Where to send a call, in order. jev: the caller allows Jev.
-export function targets({ jev = false } = {}) {
+// Inputs larger than GEMINI_OVERFLOW_BYTES (default LOCAL_MODEL_MAX_BYTES = 16 KB) automatically
+// route to Google Gemini Decisions (gemini-decision-1, up to ~800 KB / 262K tokens) when a local
+// key exists, falling back to local Nimble (tail-truncated) if Gemini is unavailable.
+export function targets({ jev = false, bytes = 0 } = {}) {
   if (env.LOCAL_MODEL_HOOKS === "0") return [];
   const local = { name: "local", url: URL_, model: MODEL, key: null, budget: BUDGET };
+  const gKey = geminiKey();
+  const gemini = gKey
+    ? {
+        name: "gemini",
+        url: (env.GEMINI_DECISIONS_URL || "https://generativelanguage.googleapis.com/v1beta/decisions").replace(/\/$/, ""),
+        model: env.GEMINI_DECISIONS_MODEL || "gemini-decision-1",
+        key: gKey,
+        budget: Number(env.GEMINI_DECISIONS_MAX_BYTES || 800000),
+      }
+    : null;
+  const overflowBytes = Number(env.GEMINI_OVERFLOW_BYTES || BUDGET);
   const out = [];
-  const key = jev && backend() === "jev" ? jevKey() : null;
-  if (key) {
+  const jKey = jev && backend() === "jev" ? jevKey() : null;
+  if (jKey) {
     out.push({
       name: "jev",
       url: (env.JEV_URL || "https://api.typesafe.ai").replace(/\/$/, ""),
       model: env.JEV_MODEL || "jev-latest",
-      key,
+      key: jKey,
       budget: Number(env.JEV_MAX_BYTES || 100000),
     });
   }
+  if (gemini && bytes > overflowBytes) out.push(gemini);
   if (env.LOCAL_MODEL_LOCAL !== "0") out.push(local);
+  if (gemini && bytes <= overflowBytes) out.push(gemini);
   return out;
 }
 
 // One POST to a target. Returns the raw response text, or null on a network error or timeout.
 export async function post(t, body, timeoutMs) {
   const headers = { "Content-Type": "application/json" };
-  if (t.key) headers.Authorization = `Bearer ${t.key}`;
-  else body = { keep_alive: KEEP, ...body };
+  let endpoint;
+  let payload;
+  if (t.name === "gemini") {
+    headers["x-goog-api-key"] = t.key;
+    endpoint = t.url;
+    payload = { model: t.model, input: body.state, questions: body.questions };
+  } else {
+    if (t.key) headers.Authorization = `Bearer ${t.key}`;
+    else body = { keep_alive: KEEP, ...body };
+    endpoint = `${t.url}/v1/systemone`;
+    payload = { model: t.model, ...body };
+  }
   try {
-    const r = await fetch(`${t.url}/v1/systemone`, {
+    const r = await fetch(endpoint, {
       method: "POST",
       headers,
-      body: JSON.stringify({ model: t.model, ...body }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(Math.max(500, timeoutMs)),
     });
     const text = await r.text();
-    if (t.key) jevLog(text);
+    if (t.name === "gemini") geminiLog(text);
+    else if (t.key) jevLog(text);
     return text;
   } catch {
     return null;
@@ -112,6 +149,17 @@ export async function post(t, body, timeoutMs) {
 function jevLog(res) {
   const tok = /"input_tokens":(\d+)/.exec(res)?.[1] || "?";
   const f = path.join(HOME, ".config", "typesafe", "usage.log");
+  const t = new Date().toISOString().replace("T", " ").slice(0, 19);
+  try {
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.appendFileSync(f, `${t}\t${tok}\t${env.LOCAL_MODEL_CALLER || path.basename(process.argv[1] || "node")}\n`);
+  } catch {}
+}
+
+// One line per Gemini Decisions call in ~/.config/google/decisions-usage.log.
+function geminiLog(res) {
+  const tok = /"inputTokenCount"\s*:\s*(\d+)/.exec(res)?.[1] || "?";
+  const f = path.join(HOME, ".config", "google", "decisions-usage.log");
   const t = new Date().toISOString().replace("T", " ").slice(0, 19);
   try {
     fs.mkdirSync(path.dirname(f), { recursive: true });
@@ -135,7 +183,15 @@ async function askOne(t, all, questions, deadline) {
     if (res === null) return null;
     try {
       const j = JSON.parse(res);
-      if (j.answers) return j.answers;
+      if (j.answers) {
+        // Normalize Gemini Decisions `top_option` -> `choice` so all callers see one shape.
+        for (const v of Object.values(j.answers)) {
+          if (v && typeof v === "object" && v.choice === undefined && typeof v.top_option === "string") {
+            v.choice = v.top_option;
+          }
+        }
+        return j.answers;
+      }
     } catch {}
     // Over the context: "prompt 0 has N tokens; expected 1-M tokens" -> cut to ~85% and retry.
     const n = /has (\d+) tokens/.exec(res)?.[1];
@@ -147,11 +203,11 @@ async function askOne(t, all, questions, deadline) {
   return null;
 }
 
-// { jev: true } lets the call use Jev when it is the main backend (Jev gets at least 20 s).
+// { jev: true } lets the call use Jev when it is the main backend (cloud targets get at least 20 s).
 export async function ask(text, questions, { timeoutMs = 10000, jev = false } = {}) {
   const all = clean(text);
   const start = Date.now();
-  for (const t of targets({ jev })) {
+  for (const t of targets({ jev, bytes: Buffer.byteLength(all) })) {
     const ms = t.key ? Math.max(timeoutMs, 20000) : timeoutMs;
     const a = await askOne(t, all, questions, Math.max(start + ms, Date.now() + 1000));
     if (a) return a;
