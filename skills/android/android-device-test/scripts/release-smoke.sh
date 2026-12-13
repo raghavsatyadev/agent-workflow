@@ -35,7 +35,7 @@ is_miui="$(adb -s "$serial" shell getprop ro.miui.ui.version.name 2>/dev/null | 
 if [ -n "$is_miui" ] && [ -f "$script_dir/miui-install.sh" ]; then
   bash "$script_dir/miui-install.sh" "$serial" "$apk"
 else
-  adb -s "$serial" install -r -d "$apk"
+  adb -s "$serial" install -r -t -d "$apk"
 fi
 
 # 2. Resolve launcher component if only package name was passed.
@@ -50,7 +50,12 @@ fi
 # 3. Clear crash buffer, force-stop old instance, launch first screen via am start (not monkey).
 adb -s "$serial" logcat -b crash -c 2>/dev/null || true
 adb -s "$serial" shell am force-stop "$pkg" 2>/dev/null || true
-adb -s "$serial" shell am start -W -n "$component"
+start_out="$(adb -s "$serial" shell am start -W -n "$component" 2>&1 | tr -d '\r' || true)"
+printf '%s\n' "$start_out"
+if printf '%s\n' "$start_out" | grep -q '^Error' || ! printf '%s\n' "$start_out" | grep -q '^Status: ok'; then
+  echo "FAIL: am start -W did not launch $component" >&2
+  exit 1
+fi
 sleep 4
 
 # 4. Send one safe scroll gesture in the middle of the screen to trigger Compose input/scroll paths.
@@ -69,7 +74,12 @@ fi
 adb -s "$serial" shell settings put system accelerometer_rotation 0 2>/dev/null || true
 
 # 6. Check crash log and running process.
-crash_log="$(adb -s "$serial" logcat -d -b crash 2>/dev/null | grep -E "Process: ${pkg}([,[:space:]]|$)|FATAL EXCEPTION|NoClassDefFoundError|ClassNotFoundException|VerifyError" || true)"
+# Only this package's crashes: each crash block starts at FATAL EXCEPTION and names its Process.
+crash_log="$(adb -s "$serial" logcat -d -b crash 2>/dev/null | tr -d '\r' | awk -v p="$pkg" '
+  /FATAL EXCEPTION|\*\*\* \*\*\* \*\*\*|^-+ beginning of/ { if (mine) printf "%s", blk; blk = ""; mine = 0 }
+  { blk = blk $0 "\n" }
+  index($0, "Process: " p ",") || index($0, ">>> " p " <<<") || $0 ~ ("Process: " p "$") { mine = 1 }
+  END { if (mine) printf "%s", blk }' | head -n 60 || true)"
 pid="$(adb -s "$serial" shell pidof "$pkg" 2>/dev/null | tr -d '\r\n' || true)"
 
 if [ -n "$crash_log" ]; then

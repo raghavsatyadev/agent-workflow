@@ -35,8 +35,10 @@ if (!r || r.p === null) process.exit(0);
 await usage("lm-route", Date.now() - t0, Buffer.byteLength(prompt), `${r.choice} ${r.p.toFixed(3)}`, prompt.slice(0, 80));
 if (r.p < 0.9) process.exit(0);
 
+// Antigravity (agy-hook sets LM_HARNESS=agy) names its cheaper subagent models differently.
+const cheap = /^(agy|antigravity)$/i.test(env.LM_HARNESS || "") ? `"flash_lite" or "flash"` : `"haiku" or "sonnet"`;
 const hint =
   r.choice === "easy"
     ? `Local-model hint (quick request, ${r.p.toFixed(2)}): answer or act directly. No subagents, no plan, read only what the answer needs.`
-    : `Local-model hint (multi-step request, ${r.p.toFixed(2)}): subagents that only search or read (Explore, research) can use model "haiku" or "sonnet"; keep edits and decisions in this session.`;
+    : `Local-model hint (multi-step request, ${r.p.toFixed(2)}): subagents that only search or read (Explore, research) can use model ${cheap}; keep edits and decisions in this session.`;
 process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: hint } }));

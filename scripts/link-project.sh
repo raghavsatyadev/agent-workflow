@@ -56,6 +56,9 @@ done
 P="$(cd "$P" && pwd -P)"
 [ "$P" = "$AW" ] && { echo "refusing to link agent-workflow into itself" >&2; exit 2; }
 
+# Refuse write modes from a linked worktree of agent-workflow (links would target a disposable checkout).
+if [ "$CHECK" = 0 ]; then aw_worktree_guard "$AW" || exit 1; fi
+
 is_windows() { case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) return 0 ;; esac; return 1; }
 AW_CANON="$(canon_path "$AW")"
 P_CANON="$(canon_path "$P")"
@@ -125,7 +128,8 @@ link() {
   if ln -s "$dest" "$abs" 2>/dev/null && [ -L "$abs" ]; then
     made=$((made + 1)); return
   fi
-  rm -rf "$abs"; fallback=$((fallback + 1))
+  if [ -L "$abs" ]; then unlink_entry "$abs"; fi
+  fallback=$((fallback + 1))
   if [ -d "$target" ] && is_windows; then
     MSYS_NO_PATHCONV=1 cmd /c mklink /J "$(cygpath -w "$abs")" "$(cygpath -w "$target")" >/dev/null
     echo "  WARN junction (enable Developer Mode for relative links): $l"
@@ -280,14 +284,14 @@ fi
 gi="$P/.gitignore" begin="# >>> agent-workflow project kit (scripts/link-project.sh) >>>"
 end="# <<< agent-workflow project kit <<<"
 if [ "$CHECK" = 1 ]; then
-  if [ ! -f "$gi" ] || ! grep -qE '^/\.agents/\r?$' "$gi" || ! grep -qE '^/\.claude/\r?$' "$gi" || ! grep -qE '^/\.gemini/\r?$' "$gi" || ! grep -qE '^/?tmp/\r?$' "$gi" || ! grep -qE '^/AGENTS\.md\r?$' "$gi" || ! grep -qE '^/CLAUDE\.md\r?$' "$gi" || ! grep -qE '^/GEMINI\.md\r?$' "$gi"; then
+  if [ ! -f "$gi" ] || ! awk '{sub(/\r$/,"")} $0=="/.agents/"{a=1} $0=="/.claude/"{c=1} $0=="/.gemini/"{g=1} ($0=="/tmp/"||$0=="tmp/"){t=1} $0=="/AGENTS.md"{ag=1} $0=="/CLAUDE.md"{cl=1} $0=="/GEMINI.md"{ge=1} END{exit !(a&&c&&g&&t&&ag&&cl&&ge)}' "$gi"; then
     echo "  needs .gitignore block (/AGENTS.md, /CLAUDE.md, /GEMINI.md, /.agents/, /.claude/, /.gemini/, /tmp/)"
     missing=$((missing + 1))
   fi
 else
   touch "$gi"
   tmp="$(mktemp "${TMPDIR:-/tmp}/aw-gitignore.XXXXXX")"
-  awk -v b="$begin" -v e="$end" '{s=$0; sub(/\r$/,"",s)} s==b{skip=1;next} s==e{skip=0;next} !skip' "$gi" > "$tmp"
+  awk -v b="$begin" -v e="$end" '{s=$0; sub(/\r$/,"",s)} s==b{skip=1;next} s==e{skip=0;next} !skip{print s}' "$gi" > "$tmp"
   [ -s "$tmp" ] && [ -n "$(tail -c 1 "$tmp")" ] && echo >> "$tmp"
   printf '%s\n' "$begin" "/AGENTS.md" "/CLAUDE.md" "/GEMINI.md" "/.agents/" "/.claude/" "/.gemini/" "/tmp/" "$end" >> "$tmp"
   # Ignore CRLF vs LF (autocrlf checkouts) so an up-to-date block leaves the file untouched.

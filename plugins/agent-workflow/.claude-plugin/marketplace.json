@@ -5,14 +5,14 @@
     "email": "raghavsatyadev@gmail.com"
   },
   "metadata": {
-    "description": "Unified Agent Workflow plugin: Cross-Delegate, Plan-Keeper, Token-Saver, and M3E console"
+    "description": "Unified Agent Workflow plugin: Cross-Delegate, Plan-Keeper, Local-Model, and M3E console"
   },
   "plugins": [
     {
       "name": "agent-workflow",
       "source": "./",
-      "description": "Unified Cross-Delegate, Plan-Keeper, and Token-Saver plugin with shared M3E settings & savings console.",
-      "version": "1.0.5"
+      "description": "Unified Cross-Delegate, Plan-Keeper, and Local-Model plugin with shared M3E settings & savings console.",
+      "version": "1.0.6"
     }
   ]
 }

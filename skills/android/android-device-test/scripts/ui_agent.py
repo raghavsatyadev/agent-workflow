@@ -46,8 +46,16 @@ def find_helper_jar() -> Path | None:
     return None
 
 
+def adb_bin() -> str:
+    # dev.sh exports DT_ADB_BIN; under Git Bash it can be an MSYS path (/c/...) that Windows Python cannot run.
+    b = os.environ.get("DT_ADB_BIN") or "adb"
+    if os.name == "nt" and len(b) > 2 and b[0] == "/" and b[2] == "/" and b[1].isalpha():
+        b = f"{b[1].upper()}:{b[2:]}"
+    return b
+
+
 def adb(serial: str, *args: str, timeout: float = 15.0) -> subprocess.CompletedProcess[str]:
-    cmd = ["adb"]
+    cmd = [adb_bin()]
     if serial:
         cmd += ["-s", serial]
     cmd += list(args)
@@ -154,10 +162,17 @@ def main() -> int:
     if len(sys.argv) < 4:
         return 1
     mode, serial, arg = sys.argv[1], sys.argv[2], sys.argv[3]
-    if mode == "dump":
-        return cmd_dump(serial, Path(arg))
-    if mode == "type":
-        return cmd_type(serial, arg)
+    try:
+        if mode == "dump":
+            return cmd_dump(serial, Path(arg))
+        if mode == "type":
+            return cmd_type(serial, arg)
+    except FileNotFoundError as e:
+        print(f"ui_agent: adb not found ({e}); set DT_ADB_BIN", file=sys.stderr)
+        return 5
+    except subprocess.TimeoutExpired:
+        print("ui_agent: adb timed out", file=sys.stderr)
+        return 6
     return 1
 
 

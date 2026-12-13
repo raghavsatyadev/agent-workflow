@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Enforce: makes the agent use lm-ask, jgl and lm-rank instead of pouring logs into its context.
 // Instructions and memory do not do this on their own; a refused call does. One script, two hooks
-// (the token-saver plugin adds them):
+// (the agent-workflow plugin's local-model hooks add them):
 //
 //   PreToolUse   Bash|Read|Grep   denies a log dump before it runs, and names the fix:
 //     - `adb logcat -d` (no -t N), `cat`/`less`/`tac` on a log, `head`/`tail -n` over the line
@@ -134,7 +134,7 @@ function dump(st) {
 // a later stage that cuts the output down to a verdict, a count or a few lines
 function cuts(st) {
   if (["lm-ask", "lm-rank", "wc", "jgl", "measure-object"].includes(st.cmd)) return true;
-  if (st.cmd === "select-object") {
+  if (st.cmd === "select-object" || st.cmd === "select") {
     const n = st.args.findIndex((x) => /^-(first|last)$/i.test(x));
     return n >= 0 && num(st.args[n + 1] ?? "") <= LINES;
   }
@@ -144,21 +144,30 @@ function cuts(st) {
   return st.out;
 }
 
+// PowerShell has no `< FILE` input redirection: pipe the file in instead.
+const PS_CMDS = new Set(["get-content", "gc", "select-string", "sls"]);
+// Bare `bash` in PowerShell is WSL's; call Git Bash by path.
+const askFile = (ps, q) =>
+  ps ? `Get-Content -Raw FILE | & "$env:ProgramFiles\\Git\\bin\\bash.exe" "$HOME/.local-model/lm-ask" ${q}` : `${LM} ${q} < FILE`;
 const FIX = {
   logcat: (ex) =>
     `\`${ex}\` dumps the whole log buffer into your context. Save it to a file and ask the local model:\n` +
     `  adb logcat -d > tmp/logcat.txt\n` +
     `  ${LM} choice "What is the root cause of the failure?" crash="app crash" anr="ANR" other="other" < tmp/logcat.txt\n` +
     `For exact lines: \`rg -c PATTERN tmp/logcat.txt\`, then \`rg -m 20 PATTERN tmp/logcat.txt\`, or \`adb logcat -d -t ${LINES}\`.`,
-  read: (ex) =>
+  read: (ex, ps) =>
     `\`${ex}\` prints a log into your context. Ask the local model instead:\n` +
-    `  ${LM} yesno "Did it succeed?" < FILE\n` +
-    `  ${LM} choice "What is the root cause?" a="..." b="..." other="other" < FILE\n` +
-    `For exact lines: \`rg -c PATTERN FILE\` first, then \`rg -m 20 PATTERN FILE\` or \`tail -n ${LINES} FILE\`.`,
-  search: (ex) =>
-    `\`${ex}\` prints every match in a log into your context. Count first (\`rg -c PATTERN FILE\`), then ` +
-    `print a few (\`rg -m 20 PATTERN FILE\`, or pipe to \`head -n ${LINES}\`), or ask the local model: ` +
-    `\`${LM} choice "<question>" a="..." other="other" < FILE\`.`,
+    `  ${askFile(ps, 'yesno "Did it succeed?"')}\n` +
+    `  ${askFile(ps, 'choice "What is the root cause?" a="..." b="..." other="other"')}\n` +
+    (ps
+      ? `For exact lines: \`(Select-String PATTERN FILE).Count\` first, then \`Get-Content FILE -Tail ${LINES}\`.`
+      : `For exact lines: \`rg -c PATTERN FILE\` first, then \`rg -m 20 PATTERN FILE\` or \`tail -n ${LINES} FILE\`.`),
+  search: (ex, ps) =>
+    `\`${ex}\` prints every match in a log into your context. ` +
+    (ps
+      ? `Count first (\`(Select-String PATTERN FILE).Count\`), then print a few (\`| Select-Object -First ${LINES}\`), `
+      : `Count first (\`rg -c PATTERN FILE\`), then print a few (\`rg -m 20 PATTERN FILE\`, or pipe to \`head -n ${LINES}\`), `) +
+    `or ask the local model: \`${askFile(ps, 'choice "<question>" a="..." other="other"')}\`.`,
   uiautomator: (ex) =>
     `\`${ex}\` takes 1.5–3 s, breaks during animations, and unbinds TalkBack.\n` +
     `Use AndroidWorld MCP \`get_ui\` (~20 ms warm UiAutomation, TalkBack-safe; start headlessly with \`--mcp\` if not open), ` +
@@ -186,10 +195,35 @@ function tcpOpen(port, ms = 120) {
   });
 }
 
+// The agent can call AndroidWorld MCP tools only when its harness has the server configured:
+// agy / T3 Antigravity ACP read ~/.gemini/config/mcp_config.json or T3's antigravity-acp/mcp/androidworld;
+// Claude reads ~/.claude.json and <cwd>/.mcp.json.
+function mcpConfigured() {
+  const home = os.homedir();
+  const names = (f) => {
+    try {
+      return /"androidworld"\s*:/i.test(fs.readFileSync(f, "utf8"));
+    } catch {
+      return false;
+    }
+  };
+  if (/^(agy|antigravity)$/i.test(env.LM_HARNESS || "")) {
+    if (names(path.join(home, ".gemini", "config", "mcp_config.json"))) return true;
+    try {
+      const root = path.join(home, ".t3", "userdata", "providers", "antigravity");
+      return fs.readdirSync(root).some((d) => fs.existsSync(path.join(root, d, "antigravity-acp", "mcp", "androidworld")));
+    } catch {
+      return false;
+    }
+  }
+  return names(path.join(home, ".claude.json")) || names(path.join(cwd, ".mcp.json"));
+}
+
 async function androidWorldMcpState() {
   if (env.ANDROIDWORLD_MCP_ENFORCE === "0") return { active: false, readOnly: false };
   if (env.ANDROIDWORLD_MCP_ENFORCE === "1") return { active: true, readOnly: false };
   if (env.ANDROIDWORLD_MCP_ENFORCE === "readonly") return { active: true, readOnly: true };
+  if (!mcpConfigured()) return { active: false, readOnly: false };
   try {
     const stateFile = path.join(os.homedir(), ".androidworld", "state.json");
     const st = JSON.parse(fs.readFileSync(stateFile, "utf8"));
@@ -218,7 +252,6 @@ function androidWorldReplacement(st) {
   };
   if (words.includes("devices") && !words.includes("shell")) return { tool: "list_devices", readOnly: true };
   if (words.includes("screencap")) return { tool: "screenshot (or get_ui for text/refs)", readOnly: true };
-  if (words.includes("uninstall") && !words.includes("shell")) return { tool: "manage_app", readOnly: false };
   if (has("input", "tap")) return { tool: "tap", readOnly: false };
   if (has("input", "swipe") || has("input", "draganddrop") || has("input", "roll")) return { tool: "swipe", readOnly: false };
   if (has("input", "text")) return { tool: "type_text", readOnly: false };
@@ -285,16 +318,16 @@ function findSlowAndroidUi(pipelines) {
 
 // first dump that nothing after it cuts down; a wrapper or $(...) body counts unless its own
 // stage or a later one cuts it (`bash -c "cat a.log" | head -5`, `lm-ask q <<< "$(cat a.log)"`)
-function findDump(pipelines) {
+function findDump(pipelines, ps = false) {
   for (const pipe of pipelines)
     for (let i = 0; i < pipe.length; i++) {
       if (pipe.slice(i).some(cuts)) continue;
       if (pipe[i].inner.length) {
-        const hit = findDump(pipe[i].inner);
+        const hit = findDump(pipe[i].inner, ps || /^(powershell|pwsh)$/.test(pipe[i].cmd));
         if (hit) return hit;
       }
       const kind = dump(pipe[i]);
-      if (kind) return { kind, st: pipe[i] };
+      if (kind) return { kind, st: pipe[i], ps: ps || PS_CMDS.has(pipe[i].cmd) };
     }
   return null;
 }
@@ -334,7 +367,9 @@ const save = () => {
   if (!sid) return;
   try {
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(state));
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(state));
+    fs.renameSync(tmp, file);
     // Old sessions: drop state files untouched for 2 days.
     const cut = Date.now() - 2 * 86400e3;
     for (const f of fs.readdirSync(dir))
@@ -388,7 +423,7 @@ if (event === "PreToolUse") {
       }
     }
     const hit = findDump(pipelines);
-    if (hit) await deny(hit.kind, command, FIX[hit.kind](short([hit.st.cmd, ...hit.st.args].join(" "))));
+    if (hit) await deny(hit.kind, command, FIX[hit.kind](short([hit.st.cmd, ...hit.st.args].join(" ")), hit.ps));
   } else if (tool === "Read" && isLog(ti.file_path)) {
     if (ti.limit && ti.limit <= LINES) process.exit(0);
     await deny(

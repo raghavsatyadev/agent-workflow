@@ -9,7 +9,8 @@
 // Questions: .agents/diff-checks.txt in the repo, one per line, "<glob> | <question>" phrased so
 // that "yes" is the problem ("Does this change ... ?"). # starts a comment. No file -> exit 0.
 // "<glob> | !<message>" is a path rule: any change to a matching file is flagged, without the model.
-// Base: the argument, else BASE_BRANCH from agent-kit.env, else origin/HEAD, as origin/<branch>.
+// Base: the argument, else BASE_BRANCH from agent-kit.env (as origin/<branch>), else the first of
+// origin/HEAD, origin/master, origin/main that exists.
 // Output: one "<P(yes)> <file>: <question>" line per flag (yes >= LM_DIFFCHECK_MIN, default 0.7),
 // or "lm-diffcheck: no flags (N files, M checks)". A flag is a lead to look at, not a finding.
 // The UserPromptExpansion hook runs it before /code-review, /review, /security-review and
@@ -68,21 +69,29 @@ try {
       const b = fs.existsSync(env) && /^BASE_BRANCH=(\S+)/m.exec(fs.readFileSync(env, "utf8"))?.[1];
       if (b) base = `origin/${b}`;
       else {
+        const exists = (r) => {
+          try {
+            git("rev-parse", "--verify", "--quiet", `${r}^{commit}`);
+            return true;
+          } catch {
+            return false;
+          }
+        };
+        let head = "";
         try {
-          base = git("symbolic-ref", "--short", "refs/remotes/origin/HEAD").trim();
-        } catch {
-          base = "origin/main";
-        }
+          head = git("symbolic-ref", "--short", "refs/remotes/origin/HEAD").trim();
+        } catch {}
+        base = [head, "origin/master", "origin/main"].find((r) => r && exists(r)) || "origin/master";
       }
     }
     const mb = git("merge-base", "HEAD", base).trim();
-    diff = git("diff", "--no-color", "-U3", mb); // committed + uncommitted, against the base
+    diff = git("-c", "core.quotePath=false", "diff", "--no-color", "-U3", mb); // committed + uncommitted, against the base
     // New files not yet added are not in git diff: add them as all-added diffs.
-    for (const f of git("ls-files", "--others", "--exclude-standard").split("\n").filter(Boolean)) {
+    for (const f of git("-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard").split("\n").filter(Boolean)) {
       try {
         const body = fs.readFileSync(path.join(root, f), "utf8");
         if (body.includes("\0")) continue;
-        diff += `\ndiff --git a/${f} b/${f}\n@@ new file @@\n${body.split("\n").map((l) => "+" + l).join("\n")}\n`;
+        diff += `\ndiff --git a/${f} b/${f}\n--- /dev/null\n+++ b/${f}\n@@ new file @@\n${body.split("\n").map((l) => "+" + l).join("\n")}\n`;
       } catch {}
     }
   }
@@ -94,7 +103,12 @@ try {
 // Split per file; keep only the hunks (added and removed lines with context).
 const files = [];
 for (const part of diff.split(/^diff --git /m).slice(1)) {
-  const name = /^a\/\S+ b\/(\S+)/.exec(part)?.[1];
+  // The +++ line holds the path even with spaces (git ends such lines with a tab); a deleted
+  // file has +++ /dev/null, so fall back to the --- line.
+  const side = (re) => re.exec(part)?.[1]?.replace(/\t$/, "").replace(/^"(.*)"$/, "$1");
+  const plus = side(/^\+\+\+ (.+)$/m), minus = side(/^--- (.+)$/m);
+  const pick = plus && plus !== "/dev/null" ? plus : minus;
+  const name = pick && pick !== "/dev/null" ? pick.replace(/^[ab]\//, "") : /^a\/\S+ b\/(\S+)/.exec(part)?.[1];
   if (!name || /^Binary files/m.test(part)) continue;
   const hunks = part.slice(part.search(/^@@/m));
   if (hunks.startsWith("@@")) files.push({ name, hunks });
@@ -113,7 +127,7 @@ await pool(files, 3, async (f) => {
   const text = `File: ${f.name}\nDiff (lines starting with + are added, - are removed):\n${f.hunks.slice(0, 12000)}`;
   bytes += Buffer.byteLength(text);
   asked += qs.length;
-  const a = await ask(text, questions, { timeoutMs: 15000, jev: !hook });
+  const a = await ask(text, questions, { timeoutMs: 15000, jev: !hook, cloud: !hook });
   if (!a) return;
   qs.forEach((c, i) => {
     const p = a[`q${i}`]?.noul;

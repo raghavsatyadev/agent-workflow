@@ -13,6 +13,8 @@
 # An existing post-checkout that does not call the stub gets a call appended, not replaced.
 set -euo pipefail
 AW="$(cd "$(dirname "$0")/.." && pwd -P)"
+. "$AW/scripts/lib.sh"
+aw_worktree_guard "$AW" || exit 1
 HOOK_PATH="$AW/scripts/hooks/link-agent-files.sh"
 command -v cygpath >/dev/null 2>&1 && HOOK_PATH="$(cygpath -m "$HOOK_PATH")"
 git config --global agentkit.linkHook "$HOOK_PATH"
@@ -32,6 +34,9 @@ for P in "$@"; do
   f="$dir/post-checkout"
   if [ ! -f "$f" ]; then
     printf '%s\n' "$stub" > "$f"
+  elif ! grep -q "$marker" "$f" && ! head -n 1 "$f" | grep -qE '^#!.*(sh|bash)'; then
+    echo "$P: WARN existing post-checkout is not a sh/bash script; skipped (call the agentkit.linkHook script from it yourself)" >&2
+    continue
   elif ! grep -q "$marker" "$f"; then
     # Insert after the shebang: appending would put the call after a final `exit 0`, where it never runs.
     # Pass lines separately so BSD awk (macOS) never sees a literal newline inside a -v string value.

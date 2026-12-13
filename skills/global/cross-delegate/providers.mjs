@@ -2,6 +2,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { writeAtomic } from "./config.mjs";
 
 export const CUSTOM_CATALOG_PATH = path.join(os.homedir(), ".agents", "cross-delegate-catalog.json");
 const OLLAMA_CACHE_PATH = path.join(os.homedir(), ".agents", "cross-delegate-ollama-cache.json");
@@ -19,7 +20,7 @@ function readOllamaCache() {
 function writeOllamaCache(models) {
   try {
     fs.mkdirSync(path.dirname(OLLAMA_CACHE_PATH), { recursive: true });
-    fs.writeFileSync(OLLAMA_CACHE_PATH, JSON.stringify({ models, fetchedAt: Date.now() }, null, 2) + "\n", "utf8");
+    writeAtomic(OLLAMA_CACHE_PATH, JSON.stringify({ models, fetchedAt: Date.now() }, null, 2) + "\n");
   } catch {}
 }
 

@@ -25,6 +25,8 @@
 #   JEV_URL / JEV_MODEL default https://api.typesafe.ai / jev-latest
 #   JEV_MAX_BYTES       Jev input budget, default 100000 (~28K tokens, under the 32K state limit)
 #   LOCAL_MODEL_ALLOW_JEV    1 lets this call use Jev (lm-ask sets it); default 0
+#   LOCAL_MODEL_ALLOW_CLOUD  1 lets this call use Gemini Decisions (lm-ask sets it; ALLOW_JEV=1 also
+#                       does); default 0, so hooks never send text to the cloud
 #
 #   lm_ask <max_seconds> <questions_json>  < state_text
 #       Prints the response JSON on one line and sets LM_USED (local|jev; only seen when
@@ -112,6 +114,21 @@ _lm_post() {
           --data-binary @- "${url%/}/v1/systemone" 2>/dev/null) || return 1
     resp=$(printf '%s' "$resp" | tr -d '\r\n')
     case "$resp" in *'"answers"'*) printf '%s\n' "$resp"; return 0 ;; esac
+    # Non-System-One Ollama chat model (e.g. qwen4): delegate to lm-client.mjs /api/chat JSON fallback.
+    if [ -z "$key" ] && command -v node >/dev/null 2>&1; then
+      case "$resp" in *'404'* | *'does not support'* | *'not found'*)
+        local _dir; _dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+        command -v cygpath >/dev/null 2>&1 && _dir="$(cygpath -m "$_dir")"
+        resp=$(printf '%s' "$raw" | tail -c "$keep" | LOCAL_MODEL_DIR="$_dir" LM_FB_URL="$url" LM_FB_MODEL="$model" LM_FB_BUDGET="$budget" LM_FB_MS="$((max_time * 1000))" LM_FB_Q="$questions" node --input-type=module -e '
+          import fs from "node:fs"; import { pathToFileURL } from "node:url";
+          const { post } = await import(pathToFileURL(process.env.LOCAL_MODEL_DIR + "/lm-client.mjs").href);
+          const state = fs.readFileSync(0, "utf8");
+          const out = await post({ name: "local", url: process.env.LM_FB_URL, model: process.env.LM_FB_MODEL, budget: Number(process.env.LM_FB_BUDGET) }, { state, questions: JSON.parse(process.env.LM_FB_Q) }, Number(process.env.LM_FB_MS));
+          if (out && out.includes("\"answers\"")) process.stdout.write(out); else process.exit(1);
+        ' 2>/dev/null) && [ -n "$resp" ] && { printf '%s\n' "$resp"; return 0; }
+        return 1 ;;
+      esac
+    fi
     # Over the context: "prompt 0 has N tokens; expected 1-M tokens". Dense text (paths,
     # stack traces) can pass the byte budget; cut to ~85% of M/N and retry.
     n=$(printf '%s' "$resp" | sed -n 's/.* has \([0-9][0-9]*\) tokens.*/\1/p')
@@ -187,7 +204,7 @@ lm_ask() {
   raw=$(tail -c 1000000 | tr -d '\000')
   size=${#raw}
   [ "${LOCAL_MODEL_ALLOW_JEV:-0}" = "1" ] && key=$(_jev_key)
-  gkey=$(_gemini_key)
+  if [ "${LOCAL_MODEL_ALLOW_CLOUD:-0}" = "1" ] || [ "${LOCAL_MODEL_ALLOW_JEV:-0}" = "1" ]; then gkey=$(_gemini_key); fi
   jt=$((max_time > 20 ? max_time : 20))
   # Main backend jev: Jev first; the local model when Jev fails (bad key, quota, offline).
   if [ -n "$key" ] && [ "$(lm_backend)" = "jev" ]; then

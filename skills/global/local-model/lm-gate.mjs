@@ -14,7 +14,7 @@
 //   yes >= 0.9 and a result line (BUILD SUCCESSFUL, "12 passed") -> the agent sees PASSED, the
 //       result lines and the last 5 lines.
 //   otherwise, when error lines are found -> the agent sees the error lines and the last 20 lines.
-//   otherwise, no model (lm-ask exit 2) or anything unexpected -> the output is left unchanged.
+//   otherwise, no model answer or anything unexpected -> the output is left unchanged.
 //
 // The full output is saved in ~/.local-model/gate/*.out (newest 60 kept; not .log, which tool-guard
 // would refuse to print) and every shortened output
@@ -23,11 +23,11 @@
 // Off: LOCAL_MODEL_HOOKS=0 or LOCAL_MODEL_GATE=0 in the environment, LOCAL_MODEL_COMPRESS=0 for
 // compress mode only, or LM_GATE=0 in the command (`LM_GATE=0 ./gradlew test`). Never uses Jev.
 // One line per shortened call in usage.log, which /tool-savings sums.
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { compress } from "./lm-compress.mjs";
+import { yesno } from "./lm-client.mjs";
 
 const home = path.join(os.homedir(), ".local-model");
 const env = process.env;
@@ -100,18 +100,12 @@ let out = null;
 let verdict;
 if (verdictMode) {
   // The verdict: the tail is what the model reads, so cut it to the last 150 lines.
-  const ask = spawnSync(
-    "bash",
-    [path.join(home, "lm-ask"), "yesno", "Did this command succeed, with no failed tests, build errors or crashes?"],
-    {
-      input: lines.slice(-150).join("\n"),
-      encoding: "utf8",
-      timeout: 20000,
-      env: { ...env, LOCAL_MODEL_ALLOW_JEV: "0", LOCAL_MODEL_USAGE_LOG: "0", LOCAL_MODEL_TIMEOUT: "15" },
-    },
-  );
-  const m = ask.status === 0 ? /^(yes|no) ([0-9.]+)/.exec(ask.stdout.trim()) : null;
-  const pYes = m ? Number(Number(m[2]).toFixed(3)) : NaN;
+  const p = await yesno(lines.slice(-150).join("\n"), "Did this command succeed, with no failed tests, build errors or crashes?", {
+    timeoutMs: 12000,
+    cloud: false,
+  });
+  const m = typeof p === "number";
+  const pYes = m ? Number(p.toFixed(3)) : NaN;
 
   const uniq = (xs) => [...new Set(xs)];
   const results = uniq(lines.filter((l) => RESULT_LINE.test(l))).slice(-3);

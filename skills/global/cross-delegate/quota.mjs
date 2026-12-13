@@ -17,6 +17,10 @@ const T3_CACHE_DIRS = process.env.T3_CACHES_DIR ? [process.env.T3_CACHES_DIR] : 
   path.join(HOME_DIR, "Library", "Caches", "T3 Code"),
   path.join(process.env.XDG_CONFIG_HOME || path.join(HOME_DIR, ".config"), "T3 Code", "caches"),
   path.join(process.env.XDG_CACHE_HOME || path.join(HOME_DIR, ".cache"), "T3 Code"),
+  path.join(process.env.APPDATA || path.join(HOME_DIR, "AppData", "Roaming"), "t3-code", "caches"),
+  path.join(HOME_DIR, "Library", "Application Support", "t3-code", "caches"),
+  path.join(process.env.XDG_CONFIG_HOME || path.join(HOME_DIR, ".config"), "t3-code", "caches"),
+  path.join(process.env.XDG_CACHE_HOME || path.join(HOME_DIR, ".cache"), "t3"),
 ];
 const STALE_SECONDS = 900;
 const MIN_POLL_MS = 300_000; // never poll faster than 5 minutes

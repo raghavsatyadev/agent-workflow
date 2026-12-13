@@ -1,4 +1,5 @@
 import http from "node:http";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -41,7 +42,33 @@ function parseArgs(argv) {
   return { port: Number.isFinite(port) ? port : 47831, openBrowser, isSidecar: !!sidecarPort };
 }
 
-const HOST = process.env.CROSS_DELEGATE_HOST || "0.0.0.0";
+// Loopback by default; --lan (or CROSS_DELEGATE_HOST) opens it to the local network behind a token.
+const HOST = process.env.CROSS_DELEGATE_HOST || (process.argv.includes("--lan") ? "0.0.0.0" : "127.0.0.1");
+const LOOPBACK_BIND = HOST === "127.0.0.1" || HOST === "::1" || HOST === "localhost";
+const TOKEN = LOOPBACK_BIND ? "" : process.env.CROSS_DELEGATE_TOKEN || crypto.randomBytes(16).toString("hex");
+const COOKIE = "aw_token";
+
+function isLoopbackPeer(addr) {
+  const ip = String(addr || "").replace(/^::ffff:/i, "");
+  return ip === "::1" || /^127\./.test(ip);
+}
+
+function sameToken(given) {
+  const a = Buffer.from(String(given || ""));
+  const b = Buffer.from(TOKEN);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// Token from ?token=, the aw_token cookie, Authorization: Bearer, or x-aw-token.
+function requestToken(req, url) {
+  const q = url.searchParams.get("token");
+  if (q) return q;
+  const m = String(req.headers.cookie || "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
+  if (m) return decodeURIComponent(m[1]);
+  const auth = String(req.headers.authorization || "").match(/^Bearer\s+(.+)$/i);
+  if (auth) return auth[1].trim();
+  return req.headers["x-aw-token"] || "";
+}
 
 function lanAddresses() {
   const out = [];
@@ -84,11 +111,18 @@ function sendJson(res, status, data) {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let raw = "";
+    let tooLarge = false;
     req.on("data", (chunk) => {
+      if (tooLarge) return;
       raw += chunk;
-      if (raw.length > 1024 * 128) reject(new Error("Payload too large"));
+      if (raw.length > 1024 * 128) {
+        tooLarge = true;
+        req.destroy();
+        reject(new Error("Payload too large"));
+      }
     });
     req.on("end", () => {
+      if (tooLarge) return;
       try {
         resolve(raw ? JSON.parse(raw) : {});
       } catch (err) {
@@ -133,12 +167,23 @@ function probeExisting(tryPort) {
 ensureConfigFile();
 const { port, openBrowser, isSidecar } = parseArgs(process.argv.slice(2));
 
-const server = http.createServer(async (req, res) => {
+async function handle(req, res) {
   if (!isLocalPeer(req.socket.remoteAddress) || !isAllowedHost(req.headers.host)) {
     sendJson(res, 403, { error: "Forbidden: local network access only" });
     return;
   }
   const url = new URL(req.url || "/", "http://127.0.0.1");
+  // Non-loopback peers need the token on /api/*; a valid ?token= on a page load sets the cookie for later calls.
+  if (TOKEN && !isLoopbackPeer(req.socket.remoteAddress)) {
+    const ok = sameToken(requestToken(req, url));
+    if (url.pathname.startsWith("/api/") && !ok) {
+      sendJson(res, 401, { error: "Unauthorized: open the LAN URL printed by the server (it carries ?token=)" });
+      return;
+    }
+    if (ok && url.searchParams.has("token")) {
+      res.setHeader("Set-Cookie", `${COOKIE}=${encodeURIComponent(TOKEN)}; Path=/; HttpOnly; SameSite=Strict`);
+    }
+  }
   // Cross-site pages can send text/plain or form POSTs without CORS; only application/json (which needs a
   // preflight that this server never grants) may change state, so a web page cannot rewrite the config.
   if (req.method === "POST" && !/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) {
@@ -190,6 +235,15 @@ const server = http.createServer(async (req, res) => {
   }
 
   sendJson(res, 404, { error: "Not found" });
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    await handle(req, res);
+  } catch (err) {
+    if (!res.headersSent) sendJson(res, 500, { ok: false, error: err?.message || String(err) });
+    else res.end();
+  }
 });
 
 async function listen(tryPort) {
@@ -212,9 +266,9 @@ async function listen(tryPort) {
     const boundUrl = `http://127.0.0.1:${addr.port}`;
     console.log(`agent-workflow console: ${boundUrl}/`);
     if (HOST === "0.0.0.0" || HOST === "::") {
-      for (const ip of lanAddresses()) console.log(`agent-workflow console (LAN): http://${ip}:${addr.port}/`);
-    } else if (HOST !== "127.0.0.1") {
-      console.log(`agent-workflow console (bound ${HOST}): http://${HOST}:${addr.port}/`);
+      for (const ip of lanAddresses()) console.log(`agent-workflow console (LAN): http://${ip}:${addr.port}/?token=${TOKEN}`);
+    } else if (!LOOPBACK_BIND) {
+      console.log(`agent-workflow console (bound ${HOST}): http://${HOST}:${addr.port}/?token=${TOKEN}`);
     }
     console.log(`config file: ${CONFIG_PATH}`);
     if (openBrowser && !isSidecar) openUrl(boundUrl);

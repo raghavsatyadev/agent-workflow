@@ -35,20 +35,21 @@ shim() {
 # unlinked (its target stays). On Windows the item goes to the Recycle Bin; elsewhere, or if that fails,
 # it is moved to a new ~/.agent-workflow-backup/<timestamp>-XXXXXX/ folder. Missing paths are skipped.
 trash_path() {
-  local p clean w lt m bk
+  local p clean w w_ps lt m bk
   for p in "$@"; do
     clean="${p%/}"
     [ -n "$clean" ] || continue
     { [ -e "$clean" ] || [ -L "$clean" ]; } || continue
     if command -v cygpath >/dev/null 2>&1 && command -v powershell.exe >/dev/null 2>&1; then
       w="$(cygpath -w "$clean")"
-      lt="$(powershell.exe -NoProfile -Command "(Get-Item -LiteralPath '$w' -Force).LinkType" 2>/dev/null | tr -d '\r')" || lt=""
+      w_ps="${w//\'/\'\'}"   # PowerShell single-quoted literal: ' -> ''
+      lt="$(powershell.exe -NoProfile -Command "(Get-Item -LiteralPath '$w_ps' -Force).LinkType" 2>/dev/null | tr -d '\r')" || lt=""
       if [ -L "$clean" ] || [ -n "$lt" ]; then
         MSYS2_ARG_CONV_EXCL='*' cmd /c rmdir "$w" >/dev/null 2>&1 || rm -f "$clean" 2>/dev/null || true
         continue
       fi
       m=DeleteFile; [ -d "$clean" ] && m=DeleteDirectory
-      powershell.exe -NoProfile -Command "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::$m('$w', 'OnlyErrorDialogs', 'SendToRecycleBin')" >/dev/null 2>&1 || true
+      powershell.exe -NoProfile -Command "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::$m('$w_ps', 'OnlyErrorDialogs', 'SendToRecycleBin')" >/dev/null 2>&1 || true
       [ -e "$clean" ] || continue
     elif [ -L "$clean" ]; then
       rm -f "$clean"; continue

@@ -4,11 +4,11 @@
 #                            lm-off, lm-backend, jgl, lm-rank, lm-diffcheck and the Node hooks (lm-client,
 #                            lm-gate, lm-loop, tool-guard, lm-route, session-size, ...); they run this
 #                            folder's files. The folder also keeps usage.log, backend, state/ and gate/.
-#   token-saver plugin       this folder is a Claude Code plugin and its own marketplace: the hooks
-#                            (hooks/hooks.json) and the /tool-savings mod. See README.md.
+#   agent-workflow plugin    plugins/agent-workflow registers this folder's hooks (Claude Code
+#                            hooks/hooks.json, Antigravity hooks.json via agy-hook.mjs). See README.md.
 # Re-run to update. Migrates older installs: the `nimble` skill and ~/.nimble/ (keeps usage.log),
 # the global hooks in ~/.claude/settings.json, the lm-savings@local-model mod, the shims of renamed
-# scripts and the ~/.claude/skills/local-model link (the plugin loads the skill now).
+# scripts. The ~/.claude/skills/local-model link is left alone: the root installer owns it.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 bin="$HOME/.local-model"
@@ -22,10 +22,6 @@ if [ -d "$old" ]; then
   trash_path "$old"
 fi
 trash_path "$HOME/.claude/nimble" "$HOME/.claude/skills/nimble" "$HOME/.gemini/skills/nimble" "$HOME/.agents/skills/nimble"
-# When installed standalone (not via the unified agent-workflow plugin), remove any duplicate skill link.
-if [ "${AW_UNIFIED_PLUGIN:-0}" != 1 ]; then
-  trash_path "$HOME/.claude/skills/local-model"
-fi
 # Old global hooks and the lm-savings mod entries in ~/.claude/settings.json: the plugin has them now.
 node - "$HOME/.claude/settings.json" <<'JS'
 const fs = require("fs"), f = process.argv[2];
@@ -42,6 +38,8 @@ for (const [ev, list] of Object.entries(s.hooks ?? {})) {
 if (s.hooks && !Object.keys(s.hooks).length) delete s.hooks;
 delete s.enabledPlugins?.["lm-savings@local-model"];
 delete s.extraKnownMarketplaces?.["local-model"];
-fs.writeFileSync(f, JSON.stringify(s, null, 2) + "\n");
+const real = fs.realpathSync(f); // keep a linked settings.json a link
+fs.writeFileSync(real + ".tmp", JSON.stringify(s, null, 2) + "\n");
+fs.renameSync(real + ".tmp", real);
 JS
 echo "Installed: shims in $bin, backend $(bash "$here/lm-backend")"

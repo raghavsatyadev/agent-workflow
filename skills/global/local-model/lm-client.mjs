@@ -9,9 +9,10 @@
 //   await ask(text, { key: { type: "noul", instructions: "..." } }) -> answers object | null
 //
 // Backend: the local model (Nimble on Ollama) unless the main backend is Jev (backend() below) AND
-// the caller passes { jev: true }. Hooks never pass it, so they stay local and free; the tools a
-// user or agent runs on purpose (lm-rank, lm-diffcheck, jgl) do. A failed Jev call falls back to
-// the local model.
+// the caller passes { jev: true }. Gemini Decisions is used only when the caller passes
+// { cloud: true } (or jev). Hooks pass neither, so they stay local and free; the tools a user or
+// agent runs on purpose (lm-rank, lm-diffcheck, jgl) do. A failed cloud call falls back to the local
+// model. An Ollama without /v1/systemone is asked through /api/chat (JSON mode) instead.
 //
 // Env, as for lm-ask: LM_BACKEND (local | jev; else ~/.local-model/backend, else local),
 // LOCAL_MODEL_URL, LOCAL_MODEL_NAME, LOCAL_MODEL_MAX_BYTES, LOCAL_MODEL_KEEP_ALIVE,
@@ -74,24 +75,25 @@ export async function localUp() {
   }
 }
 
-// Some backend can answer a call; jev as for targets().
-export async function canAnswer({ jev = false } = {}) {
+// Some backend can answer a call; jev and cloud as for targets().
+export async function canAnswer({ jev = false, cloud = false } = {}) {
   if (disabled()) return false;
   if (jev && jevKey()) return true;
-  if (geminiKey()) return true;
+  if ((cloud || jev) && geminiKey()) return true;
   return localUp();
 }
 
-export const enabled = () => !disabled() && (env.LOCAL_MODEL_LOCAL !== "0" || Boolean(geminiKey()));
+export const enabled = ({ cloud = false } = {}) =>
+  !disabled() && (env.LOCAL_MODEL_LOCAL !== "0" || (cloud && Boolean(geminiKey())));
 
-// Where to send a call, in order. jev: the caller allows Jev.
+// Where to send a call, in order. jev: the caller allows Jev; cloud (or jev): it allows Gemini.
 // Inputs larger than GEMINI_OVERFLOW_BYTES (default LOCAL_MODEL_MAX_BYTES = 16 KB) automatically
 // route to Google Gemini Decisions (gemini-decision-1, up to ~800 KB / 262K tokens) when a local
 // key exists, falling back to local Nimble (tail-truncated) if Gemini is unavailable.
-export function targets({ jev = false, bytes = 0 } = {}) {
+export function targets({ jev = false, cloud = false, bytes = 0 } = {}) {
   if (disabled()) return [];
   const local = { name: "local", url: URL_, model: MODEL, key: null, budget: BUDGET };
-  const gKey = geminiKey();
+  const gKey = cloud || jev ? geminiKey() : null;
   const gemini = gKey
     ? {
         name: "gemini",
@@ -119,8 +121,78 @@ export function targets({ jev = false, bytes = 0 } = {}) {
   return out;
 }
 
+let noSystemone = false; // this Ollama has no /v1/systemone: go straight to /api/chat
+
+// Valid /v1/systemone reply, or the over-context error askOne retries on.
+const usable = (text) => {
+  if (/has \d+ tokens/.test(text)) return true;
+  try {
+    return Boolean(JSON.parse(text)?.answers);
+  } catch {
+    return false;
+  }
+};
+
+// The same questions through Ollama's /api/chat in JSON mode. Returns a systemone-shaped answers
+// object (choice -> { choice, probabilities }, noul -> { noul }) or null.
+async function chatAnswers(t, body, timeoutMs) {
+  const qs = Object.entries(body.questions || {});
+  const lines = qs.map(([k, q]) =>
+    q.type === "choice"
+      ? `"${k}": exactly one label from ${JSON.stringify(Object.keys(q.criteria || {}))}. ${q.instructions}\n` +
+        Object.entries(q.criteria || {}).map(([l, d]) => `  ${l}: ${d}`).join("\n")
+      : `"${k}": a number from 0 to 1, the probability the answer is yes. ${q.instructions}`
+  );
+  const state = typeof body.state === "string" ? body.state : JSON.stringify(body.state);
+  try {
+    const r = await fetch(`${t.url}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: t.model,
+        stream: false,
+        format: "json",
+        think: false,
+        keep_alive: KEEP,
+        options: { temperature: 0 },
+        messages: [
+          { role: "system", content: `Answer about the text. Reply with one JSON object only, with these keys:\n${lines.join("\n")}` },
+          { role: "user", content: state },
+        ],
+      }),
+      signal: AbortSignal.timeout(Math.max(500, timeoutMs)),
+    });
+    if (!r.ok) return null;
+    const o = JSON.parse((await r.json())?.message?.content || "");
+    const out = {};
+    for (const [k, q] of qs) {
+      const v = String(o?.[k] ?? "").trim();
+      if (q.type === "choice") {
+        const label = Object.keys(q.criteria || {}).find((l) => l.toLowerCase() === v.toLowerCase());
+        if (!label) return null;
+        out[k] = { choice: label, probabilities: { [label]: 0.95 } };
+      } else {
+        const n = /^(yes|true)$/i.test(v) ? 0.95 : /^(no|false)$/i.test(v) ? 0.05 : v === "" ? NaN : Number(v);
+        if (!Number.isFinite(n)) return null;
+        out[k] = { noul: Math.min(1, Math.max(0, n)) };
+      }
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 // One POST to a target. Returns the raw response text, or null on a network error or timeout.
+// A local Ollama that lacks /v1/systemone (404, "does not support", or a reply without answers) is
+// asked through /api/chat instead, and the result is returned as systemone JSON text.
 export async function post(t, body, timeoutMs) {
+  const end = Date.now() + Math.max(500, timeoutMs);
+  const viaChat = async () => {
+    const a = await chatAnswers(t, body, end - Date.now());
+    return a ? JSON.stringify({ answers: a }) : null;
+  };
+  if (t.name === "local" && noSystemone) return viaChat();
   const headers = { "Content-Type": "application/json" };
   let endpoint;
   let payload;
@@ -144,6 +216,10 @@ export async function post(t, body, timeoutMs) {
     const text = await r.text();
     if (t.name === "gemini") geminiLog(text);
     else if (t.key) jevLog(text);
+    if (t.name === "local" && (r.status === 404 || /does not support/i.test(text) || !usable(text))) {
+      if (r.status === 404 || /does not support/i.test(text)) noSystemone = true;
+      return (await viaChat()) ?? text;
+    }
     return text;
   } catch {
     return null;
@@ -209,11 +285,12 @@ async function askOne(t, all, questions, deadline) {
   return null;
 }
 
-// { jev: true } lets the call use Jev when it is the main backend (cloud targets get at least 20 s).
-export async function ask(text, questions, { timeoutMs = 10000, jev = false } = {}) {
+// { jev: true } lets the call use Jev when it is the main backend; { cloud: true } (or jev) lets it
+// use Gemini Decisions. Cloud targets get at least 20 s.
+export async function ask(text, questions, { timeoutMs = 10000, jev = false, cloud = false } = {}) {
   const all = clean(text);
   const start = Date.now();
-  for (const t of targets({ jev, bytes: Buffer.byteLength(all) })) {
+  for (const t of targets({ jev, cloud, bytes: Buffer.byteLength(all) })) {
     const ms = t.key ? Math.max(timeoutMs, 20000) : timeoutMs;
     const a = await askOne(t, all, questions, Math.max(start + ms, Date.now() + 1000));
     if (a) return a;

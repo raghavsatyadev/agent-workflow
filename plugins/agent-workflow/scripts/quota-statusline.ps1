@@ -10,7 +10,8 @@ if ($f -and $null -ne $f.used_percentage -and $f.resets_at) {
   $lines = "QUOTA_PCT=$([int][math]::Floor($f.used_percentage))", "QUOTA_RESETS=$([long]$f.resets_at)",
     "QUOTA_WEEK_PCT=$(if ($w) { [int][math]::Floor($w.used_percentage) })", "QUOTA_WEEK_RESETS=$(if ($w) { [long]$w.resets_at })",
     "QUOTA_UPDATED=$now", 'QUOTA_SRC=statusline'
-  $tmp = "$cache.$PID"; $lines | Set-Content -Encoding ascii $tmp; Move-Item -Force $tmp $cache
+  $tmp = "$cache.$PID"   # LF, no BOM: quota-hook.sh sources this file
+  [System.IO.File]::WriteAllText($tmp, (($lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding $false)); Move-Item -Force $tmp $cache
 }
 if ($env:PLAN_KEEPER_STATUSLINE_NEXT) { $raw | powershell.exe -NoProfile -Command $env:PLAN_KEEPER_STATUSLINE_NEXT; exit 0 }
 $parts = @()

@@ -26,6 +26,7 @@
 set -eu
 REPO="$(cd "$(dirname "$0")" && pwd)"
 . "$REPO/scripts/lib.sh"
+aw_worktree_guard "$REPO" || exit 1
 FORCE_CONFIG=0 TOOLS=1
 for a in "$@"; do
   case "$a" in
@@ -60,16 +61,26 @@ done <<EOF
 $(t3_antigravity_configs)
 EOF
 count=0
+HAS_CUA=0
+[ -f "$HOME/.cua-driver/skills/cua-driver/SKILL.md" ] && HAS_CUA=1
 for d in "$REPO"/skills/global/*/; do
   [ -f "$d/SKILL.md" ] || continue
   s="$(basename "$d")"
+  # computer-control is only an alias for cua-driver: skip it when the real skill is installed,
+  # so agents don't load two near-identical descriptions every turn.
+  if [ "$s" = computer-control ] && [ "$HAS_CUA" = 1 ]; then
+    for t in "${skill_roots[@]}"; do
+      if [ -L "$t/computer-control" ]; then unlink_entry "$t/computer-control"; fi
+    done
+    continue
+  fi
   count=$((count + 1))
   for t in "${skill_roots[@]}"; do
     link_dir "${d%/}" "$t/$s"
   done
 done
 link_dir "$REPO/third-party/prompt-cache-control" "$HOME/.claude/skills/prompt-cache-control"
-if [ -f "$HOME/.cua-driver/skills/cua-driver/SKILL.md" ]; then
+if [ "$HAS_CUA" = 1 ]; then
   for t in "${skill_roots[@]}"; do
     link_dir "$HOME/.cua-driver/skills/cua-driver" "$t/cua-driver"
   done
@@ -86,6 +97,18 @@ for project_only in cmp-best-practices material3-expressive-android; do
     echo "  moved stale global copy $project_only to backup (belongs per project)"
   fi
 done
+# Skill sanity check (warnings only): BOM, long frontmatter description, oversized SKILL.md.
+while IFS= read -r sk; do
+  [ -n "$sk" ] || continue
+  rel_sk="${sk#"$REPO"/}"
+  if [ "$(head -c 3 "$sk" | od -An -tx1 | tr -d ' \n')" = efbbbf ]; then echo "  WARN $rel_sk starts with a UTF-8 BOM"; fi
+  dlen="$(awk 'NR==1 && !/^---/{exit} NR>1 && /^---/{exit} /^description:/{sub(/^description:[[:space:]]*/,""); sub(/\r$/,""); printf "%s", $0; exit}' "$sk" | wc -c | tr -d ' ')"
+  if [ "${dlen:-0}" -gt 240 ]; then echo "  WARN $rel_sk description is $dlen bytes (> 240)"; fi
+  size="$(wc -c < "$sk" | tr -d ' ')"
+  if [ "${size:-0}" -gt 9000 ]; then echo "  WARN $rel_sk is $size bytes (> 9000)"; fi
+done <<EOF
+$(find "$REPO/skills" "$REPO/plugins" -name SKILL.md -type f 2>/dev/null)
+EOF
 echo "  linked $count global skills across Claude, Antigravity, Gemini CLI, T3 Antigravity, and ~/.agents"
 
 if [ "$TOOLS" = 1 ]; then

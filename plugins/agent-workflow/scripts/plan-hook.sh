@@ -8,9 +8,32 @@ HOOK="$1"
 ROOT="${CLAUDE_PROJECT_DIR:-$PWD}"
 ROOT="${ROOT//\\//}"                      # Windows backslashes -> forward slashes
 
-# Always use shared .agents/; auto-migrate legacy .claude/ plan files if present (never overwrite).
-DIR="$ROOT/.agents"; REL=".agents"
-LEGACY_DIR="$ROOT/.claude"
+INPUT=""
+if [ ! -t 0 ]; then INPUT="$(cat)"; fi
+
+json_true() { printf '%s' "$INPUT" | grep -Eq "\"$1\"[[:space:]]*:[[:space:]]*true"; }
+
+# json_str KEY [JSON]: decoded value of string field KEY (single-line JSON; default $INPUT).
+json_str() {
+  printf '%s' "${2-$INPUT}" \
+  | sed -nE 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)".*/\1/p' | head -n 1 \
+  | awk '{ gsub(/\\\\/, "\001"); gsub(/\\r/, ""); gsub(/\\n/, "\n"); gsub(/\\t/, " "); gsub(/\\"/, "\""); gsub(/\001/, "\\"); print }'
+}
+
+# WT = the session's own git top level (hook "cwd"; may be a linked worktree), MAIN = the main checkout.
+# Each worktree keeps its own .agents/PLAN.md; DECISIONS.md and HISTORY.md are shared (linked into the
+# worktree's .agents/ by link-agent-files.sh, else read from the main checkout's .agents/).
+WT="$(json_str cwd)"; WT="${WT//\\//}"
+WT="$(git -C "${WT:-$ROOT}" rev-parse --show-toplevel 2>/dev/null)"
+[ -n "$WT" ] || WT="$ROOT"
+MAIN="$WT"
+_common="$(git -C "$WT" rev-parse --git-common-dir 2>/dev/null)"; _common="${_common//\\//}"
+case "$_common" in "" | /* | ?:*) ;; *) _common="$WT/$_common" ;; esac
+[ "${_common##*/}" = .git ] && MAIN="${_common%/.git}"
+
+# Always use .agents/; auto-migrate legacy .claude/ plan files if present (never overwrite).
+DIR="$WT/.agents"; REL=".agents"
+LEGACY_DIR="$WT/.claude"
 if [ -e "$LEGACY_DIR/PLAN.md" ] || [ -e "$LEGACY_DIR/DECISIONS.md" ] || [ -e "$LEGACY_DIR/HISTORY.md" ]; then
   mkdir -p "$DIR"
   for _f in PLAN.md DECISIONS.md HISTORY.md .history-archive.md plan-archive .PLAN.md.bak .last-ask .last-prompt .turn .turn-start .plan-pending .plan-agy.log; do
@@ -20,18 +43,35 @@ if [ -e "$LEGACY_DIR/PLAN.md" ] || [ -e "$LEGACY_DIR/DECISIONS.md" ] || [ -e "$L
   done
 fi
 
+# shared NAME: the worktree's .agents/NAME if present (or not in a linked worktree), else the main checkout's.
+shared() { if [ -e "$DIR/$1" ] || [ "$MAIN" = "$WT" ]; then printf '%s' "$DIR/$1"; else printf '%s' "$MAIN/.agents/$1"; fi; }
+SID="$(json_str session_id | tr -cd 'A-Za-z0-9_.-' | cut -c1-64)"
 PLAN="$DIR/PLAN.md"
-DEC="$DIR/DECISIONS.md"                   # decisions still waiting on the user
+DEC="$(shared DECISIONS.md)"              # decisions still waiting on the user
+DREL="$REL/DECISIONS.md"; [ "$DEC" = "$DIR/DECISIONS.md" ] || DREL="$DEC"
 LASTASK="$DIR/.last-ask"                  # questions from latest reply (not yet seen by a prompt)
 TURN="$DIR/.turn"                         # per-prompt id, only with the optional Ollama classifier
-TSTATE="$DIR/.turn-start"                 # git fingerprint when the prompt was sent
-HIST="$DIR/HISTORY.md"                    # timeline, one line per working turn; never loaded at session start
+TSTATE="$DIR/.turn-start${SID:+-$SID}"    # git fingerprint when the prompt was sent (per session)
+HIST="$(shared HISTORY.md)"               # timeline, one line per working turn; never loaded at session start
 MAX_LINES=150
 PLAN_LIMIT=60                             # warn at session start when PLAN.md is longer
 HIST_MAX=150; HIST_KEEP=100               # HISTORY.md over HIST_MAX lines: older lines move to .history-archive.md
 
-INPUT=""
-if [ ! -t 0 ]; then INPUT="$(cat)"; fi
+# write_asks TEXT: atomically replace .last-ask (stop and stop-llm may race).
+write_asks() { mkdir -p "$DIR" && printf '%s\n' "$1" > "$LASTASK.tmp.$$" && mv -f "$LASTASK.tmp.$$" "$LASTASK"; }
+
+# print_plan: PLAN.md with the Log section cut to its first 2 entries (140 chars each) + a count line.
+print_plan() {
+  awk '
+    function flush() { if (n > 2) print "- ... (+" (n - 2) " older log entries in .agents/PLAN.md)"; n = 0 }
+    { l = $0; sub(/\r$/, "", l) }
+    l ~ /^## / { if (inlog) flush(); inlog = (l ~ /^## Log/); print l; next }
+    inlog && l ~ /^- / { n++; if (n <= 2) { if (length(l) > 140) l = substr(l, 1, 137) "..."; print l }; next }
+    inlog && n > 2 { next }
+    { print l }
+    END { if (inlog) flush() }
+  ' "$PLAN" | head -n "$MAX_LINES"
+}
 
 in_git() { git -C "$WT" rev-parse --is-inside-work-tree >/dev/null 2>&1; }
 # Checksum of uncommitted changes outside plan/state files. One git call per prompt and per stop.
@@ -45,15 +85,6 @@ fingerprint() {
 }
 work_done() { [ -f "$TSTATE" ] && in_git && [ "$(fingerprint)" != "$(cat "$TSTATE")" ]; }
 plan_touched() { [ -f "$PLAN" ] && [ -f "$TSTATE" ] && [ "$PLAN" -nt "$TSTATE" ]; }
-
-json_true() { printf '%s' "$INPUT" | grep -Eq "\"$1\"[[:space:]]*:[[:space:]]*true"; }
-
-# json_str KEY [JSON]: decoded value of string field KEY (single-line JSON; default $INPUT).
-json_str() {
-  printf '%s' "${2-$INPUT}" \
-  | sed -nE 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)".*/\1/p' | head -n 1 \
-  | awk '{ gsub(/\\\\/, "\001"); gsub(/\\r/, ""); gsub(/\\n/, "\n"); gsub(/\\t/, " "); gsub(/\\"/, "\""); gsub(/\001/, "\\"); print }'
-}
 
 # Print the questions in the last reply, one per line (max 5).
 # 1) lines starting with "DECIDE:" (explicit marker), else
@@ -76,12 +107,6 @@ extract_asks() {
       }'
 }
 
-# Git work is checked in the session's own folder (the hook's "cwd"), which may be a worktree of $ROOT.
-# The plan files stay in $ROOT, shared by every worktree.
-WT="$(json_str cwd)"; WT="${WT//\\//}"
-WT="$(git -C "${WT:-$ROOT}" rev-parse --show-toplevel 2>/dev/null)"
-[ -n "$WT" ] || WT="$ROOT"
-
 case "$HOOK" in
   session-start)
     SRC="$(printf '%s' "$INPUT" | grep -oE '"source"[[:space:]]*:[[:space:]]*"[a-z]+"' | grep -oE '[a-z]+"$' | tr -d '"')"
@@ -100,15 +125,15 @@ case "$HOOK" in
 
     if [ -f "$PLAN" ]; then
       echo "[plan-keeper] Saved plan from $REL/PLAN.md. Resume from 'Now' unless the user asks for something else."
-      head -n "$MAX_LINES" "$PLAN"
+      print_plan
       N="$(wc -l < "$PLAN" | tr -d ' ')"
       [ "$N" -gt "$PLAN_LIMIT" ] && echo "[plan-keeper] PLAN.md is $N lines (limit $PLAN_LIMIT). Before other work, compact it in one edit per the plan-writing-rules skill: delete finished items, merge related ones, Log = last 5 lines, Notes = durable facts only."
       [ -f "$LEGACY_DIR/PLAN.md" ] && echo "[plan-keeper] Legacy .claude/PLAN.md also exists alongside $REL/PLAN.md — merge any unique items into $REL/PLAN.md and delete .claude/PLAN.md."
     else
-      for f in task_plan.md progress.md findings.md PLAN.md PROGRESS.md TODO.md TASKS.md HANDOFF.md .planning memory/PLAN.md "$ROOT"/docs/*[Pp]lan*.md; do
-        f="${f#"$ROOT/"}"
-        if [ -e "$ROOT/$f" ]; then
-          echo "[plan-keeper] Found old plan/progress docs (e.g. $f) but no $REL/PLAN.md. Tell the user they can run /plan-keeper:import-old-plan-docs to convert them."
+      for f in task_plan.md progress.md findings.md PLAN.md PROGRESS.md TODO.md TASKS.md HANDOFF.md .planning memory/PLAN.md "$WT"/docs/*[Pp]lan*.md; do
+        f="${f#"$WT/"}"
+        if [ -e "$WT/$f" ]; then
+          echo "[plan-keeper] Found old plan/progress docs (e.g. $f) but no $REL/PLAN.md. Tell the user they can run /agent-workflow:import-old-plan-docs to convert them."
           break
         fi
       done
@@ -119,29 +144,31 @@ case "$HOOK" in
     if [ -f "$HIST" ] && [ "$(wc -l < "$HIST" | tr -d ' ')" -gt "$HIST_MAX" ]; then
       BODY_N="$(grep -cv '^# ' "$HIST" || true)"
       if [ "$BODY_N" -gt "$HIST_KEEP" ]; then
-        grep -v '^# ' "$HIST" | head -n "$((BODY_N - HIST_KEEP))" >> "$DIR/.history-archive.md" \
+        grep -v '^# ' "$HIST" | head -n "$((BODY_N - HIST_KEEP))" >> "$(dirname "$HIST")/.history-archive.md" \
           && { grep '^# ' "$HIST" | head -n 1; grep -v '^# ' "$HIST" | tail -n "$HIST_KEEP"; } > "$HIST.tmp" \
           && mv -f "$HIST.tmp" "$HIST"
       fi
     fi
 
     if [ -f "$DEC" ] && grep -q '^- ' "$DEC"; then
-      echo "[plan-keeper] Decisions still waiting on the user ($REL/DECISIONS.md):"
+      echo "[plan-keeper] Decisions still waiting on the user ($DREL):"
       grep '^- ' "$DEC" | head -n 20
-      echo "Mention these in one short line at the start of your first reply. When the user settles one, delete its line from $REL/DECISIONS.md."
+      echo "Mention these in one short line at the start of your first reply. When the user settles one, delete its line from $DREL."
     fi
-    [ "$WT" != "$ROOT" ] && echo "[plan-keeper] Plan file: $PLAN (main checkout, shared by all worktrees). Never edit a PLAN.md inside the worktree."
+    [ "$WT" != "$MAIN" ] && echo "[plan-keeper] Worktree: this checkout's plan is $REL/PLAN.md; DECISIONS.md and HISTORY.md are shared with $MAIN."
+    # Per-session baselines from sessions that ended long ago.
+    find "$DIR" -maxdepth 1 -name '.turn-start-*' -mtime +2 -exec rm -f {} + 2>/dev/null
     echo "[plan-keeper] Put each question for the user on its own line starting 'DECIDE: '. Write it self-contained for a future session: name the feature/file, what prompted it, and the options."
     ;;
 
   prompt)
-    echo "[plan-keeper] Multi-step task: add/merge it into $PLAN first (skip quick ones)."
+    echo "[plan-keeper] Multi-step? Update .agents/PLAN.md first."
     in_git && { mkdir -p "$DIR"; fingerprint > "$TSTATE"; }
     # Only when the previous reply asked something (~40 tokens, otherwise 0).
     if [ -s "$LASTASK" ]; then
       echo "[plan-keeper] Your previous reply asked the user:"
       sed 's/^/- /' "$LASTASK"
-      echo "Any this message leaves unsettled: append to $REL/DECISIONS.md as '- YYYY-MM-DD: q -- context: <feature/file it concerns, what prompted it, options>'. A future session sees only that line, so it must make sense on its own."
+      echo "Any this message leaves unsettled: append to $DREL as '- YYYY-MM-DD: q -- context: <feature/file it concerns, what prompted it, options>'. A future session sees only that line, so it must make sense on its own."
       rm -f "$LASTASK"
     fi
     # New turn: tells a still-running stop-llm that its result is stale.
@@ -185,7 +212,7 @@ $MSG"
           $0 == "" || toupper($0) ~ /^NONE[.]?$/ { next }
           n < 5 && length($0) < 600 { print; n++ }')"
         [ "$(cat "$TURN" 2>/dev/null)" = "$T0" ] || exit 0           # user already replied: stale
-        if [ -n "$ASKS" ]; then mkdir -p "$DIR"; printf '%s\n' "$ASKS" > "$LASTASK"; else rm -f "$LASTASK"; fi
+        if [ -n "$ASKS" ]; then write_asks "$ASKS"; else rm -f "$LASTASK"; fi
         exit 0
       fi
     fi
@@ -208,7 +235,7 @@ $MSG"
           if (n > 0) { for (i = 1; i <= n; i++) print qs[i] }
           else if (last != "" && length(last) < 400) print last
         }')"
-      [ -n "$ASKS" ] && { mkdir -p "$DIR"; printf '%s\n' "$ASKS" > "$LASTASK"; }
+      [ -n "$ASKS" ] && write_asks "$ASKS"
     fi
     ;;
 
@@ -218,7 +245,7 @@ $MSG"
     # Record questions from this reply (skip the forced follow-up turn so they aren't overwritten).
     if [ "$ACTIVE" = 0 ]; then
       ASKS="$(extract_asks)"
-      if [ -n "$ASKS" ]; then mkdir -p "$DIR"; printf '%s\n' "$ASKS" > "$LASTASK"; else rm -f "$LASTASK"; fi
+      if [ -n "$ASKS" ]; then write_asks "$ASKS"; else rm -f "$LASTASK"; fi
     fi
 
     # Once per working turn, update the plan itself (one short follow-up edit).
@@ -226,7 +253,7 @@ $MSG"
     [ -f "$PLAN" ] || exit 0
     work_done || exit 0
     plan_touched && exit 0
-    printf '%s\n' '{"decision":"block","reason":"plan-keeper: files changed this turn but '"$PLAN"' was not updated. Update it now in ONE edit: delete finished items (add a one-line summary to Log, keep the last 5; append each finished item as one line to '"$HIST"' with a shell append, without reading it), set Now/Next to what remains, merge duplicates. Then stop without further work."}'
+    printf '%s\n' '{"decision":"block","reason":"plan-keeper: files changed but '"$PLAN"' not updated. In ONE edit per plan-writing-rules: drop finished items (one-line Log summary, keep 5; shell-append each to '"$HIST"' unread), set Now/Next, merge duplicates. Then stop."}'
     ;;
 esac
 exit 0

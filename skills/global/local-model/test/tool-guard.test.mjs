@@ -12,7 +12,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const hook = path.join(here, "..", "tool-guard.mjs");
 const sid = `selftest-${process.pid}`;
 const state = path.join(os.homedir(), ".local-model", "state", `enforce-${sid}.json`);
-const cwd = path.join(here, ".."); // has a folder (mod/) and files (SKILL.md)
+const cwd = path.join(here, ".."); // has a folder (test/) and files (SKILL.md)
 const env = { ...process.env, JEV_API_KEY: "x", LOCAL_MODEL_USAGE_LOG: "0", ANDROIDWORLD_MCP_ENFORCE: "0", LOCAL_MODEL_HOOKS: "1" };
 for (const k of ["LOCAL_MODEL_ENFORCE"]) delete env[k];
 
@@ -115,7 +115,7 @@ const third = (a, b, c) => {
   post(...b);
   return post(...c).includes(SEARCH);
 };
-check(third(["Bash", { command: "rg foo" }], ["Grep", { pattern: "x" }], ["Bash", { command: "rg bar hooks" }]), "3 code searches: note");
+check(third(["Bash", { command: "rg foo" }], ["Grep", { pattern: "x" }], ["Bash", { command: "rg bar test" }]), "3 code searches: note");
 check(!third(["Bash", { command: "rg foo" }], ["Bash", { command: "rg bar" }], ["Bash", { command: "grep -c x SKILL.md" }]), "grep -c on a named file: not a search");
 check(!third(["Bash", { command: "rg foo" }], ["Bash", { command: "rg bar" }], ["Bash", { command: "git status | grep -n M" }]), "pipe filter: not a search");
 check(!third(["Bash", { command: "rg foo" }], ["Bash", { command: "rg bar" }], ["Bash", { command: "rg -n x tool-guard.mjs" }]), "rg in a named file: not a search");

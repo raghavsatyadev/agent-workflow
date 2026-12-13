@@ -65,6 +65,20 @@ function readRuns(sinceMs) {
   }
 }
 
+const RENAMED_TOOLS = { "nimble-ask": "lm-ask", "lm-enforce": "tool-guard", "lm-session": "session-size" };
+
+// Bytes kept out of the frontier context by one usage.log row (same rule as lm-savings.mjs / register.js):
+// lm-gate saves input minus its summary; lm-ask, lm-compress, lm-rank and jgl save their input on a valid
+// hit; routing, loop and guard rows only steer, so they save nothing.
+function savedBytes(tool, bytesIn, result) {
+  const res = String(result || "").trim();
+  if (tool === "lm-gate") return Math.max(0, bytesIn - (Number(res.split(" ").pop()) || 0));
+  if (!["lm-ask", "lm-compress", "lm-rank", "jgl"].includes(tool)) return 0;
+  if (!res || /^(failed|error|timeout|none)\b/i.test(res)) return 0;
+  if ((tool === "jgl" || tool === "lm-rank") && !(Number(res.split(" ")[0]) > 0)) return 0;
+  return bytesIn;
+}
+
 function readLocalModelSavings(sinceMs) {
   try {
     if (!fs.existsSync(LOCAL_USAGE_LOG)) return { calls: 0, savedTokens: 0, estSavedUsd: 0, events: [] };
@@ -76,9 +90,11 @@ function readLocalModelSavings(sinceMs) {
       const parts = line.split("\t");
       const ts = Date.parse(parts[0]);
       if (Number.isFinite(ts) && ts < sinceMs) continue;
-      calls += 1;
-      const chars = Number(parts[3]);
-      if (Number.isFinite(chars) && chars > 0) {
+      if (parts.length < 5) continue;
+      const tool = RENAMED_TOOLS[parts[1]] || parts[1];
+      const chars = savedBytes(tool, Number(parts[3]) || 0, parts[4]);
+      if (chars > 0) {
+        calls += 1;
         savedChars += chars;
         if (Number.isFinite(ts)) events.push({ ts, tokens: Math.max(1, Math.round(chars / 4)) });
       }
@@ -149,8 +165,11 @@ export function getStats(range = "7d") {
     const idx = Math.min(bucketCount - 1, Math.max(0, Math.floor((ev.ts - startMs) / stepMs)));
     series[idx].byProvider.ollama = (series[idx].byProvider.ollama || 0) + ev.tokens;
   }
-  if (localSavings.savedTokens > 0 && !byProvider.ollama) {
-    byProvider.ollama = { provider: "ollama", runs: localSavings.calls, tokens: localSavings.savedTokens, costUsd: 0, savedUsd: localSavings.estSavedUsd };
+  if (localSavings.savedTokens > 0) {
+    const o = byProvider.ollama || (byProvider.ollama = { provider: "ollama", runs: 0, tokens: 0, costUsd: 0, savedUsd: 0 });
+    o.runs += localSavings.calls;
+    o.tokens += localSavings.savedTokens;
+    o.savedUsd += localSavings.estSavedUsd;
   }
 
   const breakdown = Object.values(byModel).sort((a, b) => b.tokens - a.tokens);

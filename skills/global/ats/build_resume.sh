@@ -20,8 +20,11 @@ fi
 DIR=$(cd "$(dirname "$TEX")" && pwd); NAME=$(basename "$TEX" .tex)
 BUILD=$(mktemp -d "${TMPDIR:-/tmp}/ats-resume.XXXXXX")
 trap 'rm -rf "$BUILD"' EXIT
+# MiKTeX/TeX Live on Windows are native programs: give them a C:/... path, not /tmp/...
+BUILD_TEX="$BUILD"
+command -v cygpath >/dev/null 2>&1 && BUILD_TEX="$(cygpath -m "$BUILD")"
 cd "$DIR"
-if ! pdflatex -interaction=nonstopmode -halt-on-error -output-directory="$BUILD" "$NAME.tex" > "$BUILD/build.log" 2>&1; then
+if ! pdflatex -interaction=nonstopmode -halt-on-error -output-directory="$BUILD_TEX" "$NAME.tex" > "$BUILD/build.log" 2>&1; then
   grep -E -A3 "^!" "$BUILD/build.log" >&2 || tail -20 "$BUILD/build.log" >&2
   exit 1
 fi

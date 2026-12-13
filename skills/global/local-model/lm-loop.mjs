@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Loop stop: catches an agent re-running a failing Bash command without progress.
-// One script, three Claude Code hooks (the token-saver plugin adds them):
+// One script, three Claude Code hooks (the agent-workflow plugin's local-model hooks add them):
 //   PostToolUse         Bash|Edit|Write|MultiEdit|NotebookEdit   records successes and edits
 //   PostToolUseFailure  Bash                                       records the failure; warns
 //   PreToolUse          Bash                                       blocks one blind retry
@@ -47,7 +47,9 @@ try {
 const save = () => {
   try {
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(state));
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(state));
+    fs.renameSync(tmp, file);
     // Old sessions: drop state files untouched for 2 days.
     const cut = Date.now() - 2 * 86400e3;
     for (const f of fs.readdirSync(dir))

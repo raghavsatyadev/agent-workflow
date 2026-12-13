@@ -1,4 +1,4 @@
-import { createInfoButton, createM3Select } from "/ui-components.js";
+import { createInfoButton, createM3Select, escHtml } from "/ui-components.js";
 
 const GROUP_ICONS = {
   workflow: `<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 6h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h7M14 4l2 2-2 2M14 16l2 2-2 2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -145,6 +145,7 @@ export function renderGlobalSettings(container, { state, catalog, configPath, on
             const left = Number(v);
             q.minRemainingPct = left;
             q.handoffPct = 100 - left;
+            if ((q.finalStopPct ?? 95) < q.handoffPct) q.finalStopPct = q.handoffPct; // hard stop never before handoff
             onMutate(true);
           }
         })
@@ -157,8 +158,9 @@ export function renderGlobalSettings(container, { state, catalog, configPath, on
           items: [2, 5, 10].map((v) => ({ value: String(v), label: `${v}% left` })),
           value: String(hardStopLeft),
           onChange: (v) => {
-            q.finalStopPct = 100 - Number(v);
-            onMutate(false);
+            const want = 100 - Number(v);
+            q.finalStopPct = Math.max(want, q.handoffPct ?? 0);
+            onMutate(q.finalStopPct !== want);
           }
         })
       }),
@@ -244,7 +246,7 @@ export function renderGlobalSettings(container, { state, catalog, configPath, on
 
   const foot = document.createElement("div");
   foot.className = "settings-foot";
-  foot.innerHTML = `<span>Synced to <code>${configPath || "~/.agents/cross-delegate.json"}</code>, <code>~/.plan-keeper.env</code> &amp; <code>~/.local-model/</code></span>`;
+  foot.innerHTML = `<span>Synced to <code>${escHtml(configPath || "~/.agents/cross-delegate.json")}</code>, <code>~/.plan-keeper.env</code> &amp; <code>~/.local-model/</code></span>`;
 
   container.append(grid, foot);
 }

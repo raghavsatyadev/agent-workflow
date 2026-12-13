@@ -1,5 +1,5 @@
 {
-  "permissions": { "deny": ["Artifact", "Workflow", "ScheduleWakeup"] },
+  "permissions": { "deny": ["Artifact", "ScheduleWakeup"] },
   "model": "opus",
   "advisorModel": "opus",
   "outputStyle": "Concise",

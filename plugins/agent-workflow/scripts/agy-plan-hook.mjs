@@ -40,7 +40,9 @@ function git(dir, ...args) {
   }
 }
 
-// Resolve git worktree root AND main checkout root (shared across worktrees).
+// Resolve git worktree root AND main checkout root. Each worktree keeps its own .agents/PLAN.md;
+// DECISIONS.md and HISTORY.md are shared (linked into the worktree's .agents/ by link-agent-files.sh,
+// else read from the main checkout's .agents/).
 const wtRoot = git(workCwd, "rev-parse", "--show-toplevel") || workCwd;
 let mainRoot = wtRoot;
 const commonDir = git(wtRoot, "rev-parse", "--git-common-dir");
@@ -49,10 +51,11 @@ if (commonDir) {
   if (path.basename(resolvedCommon) === ".git") mainRoot = path.dirname(resolvedCommon);
 }
 
-// Always use shared .agents/; auto-migrate legacy .claude/ plan files if present (never overwrite).
-const dir = path.join(mainRoot, ".agents");
+// Always use .agents/; auto-migrate legacy .claude/ plan files if present (never overwrite).
+const dir = path.join(wtRoot, ".agents");
 const rel = ".agents";
-const legacyDir = path.join(mainRoot, ".claude");
+const legacyDir = path.join(wtRoot, ".claude");
+const inWorktree = path.resolve(wtRoot) !== path.resolve(mainRoot);
 const LEGACY_ENTRIES = [
   "PLAN.md", "DECISIONS.md", "HISTORY.md", ".history-archive.md", "plan-archive",
   ".PLAN.md.bak", ".last-ask", ".last-prompt", ".turn", ".turn-start", ".plan-pending", ".plan-agy.log",
@@ -70,11 +73,38 @@ if (["PLAN.md", "DECISIONS.md", "HISTORY.md"].some((f) => fs.existsSync(path.joi
   } catch {}
 }
 
+const shared = (name) => {
+  const local = path.join(dir, name);
+  return fs.existsSync(local) || !inWorktree ? local : path.join(mainRoot, ".agents", name);
+};
+const fmt = (p) => p.replace(/\\/g, "/");
 const planPath = path.join(dir, "PLAN.md");
-const decPath = path.join(dir, "DECISIONS.md");
-const histPath = path.join(dir, "HISTORY.md");
+const decPath = shared("DECISIONS.md");
+const decRel = decPath === path.join(dir, "DECISIONS.md") ? `${rel}/DECISIONS.md` : fmt(decPath);
+const histPath = shared("HISTORY.md");
 // Own file: plan-hook.sh/.ps1 (Claude) write a different fingerprint format to ".turn-start".
-const tstatePath = path.join(dir, ".turn-start-agy");
+// Keyed by conversation so parallel sessions in one checkout never clobber each other's baseline.
+const sid = String(input.conversationId || input.sessionId || "").replace(/[^\w.-]/g, "").slice(0, 64);
+const tstatePath = path.join(dir, sid ? `.turn-start-agy-${sid}` : ".turn-start-agy");
+
+// PLAN.md lines with the Log section cut to its first 2 entries (140 chars each) plus a count line.
+function trimPlanLog(all) {
+  const out = [];
+  let inLog = false, n = 0;
+  const flush = () => { if (inLog && n > 2) out.push(`- ... (+${n - 2} older log entries in .agents/PLAN.md)`); };
+  for (let l of all) {
+    if (l.startsWith("## ")) { flush(); inLog = /^## Log/.test(l); n = 0; out.push(l); continue; }
+    if (inLog && l.startsWith("- ")) {
+      n++;
+      if (n <= 2) out.push(l.length > 140 ? l.slice(0, 137) + "..." : l);
+      continue;
+    }
+    if (inLog && n > 2) continue;
+    out.push(l);
+  }
+  flush();
+  return out;
+}
 
 const inGit = () => Boolean(git(wtRoot, "rev-parse", "--is-inside-work-tree"));
 const fingerprint = () => {
@@ -203,7 +233,6 @@ function checkAgyQuotaHandoff(hookName, input, planPath, histPath, decPath) {
   const key = path.join(markerDir, `${convId}-${win.id.replace(/[^\w.-]/g, "_")}-${resetKey}`);
   const marker = (name) => `${key}-${name}`;
   const touch = (name) => { try { fs.mkdirSync(markerDir, { recursive: true }); fs.writeFileSync(marker(name), "0\n"); } catch {} };
-  const fmt = (p) => p.replace(/\\/g, "/");
   const dflt = { hour: "2-digit", minute: "2-digit" };
   const when = Number.isFinite(win.resets)
     ? new Date(win.resets).toLocaleString("en-GB", win.id === "7d" ? { weekday: "short", ...dflt } : dflt)
@@ -214,14 +243,14 @@ function checkAgyQuotaHandoff(hookName, input, planPath, histPath, decPath) {
     touch(String(tier));
     if (tier === 2) touch("1");
     return tier === 1
-      ? `${head}. Before anything else, write a handoff so a new session can take over: update ${fmt(planPath)} with Now = what is in progress, each with the exact next action and the files it touches (note half-done edits, uncommitted files and anything broken); Next = what remains, in order. Keep PLAN.md under 60 lines, append finished items as one line each to ${fmt(histPath)} with a shell append, and keep only open questions in ${fmt(decPath)}. Then wind down: finish only the step you are in, start no new work, and end your turn with a two-line summary.`
-      : `${head}; it is nearly used up. Update the handoff in ${fmt(planPath)} with anything that changed since you last wrote it, then stop: start or continue no other work and end your turn with one line saying the handoff is saved.`;
+      ? `${head}. Write a handoff now per plan-writing-rules: ${fmt(planPath)} Now = in-progress items with exact next action, files, half-done edits; Next = what remains. Shell-append finished items to ${fmt(histPath)}; open questions only in ${fmt(decPath)}. Finish the current step, start nothing new, end with a two-line summary.`
+      : `${head}; nearly used up. Update the handoff in ${fmt(planPath)} with any changes, then stop and say the handoff is saved.`;
   }
   if (hookName === "stop") {
     if (input.continuationActive || (input.terminationReason && input.terminationReason !== "NO_TOOL_CALL")) return null;
     if (fs.existsSync(marker(`stop-${tier}`)) || planTouched()) return null;
     touch(`stop-${tier}`);
-    return `${head}. Save the quota handoff in ${fmt(planPath)} now in ONE edit (Now = in-progress items with the exact next action and files; Next = what remains), then stop without further work.`;
+    return `${head}. Save the handoff in ${fmt(planPath)} in ONE edit (Now = in-progress + exact next action/files; Next = rest), then stop.`;
   }
   return null;
 }
@@ -230,7 +259,7 @@ if (hook === "session-start") {
   const parts = [];
   if (fs.existsSync(planPath)) {
     const all = fs.readFileSync(planPath, "utf8").replace(/\r?\n$/, "").split(/\r?\n/);
-    const lines = all.slice(0, MAX_LINES).join("\n");
+    const lines = trimPlanLog(all).slice(0, MAX_LINES).join("\n");
     parts.push(`[plan-keeper] Saved plan from ${rel}/PLAN.md. Resume from 'Now' unless the user asks for something else.\n${lines}`);
     if (all.length > PLAN_LIMIT) parts.push(`[plan-keeper] PLAN.md is ${all.length} lines (limit ${PLAN_LIMIT}). Before other work, compact it in one edit per the plan-writing-rules skill: delete finished items, merge related ones, Log = last 5 lines, Notes = durable facts only.`);
     if (fs.existsSync(path.join(legacyDir, "PLAN.md"))) {
@@ -238,9 +267,12 @@ if (hook === "session-start") {
     }
   } else {
     const legacy = ["task_plan.md", "progress.md", "findings.md", "PLAN.md", "PROGRESS.md", "TODO.md", "TASKS.md", "HANDOFF.md", ".planning", "memory/PLAN.md"];
-    const found = legacy.find((f) => fs.existsSync(path.join(mainRoot, f)));
+    try {
+      for (const f of fs.readdirSync(path.join(wtRoot, "docs"))) if (/plan.*\.md$/i.test(f)) legacy.push(`docs/${f}`);
+    } catch {}
+    const found = legacy.find((f) => fs.existsSync(path.join(wtRoot, f)));
     if (found) {
-      parts.push(`[plan-keeper] Found old plan/progress docs (e.g. ${found}) but no ${rel}/PLAN.md. Mention that they can be migrated into ${rel}/PLAN.md using the plan-writing-rules skill.`);
+      parts.push(`[plan-keeper] Found old plan/progress docs (e.g. ${found}) but no ${rel}/PLAN.md. Tell the user they can run /agent-workflow:import-old-plan-docs to convert them.`);
     }
   }
   // Rotate HISTORY.md (never loaded, but sessions append to it): keep the header and the newest lines.
@@ -251,7 +283,7 @@ if (hook === "session-start") {
       const body = h.filter((l) => !l.startsWith("# "));
       const cut = Math.max(0, body.length - HIST_KEEP);
       if (cut > 0) {
-        fs.appendFileSync(path.join(dir, ".history-archive.md"), body.slice(0, cut).join("\n") + "\n");
+        fs.appendFileSync(path.join(path.dirname(histPath), ".history-archive.md"), body.slice(0, cut).join("\n") + "\n");
         fs.writeFileSync(histPath, [...head, ...body.slice(cut)].join("\n") + "\n");
       }
     }
@@ -259,12 +291,20 @@ if (hook === "session-start") {
   if (fs.existsSync(decPath)) {
     const items = fs.readFileSync(decPath, "utf8").split(/\r?\n/).filter((l) => l.startsWith("- ")).slice(0, 20);
     if (items.length) {
-      parts.push(`[plan-keeper] Decisions still waiting on the user (${rel}/DECISIONS.md):\n${items.join("\n")}\nMention these in one short line at the start of your first reply. Delete settled lines from ${rel}/DECISIONS.md.`);
+      parts.push(`[plan-keeper] Decisions still waiting on the user (${decRel}):\n${items.join("\n")}\nMention these in one short line at the start of your first reply. Delete settled lines from ${decRel}.`);
     }
   }
-  if (path.resolve(wtRoot) !== path.resolve(mainRoot)) {
-    parts.push(`[plan-keeper] Plan file: ${planPath.replace(/\\/g, "/")} (main checkout, shared by all worktrees). Never edit a PLAN.md inside the worktree.`);
+  if (inWorktree) {
+    parts.push(`[plan-keeper] Worktree: this checkout's plan is ${rel}/PLAN.md; DECISIONS.md and HISTORY.md are shared with ${fmt(mainRoot)}.`);
   }
+  // Per-conversation baselines from conversations that ended long ago.
+  try {
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.startsWith(".turn-start-agy-")) continue;
+      const p = path.join(dir, f);
+      if (Date.now() - fs.statSync(p).mtimeMs > 2 * 86_400_000) fs.unlinkSync(p);
+    }
+  } catch {}
   parts.push("[plan-keeper] Put each question for the user on its own line starting 'DECIDE: '. Write it self-contained: name the feature/file, what prompted it, and the options.");
   inject(parts.join("\n\n"));
   process.exit(0);
@@ -283,7 +323,7 @@ if (hook === "pre-invocation") {
       fs.writeFileSync(tstatePath, fingerprint() + "\n", "utf8");
     } catch {}
   }
-  const planMsg = `[plan-keeper] Multi-step task: add/merge it into ${planPath.replace(/\\/g, "/")} first (skip quick ones).`;
+  const planMsg = "[plan-keeper] Multi-step? Update .agents/PLAN.md first.";
   inject(quotaMsg ? `${quotaMsg}\n\n${planMsg}` : planMsg);
   process.exit(0);
 }
@@ -304,7 +344,7 @@ if (hook === "stop") {
   }
   emit({
     decision: "continue",
-    reason: `plan-keeper: files changed this turn but ${planPath.replace(/\\/g, "/")} was not updated. Update it now in ONE edit: delete finished items (add a one-line summary to Log, keep the last 5; append each finished item as one line to ${histPath.replace(/\\/g, "/")} with a shell append, without reading it), set Now/Next to what remains, merge duplicates. Then stop without further work.`,
+    reason: `plan-keeper: files changed but ${fmt(planPath)} not updated. In ONE edit per plan-writing-rules: drop finished items (one-line Log summary, keep 5; shell-append each to ${fmt(histPath)} unread), set Now/Next, merge duplicates. Then stop.`,
   });
   process.exit(0);
 }

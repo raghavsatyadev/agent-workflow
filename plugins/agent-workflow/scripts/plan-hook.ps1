@@ -9,9 +9,32 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding = $utf8   # no BOM on stdout
 
 $root = if ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).Path }
-$dir = Join-Path $root '.agents'
+
+$j = $null
+if ([Console]::IsInputRedirected) {
+  $raw = [Console]::In.ReadToEnd()
+  if ($raw) { try { $j = $raw | ConvertFrom-Json } catch { $j = $null } }
+}
+
+# $wt = the session's own git top level (hook "cwd"; may be a linked worktree), $main = the main checkout.
+# Each worktree keeps its own .agents/PLAN.md; DECISIONS.md and HISTORY.md are shared (linked into the
+# worktree's .agents/ by link-agent-files.sh, else read from the main checkout's .agents/).
+$wt = $root
+$probe = if ($j -and $j.cwd) { [string]$j.cwd } else { $root }
+$top = & git -C $probe rev-parse --show-toplevel 2>$null
+if ($LASTEXITCODE -eq 0 -and $top) { $wt = $top }
+$main = $wt
+$common = & git -C $wt rev-parse --git-common-dir 2>$null
+if ($LASTEXITCODE -eq 0 -and $common) {
+  if (-not [IO.Path]::IsPathRooted($common)) { $common = Join-Path $wt $common }
+  if ((Split-Path -Leaf $common) -eq '.git') { $main = Split-Path -Parent $common }
+}
+$norm = { param($x) ([string]$x -replace '\\', '/').TrimEnd('/') }
+$inWorktree = ((& $norm $wt) -ne (& $norm $main))
+
+$dir = Join-Path $wt '.agents'
 $rel = '.agents'
-$legacyDir = Join-Path $root '.claude'
+$legacyDir = Join-Path $wt '.claude'
 if ((Test-Path -LiteralPath (Join-Path $legacyDir 'PLAN.md')) -or
     (Test-Path -LiteralPath (Join-Path $legacyDir 'DECISIONS.md')) -or
     (Test-Path -LiteralPath (Join-Path $legacyDir 'HISTORY.md'))) {
@@ -25,27 +48,53 @@ if ((Test-Path -LiteralPath (Join-Path $legacyDir 'PLAN.md')) -or
   }
 }
 
+# Shared file: the worktree's .agents/<name> if present (or not in a linked worktree), else the main checkout's.
+function Get-Shared([string]$name) {
+  $local = Join-Path $dir $name
+  if ((Test-Path -LiteralPath $local) -or -not $inWorktree) { return $local }
+  Join-Path (Join-Path $main '.agents') $name
+}
+$sid = if ($j -and $j.session_id) { ([string]$j.session_id -replace '[^A-Za-z0-9_.-]', '') } else { '' }
+if ($sid.Length -gt 64) { $sid = $sid.Substring(0, 64) }
 $plan    = Join-Path $dir 'PLAN.md'
-$dec     = Join-Path $dir 'DECISIONS.md'
+$dec     = Get-Shared 'DECISIONS.md'
+$drel    = if ($dec -eq (Join-Path $dir 'DECISIONS.md')) { "$rel/DECISIONS.md" } else { & $norm $dec }
 $lastAsk = Join-Path $dir '.last-ask'
 $turn    = Join-Path $dir '.turn'
-$tstate  = Join-Path $dir '.turn-start'     # git fingerprint when the prompt was sent
-$hist    = Join-Path $dir 'HISTORY.md'      # timeline, never loaded at session start
+$tstate  = Join-Path $dir $(if ($sid) { ".turn-start-$sid" } else { '.turn-start' })   # git fingerprint when the prompt was sent (per session)
+$hist    = Get-Shared 'HISTORY.md'          # timeline, never loaded at session start
 $maxLines = 150
 $planLimit = 60                            # warn at session start when PLAN.md is longer
 $histMax = 150; $histKeep = 100           # HISTORY.md over histMax lines: older lines move to .history-archive.md
 
-$j = $null
-if ([Console]::IsInputRedirected) {
-  $raw = [Console]::In.ReadToEnd()
-  if ($raw) { try { $j = $raw | ConvertFrom-Json } catch { $j = $null } }
+# Atomically replace .last-ask (stop and stop-llm may race).
+function Write-Asks([string[]]$lines) {
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  $tmp = "$lastAsk.tmp.$PID"
+  [IO.File]::WriteAllLines($tmp, $lines, $utf8)
+  Move-Item -LiteralPath $tmp -Destination $lastAsk -Force
 }
 
-# Git work is checked in the session's own folder (the hook's "cwd"), which may be a worktree of $root.
-# The plan files stay in $root, shared by every worktree.
-$wt = $root
-if ($j -and $j.cwd) { $top = & git -C $j.cwd rev-parse --show-toplevel 2>$null; if ($LASTEXITCODE -eq 0 -and $top) { $wt = $top } }
-$inWorktree = (($wt -replace '\\', '/').TrimEnd('/') -ne ($root -replace '\\', '/').TrimEnd('/'))
+# PLAN.md with the Log section cut to its first 2 entries (140 chars each) plus a count line.
+function Get-PlanText {
+  $out = New-Object System.Collections.Generic.List[string]
+  $inLog = $false; $n = 0
+  foreach ($l in [IO.File]::ReadAllLines($plan)) {
+    if ($l -match '^## ') {
+      if ($inLog -and $n -gt 2) { $out.Add("- ... (+$($n - 2) older log entries in .agents/PLAN.md)") }
+      $inLog = $l -match '^## Log'; $n = 0; $out.Add($l); continue
+    }
+    if ($inLog -and $l -match '^- ') {
+      $n++
+      if ($n -le 2) { if ($l.Length -gt 140) { $l = $l.Substring(0, 137) + '...' }; $out.Add($l) }
+      continue
+    }
+    if ($inLog -and $n -gt 2) { continue }
+    $out.Add($l)
+  }
+  if ($inLog -and $n -gt 2) { $out.Add("- ... (+$($n - 2) older log entries in .agents/PLAN.md)") }
+  $out | Select-Object -First $maxLines
+}
 
 function Get-Asks([string]$msg) {
   if (-not $msg) { return @() }
@@ -105,15 +154,15 @@ switch ($Hook) {
 
     if (Test-Path -LiteralPath $plan) {
       Write-Output "[plan-keeper] Saved plan from $rel/PLAN.md. Resume from 'Now' unless the user asks for something else."
-      Get-Content -LiteralPath $plan -TotalCount $maxLines -Encoding UTF8
+      Get-PlanText
       $n = @([IO.File]::ReadAllLines($plan)).Count
       if ($n -gt $planLimit) { Write-Output "[plan-keeper] PLAN.md is $n lines (limit $planLimit). Before other work, compact it in one edit per the plan-writing-rules skill: delete finished items, merge related ones, Log = last 5 lines, Notes = durable facts only." }
       if (Test-Path -LiteralPath (Join-Path $legacyDir 'PLAN.md')) { Write-Output "[plan-keeper] Legacy .claude/PLAN.md also exists alongside $rel/PLAN.md — merge any unique items into $rel/PLAN.md and delete .claude/PLAN.md." }
     } else {
-      $docs = @(Get-ChildItem -Path (Join-Path $root 'docs') -Filter '*plan*.md' | ForEach-Object { "docs/$($_.Name)" })
+      $docs = @(Get-ChildItem -Path (Join-Path $wt 'docs') -Filter '*plan*.md' | ForEach-Object { "docs/$($_.Name)" })
       foreach ($f in @('task_plan.md','progress.md','findings.md','PLAN.md','PROGRESS.md','TODO.md','TASKS.md','HANDOFF.md','.planning','memory/PLAN.md') + $docs) {
-        if (Test-Path -LiteralPath (Join-Path $root $f)) {
-          Write-Output "[plan-keeper] Found old plan/progress docs (e.g. $f) but no $rel/PLAN.md. Tell the user they can run /plan-keeper:import-old-plan-docs to convert them."
+        if (Test-Path -LiteralPath (Join-Path $wt $f)) {
+          Write-Output "[plan-keeper] Found old plan/progress docs (e.g. $f) but no $rel/PLAN.md. Tell the user they can run /agent-workflow:import-old-plan-docs to convert them."
           break
         }
       }
@@ -127,28 +176,30 @@ switch ($Hook) {
         $body = @($h | Where-Object { $_ -notmatch '^# ' })
         $cut = [Math]::Max(0, $body.Count - $histKeep)
         if ($cut -gt 0) {
-          [IO.File]::AppendAllText((Join-Path $dir '.history-archive.md'), (($body[0..($cut - 1)] -join "`n") + "`n"), $utf8)
+          [IO.File]::AppendAllText((Join-Path (Split-Path -Parent $hist) '.history-archive.md'), (($body[0..($cut - 1)] -join "`n") + "`n"), $utf8)
           [IO.File]::WriteAllText($hist, ((@($head) + $body[$cut..($body.Count - 1)]) -join "`n") + "`n", $utf8)
         }
       }
     }
 
     if (Has-Items $dec) {
-      Write-Output "[plan-keeper] Decisions still waiting on the user ($rel/DECISIONS.md):"
+      Write-Output "[plan-keeper] Decisions still waiting on the user ($drel):"
       Select-String -LiteralPath $dec -Pattern '^- ' -Encoding UTF8 | Select-Object -First 20 | ForEach-Object { $_.Line }
-      Write-Output "Mention these in one short line at the start of your first reply. When the user settles one, delete its line from $rel/DECISIONS.md."
+      Write-Output "Mention these in one short line at the start of your first reply. When the user settles one, delete its line from $drel."
     }
-    if ($inWorktree) { Write-Output "[plan-keeper] Plan file: $plan (main checkout, shared by all worktrees). Never edit a PLAN.md inside the worktree." }
+    if ($inWorktree) { Write-Output "[plan-keeper] Worktree: this checkout's plan is $rel/PLAN.md; DECISIONS.md and HISTORY.md are shared with $(& $norm $main)." }
+    # Per-session baselines from sessions that ended long ago.
+    Get-ChildItem -LiteralPath $dir -Filter '.turn-start-*' -Force | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-2) } | Remove-Item -Force
     Write-Output "[plan-keeper] Put each question for the user on its own line starting 'DECIDE: '. Write it self-contained for a future session: name the feature/file, what prompted it, and the options."
   }
 
   'prompt' {
-    Write-Output "[plan-keeper] Multi-step task: add/merge it into $plan first (skip quick ones)."
+    Write-Output "[plan-keeper] Multi-step? Update .agents/PLAN.md first."
     if (In-Git) { New-Item -ItemType Directory -Force -Path $dir | Out-Null; [IO.File]::WriteAllText($tstate, (Get-Fingerprint), $utf8) }
     if ((Test-Path -LiteralPath $lastAsk) -and (Get-Item -LiteralPath $lastAsk).Length -gt 0) {
       Write-Output "[plan-keeper] Your previous reply asked the user:"
       [IO.File]::ReadAllLines($lastAsk) | ForEach-Object { "- $_" }
-      Write-Output "Any this message leaves unsettled: append to $rel/DECISIONS.md as '- YYYY-MM-DD: q -- context: <feature/file it concerns, what prompted it, options>'. A future session sees only that line, so it must make sense on its own."
+      Write-Output "Any this message leaves unsettled: append to $drel as '- YYYY-MM-DD: q -- context: <feature/file it concerns, what prompted it, options>'. A future session sees only that line, so it must make sense on its own."
       Remove-Item -LiteralPath $lastAsk -Force
     }
     if ($env:PLAN_KEEPER_OLLAMA_MODEL -and (Test-Path -LiteralPath $dir)) { [IO.File]::WriteAllText($turn, "$([DateTime]::UtcNow.Ticks)-$PID", $utf8) }
@@ -178,10 +229,7 @@ switch ($Hook) {
           Where-Object { $_ -and $_ -notmatch '^NONE\.?$' -and $_.Length -lt 600 } | Select-Object -First 5)
         $t1 = if (Test-Path -LiteralPath $turn) { [IO.File]::ReadAllText($turn) } else { '' }
         if ($t1 -ne $t0) { exit 0 }
-        if ($asks.Count -gt 0) {
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          [IO.File]::WriteAllLines($lastAsk, [string[]]$asks, $utf8)
-        } else { Remove-Item -LiteralPath $lastAsk -Force -ErrorAction SilentlyContinue }
+        if ($asks.Count -gt 0) { Write-Asks ([string[]]$asks) } else { Remove-Item -LiteralPath $lastAsk -Force -ErrorAction SilentlyContinue }
         exit 0
       } catch {
         $errBody = if ($_.ErrorDetails) { $_.ErrorDetails.Message } else { '' }
@@ -209,10 +257,7 @@ switch ($Hook) {
       $lines = @($msg -split "`r?`n" | ForEach-Object { ($_ -replace '^[\s>*_#-]+|[\s*_]+$', '') } | Where-Object { $_ })
       $qs = @($lines | Where-Object { $_ -match '\?' -and $_.Length -lt 400 } | Select-Object -First 5)
       if ($qs.Count -eq 0 -and $lines.Count -gt 0 -and $lines[-1].Length -lt 400) { $qs = @($lines[-1]) }
-      if ($qs.Count -gt 0) {
-        New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        [IO.File]::WriteAllLines($lastAsk, [string[]]$qs, $utf8)
-      }
+      if ($qs.Count -gt 0) { Write-Asks ([string[]]$qs) }
     }
   }
 
@@ -220,14 +265,11 @@ switch ($Hook) {
     $active = [bool]($j -and $j.stop_hook_active)
     if (-not $active) {
       $asks = @(Get-Asks ([string]$j.last_assistant_message))
-      if ($asks.Count -gt 0) {
-        New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        [IO.File]::WriteAllLines($lastAsk, [string[]]$asks, $utf8)
-      } else { Remove-Item -LiteralPath $lastAsk -Force }
+      if ($asks.Count -gt 0) { Write-Asks ([string[]]$asks) } else { Remove-Item -LiteralPath $lastAsk -Force }
     }
     if ($active -or -not (Test-Path -LiteralPath $plan)) { exit 0 }
     if (-not (Work-Done) -or (Plan-Touched)) { exit 0 }
-    Write-Output ('{"decision":"block","reason":"plan-keeper: files changed this turn but ' + ($plan -replace '\\', '/') + ' was not updated. Update it now in ONE edit: delete finished items (add a one-line summary to Log, keep the last 5; append each finished item as one line to ' + ($hist -replace '\\', '/') + ' with a shell append, without reading it), set Now/Next to what remains, merge duplicates. Then stop without further work."}')
+    Write-Output ('{"decision":"block","reason":"plan-keeper: files changed but ' + ($plan -replace '\\', '/') + ' not updated. In ONE edit per plan-writing-rules: drop finished items (one-line Log summary, keep 5; shell-append each to ' + ($hist -replace '\\', '/') + ' unread), set Now/Next, merge duplicates. Then stop."}')
   }
 }
 exit 0

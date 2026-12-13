@@ -25,7 +25,7 @@ const QUESTIONS = { match: { type: 'noul', instructions:
 async function judge(query, snippet) {
   const state = { query, snippet: snippet.text.slice(0, MAX_SNIPPET) };
   if (snippet.context) state.context = String(snippet.context).slice(0, 2000);
-  const ts = targets({ jev: true });
+  const ts = targets({ jev: true, cloud: true });
   if (!ts.length) throw new Error('No backend: local model off and no Jev key');
   let why = '';
   for (const t of ts) {
@@ -60,4 +60,4 @@ http.createServer(async (req, res) => {
   } catch (e) {
     send(e.status || 503, { error: String(e.message || e) });
   }
-}).listen(PORT, '127.0.0.1', () => console.error(`jg-local-proxy on http://127.0.0.1:${PORT} -> ${targets({ jev: true }).map((t) => `${t.name} ${t.model}`).join(', then ')} (backend ${backend()})`));
+}).listen(PORT, '127.0.0.1', () => console.error(`jg-local-proxy on http://127.0.0.1:${PORT} -> ${targets({ jev: true, cloud: true }).map((t) => `${t.name} ${t.model}`).join(', then ')} (backend ${backend()})`));

@@ -26,8 +26,17 @@ if [ -f "$HOME/.plan-keeper.env" ]; then
       PLAN_KEEPER_QUOTA_HANDOFF) [ -z "${PLAN_KEEPER_QUOTA_HANDOFF:-}" ] && PLAN_KEEPER_QUOTA_HANDOFF="$_v" ;;
       PLAN_KEEPER_QUOTA_FINAL)   [ -z "${PLAN_KEEPER_QUOTA_FINAL:-}" ]   && PLAN_KEEPER_QUOTA_FINAL="$_v" ;;
       PLAN_KEEPER_QUOTA_ASK)     [ -z "${PLAN_KEEPER_QUOTA_ASK:-}" ]     && PLAN_KEEPER_QUOTA_ASK="$_v" ;;
+      PLAN_KEEPER_QUOTA)         [ -z "${PLAN_KEEPER_QUOTA:-}" ]         && PLAN_KEEPER_QUOTA="$_v" ;;
     esac
-  done < "$HOME/.plan-keeper.env"
+  done <<EOF
+$(tr -d '\r' < "$HOME/.plan-keeper.env")
+EOF
+fi
+[ "${PLAN_KEEPER_QUOTA:-1}" = 0 ] && [ "$HOOK" != save ] && exit 0
+# cross-delegate settings: quota pause off, or the Claude plan is not windowed -> no handoff.
+CD_CFG="$HOME/.agents/cross-delegate.json"
+if [ "$HOOK" != save ] && [ -f "$CD_CFG" ] && tr -d '\r\n' < "$CD_CFG" | grep -Eq '"pauseWithPlanKeeper"[[:space:]]*:[[:space:]]*false|"claudeAgent"[[:space:]]*:[[:space:]]*"(none|unlimited)"'; then
+  exit 0
 fi
 CACHE="${PLAN_KEEPER_QUOTA_FILE:-$HOME/.claude/quota.env}"
 STATE="$HOME/.claude/quota-handoff"
@@ -41,6 +50,9 @@ if [ -z "${T3_CACHES_DIR:-}" ] && [ ! -f "$T3CACHE" ]; then
     "$HOME/Library/Application Support/T3 Code/caches" \
     "$HOME/Library/Caches/T3 Code" \
     "$HOME/Library/Application Support/t3-code/caches" \
+    "${APPDATA:-$HOME/AppData/Roaming}/T3 Code/caches" \
+    "${APPDATA:-$HOME/AppData/Roaming}/t3-code/caches" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/t3-code/caches" \
     "${XDG_CONFIG_HOME:-$HOME/.config}/T3 Code/caches" \
     "${XDG_CACHE_HOME:-$HOME/.cache}/T3 Code" \
     "${XDG_CACHE_HOME:-$HOME/.cache}/t3"; do
@@ -50,8 +62,6 @@ fi
 ASK_EVERY=600                                  # get_usage request: at most once per this many seconds
 NOW="$(date +%s)"
 SELF="$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })/quota-hook.sh"
-
-[ "${PLAN_KEEPER_QUOTA:-1}" = 0 ] && exit 0
 
 to_epoch() {
   case "$1" in
@@ -103,7 +113,7 @@ try {
 
 # Loads both sources into P5/R5 (5-hour used %, reset epoch), PW/RW (weekly) and UPD (epoch of the reading); fresher source wins.
 load() { QUOTA_PCT=""; QUOTA_RESETS=""; QUOTA_UPDATED=0; QUOTA_WEEK_PCT=""; QUOTA_WEEK_RESETS=""
-  [ -f "$CACHE" ] && . "$CACHE" 2>/dev/null
+  [ -f "$CACHE" ] && eval "$(tr -d '\r' < "$CACHE" | grep -E '^QUOTA_[A-Z_]*=[0-9A-Za-z_.:+-]*$')"
   P5="${QUOTA_PCT%%.*}"; R5="${QUOTA_RESETS%%.*}"; PW="${QUOTA_WEEK_PCT%%.*}"; RW="${QUOTA_WEEK_RESETS%%.*}"; UPD="${QUOTA_UPDATED:-0}"
   UPD="${UPD%$'\r'}"; case "$UPD" in ''|*[!0-9]*) UPD=0 ;; esac
   if [ -f "$T3CACHE" ] && command -v node >/dev/null 2>&1; then
@@ -175,9 +185,9 @@ fi
 
 echo 0 > "$KEY-$TIER"; [ "$TIER" = 2 ] && echo 0 > "$KEY-1"     # 95% first: skip the 90% notice
 if [ "$TIER" = 1 ]; then
-  MSG="[quota-handoff] Claude plan usage is at ${WIN_PCT}% of the ${WIN_LABEL} limit (resets $WHEN). Before anything else, write a handoff so a new session can take over: update $PLAN with Now = what is in progress, each with the exact next action and the files it touches; half-done edits, uncommitted files and anything currently broken; Next = what remains, in order. Follow the plan-writing-rules: keep PLAN.md under 60 lines (Now items carry the resume state; no extra sections); append one line per finished item to ${PLAN%/PLAN.md}/HISTORY.md with a shell append, without reading it; put only open questions in ${PLAN%/PLAN.md}/DECISIONS.md and delete settled ones. If the Write or Edit tool refuses that path (worktree), write it with Bash. Then wind down: finish only the step you are in, start no new work, leave the code in a consistent state (or say in the plan what is broken), and end your turn with a two-line summary for the user."
+  MSG="[quota-handoff] Claude plan at ${WIN_PCT}% of the ${WIN_LABEL} limit (resets $WHEN). Write a handoff now per plan-writing-rules: in $PLAN set Now = in-progress items with exact next action and files, half-done or broken state; Next = what remains, in order. Shell-append finished items to HISTORY.md unread; only open questions in DECISIONS.md (use Bash if Write refuses the path). Then finish only the current step, start nothing new, and end with a two-line summary."
 else
-  MSG="[quota-handoff] Claude plan usage is at ${WIN_PCT}% of the ${WIN_LABEL} limit (resets $WHEN); it is nearly used up. Update the handoff in $PLAN with anything that changed since you last wrote it (write it with Bash if the Write tool refuses the path), then stop: do not start or continue other work, and end your turn with one line saying the handoff is saved."
+  MSG="[quota-handoff] Claude plan nearly used up (${WIN_PCT}% of ${WIN_LABEL}, resets $WHEN). Update the handoff in $PLAN with any changes (Bash if Write refuses), then stop and say in one line that it is saved."
 fi
 
 emit "$MSG"

@@ -14,6 +14,18 @@ const LOCAL_GATE_PATH = path.join(LOCAL_MODEL_DIR, "gate-enabled");
 const LOCAL_SESSION_PATH = path.join(LOCAL_MODEL_DIR, "session-threshold");
 const PLAN_KEEPER_ENV_PATH = path.join(os.homedir(), ".plan-keeper.env");
 
+// Write via a temp file + rename so readers never see a half-written file.
+export function writeAtomic(filePath, data) {
+  const tmp = `${filePath}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, data, "utf8");
+  try {
+    fs.renameSync(tmp, filePath);
+  } catch (err) {
+    try { fs.unlinkSync(tmp); } catch {}
+    throw err;
+  }
+}
+
 function readTextSafe(filePath) {
   try {
     return fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf8").trim() : "";
@@ -41,16 +53,16 @@ function syncDecisionModel(dm) {
   try {
     fs.mkdirSync(LOCAL_MODEL_DIR, { recursive: true });
     if (dm.backend === "local" || dm.backend === "jev") {
-      fs.writeFileSync(LOCAL_BACKEND_PATH, dm.backend + "\n", "utf8");
+      writeAtomic(LOCAL_BACKEND_PATH, dm.backend + "\n");
     }
     if (dm.model) {
-      fs.writeFileSync(LOCAL_MODEL_PATH, String(dm.model).trim() + "\n", "utf8");
+      writeAtomic(LOCAL_MODEL_PATH, String(dm.model).trim() + "\n");
     }
     if (typeof dm.gateEnabled === "boolean") {
-      fs.writeFileSync(LOCAL_GATE_PATH, (dm.gateEnabled ? "1" : "0") + "\n", "utf8");
+      writeAtomic(LOCAL_GATE_PATH, (dm.gateEnabled ? "1" : "0") + "\n");
     }
     if (typeof dm.sessionThreshold === "number" && Number.isFinite(dm.sessionThreshold)) {
-      fs.writeFileSync(LOCAL_SESSION_PATH, String(dm.sessionThreshold) + "\n", "utf8");
+      writeAtomic(LOCAL_SESSION_PATH, String(dm.sessionThreshold) + "\n");
     }
   } catch {}
 }
@@ -72,17 +84,39 @@ function readPlanKeeperEnv(quota) {
   return out;
 }
 
+// Quota handoff runs only while pauseWithPlanKeeper is on and Claude's plan has usage windows.
+function quotaHandoffOn(quota) {
+  const plan = quota.providerPlans?.claudeAgent;
+  return quota.pauseWithPlanKeeper !== false && (plan === undefined || plan === "windowed");
+}
+
+// Rewrites the keys this console owns in ~/.plan-keeper.env and keeps any other lines (LF endings).
 function syncPlanKeeperEnv(quota) {
   if (!quota || typeof quota !== "object") return;
   try {
     const handoff = Number(quota.handoffPct ?? (100 - Number(quota.minRemainingPct ?? 10)));
-    const finalStop = Number(quota.finalStopPct ?? 95);
-    const body = [
-      `PLAN_KEEPER_QUOTA_HANDOFF=${handoff}`,
-      `PLAN_KEEPER_QUOTA_FINAL=${finalStop}`
-    ].join("\n") + "\n";
-    fs.writeFileSync(PLAN_KEEPER_ENV_PATH, body, "utf8");
+    const finalStop = Math.max(handoff, Number(quota.finalStopPct ?? 95));
+    const owned = {
+      PLAN_KEEPER_QUOTA: quotaHandoffOn(quota) ? "1" : "0",
+      PLAN_KEEPER_QUOTA_HANDOFF: String(handoff),
+      PLAN_KEEPER_QUOTA_FINAL: String(finalStop)
+    };
+    const ask = { ask: "1", off: "0", auto: "auto" }[quota.quotaCheckMode];
+    if (ask) owned.PLAN_KEEPER_QUOTA_ASK = ask;
+    const kept = readTextSafe(PLAN_KEEPER_ENV_PATH)
+      .split(/\r?\n/)
+      .filter((line) => line.trim() && !Object.hasOwn(owned, line.split("=")[0].trim()));
+    const body = [...kept, ...Object.entries(owned).map(([k, v]) => `${k}=${v}`)].join("\n") + "\n";
+    writeAtomic(PLAN_KEEPER_ENV_PATH, body);
   } catch {}
+}
+
+function clampQuota(quota) {
+  if (!quota || typeof quota !== "object") return quota;
+  const h = Number(quota.handoffPct);
+  const f = Number(quota.finalStopPct);
+  if (Number.isFinite(h) && Number.isFinite(f) && f < h) quota.finalStopPct = h;
+  return quota;
 }
 
 function readJsonSafe(filePath) {
@@ -187,15 +221,16 @@ export function loadConfig() {
   const userCfg = readJsonSafe(CONFIG_PATH);
   const cfg = migrateLegacy(userCfg, defaults);
   cfg.decisionModel = readDecisionModel(cfg.decisionModel);
-  cfg.quota = readPlanKeeperEnv(cfg.quota);
+  cfg.quota = clampQuota(readPlanKeeperEnv(cfg.quota));
   return cfg;
 }
 
 export function saveConfig(input) {
   const defaults = loadDefaults();
   const next = migrateLegacy(input, defaults);
+  clampQuota(next.quota);
   fs.mkdirSync(CONFIG_DIR, { recursive: true });
-  fs.writeFileSync(CONFIG_PATH, JSON.stringify(next, null, 2) + "\n", "utf8");
+  writeAtomic(CONFIG_PATH, JSON.stringify(next, null, 2) + "\n");
   syncDecisionModel(next.decisionModel);
   syncPlanKeeperEnv(next.quota);
   return next;
@@ -204,7 +239,7 @@ export function saveConfig(input) {
 export function resetConfig() {
   const defaults = loadDefaults();
   fs.mkdirSync(CONFIG_DIR, { recursive: true });
-  fs.writeFileSync(CONFIG_PATH, JSON.stringify(defaults, null, 2) + "\n", "utf8");
+  writeAtomic(CONFIG_PATH, JSON.stringify(defaults, null, 2) + "\n");
   syncDecisionModel(defaults.decisionModel);
   syncPlanKeeperEnv(defaults.quota);
   return defaults;

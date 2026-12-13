@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// token-saver native Antigravity hook adapter (Windows cmd /c, macOS/Linux sh -c).
-// Translates Antigravity camelCase hook payloads into tool-guard.mjs / lm-loop.mjs calls and
-// starts lm-on on SessionStart, reusing the exact same rules and state as Claude Code.
+// Local-model native Antigravity hook adapter (agent-workflow plugin; Windows cmd /c, macOS/Linux sh -c).
+// Translates Antigravity camelCase hook payloads into tool-guard.mjs / lm-loop.mjs / lm-route.mjs
+// calls (with LM_HARNESS=agy) and starts lm-on on SessionStart, reusing the same rules and state
+// as Claude Code. Notes the hooks add to the agent's context come back as injectSteps.
 // Off: LOCAL_MODEL_HOOKS=0.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -10,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const hook = process.argv[2] || "";
+process.env.LM_HARNESS = "agy"; // child hooks phrase their hints for Antigravity
 const emit = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 const failOpen = () => {
   emit(hook === "pre-tool" ? { decision: "allow" } : {});
@@ -32,6 +34,21 @@ try {
   failOpen();
 }
 
+// Git Bash, not WSL's bash.exe from System32: Program Files first, then next to git.exe on PATH.
+function gitBash() {
+  if (process.platform !== "win32") return "bash";
+  const env = process.env;
+  const c = [env.ProgramW6432, env.ProgramFiles, env["ProgramFiles(x86)"]]
+    .filter(Boolean)
+    .map((d) => path.join(d, "Git", "bin", "bash.exe"));
+  try {
+    const r = spawnSync("where", ["git.exe"], { encoding: "utf8", timeout: 3000, windowsHide: true });
+    for (const g of String(r.stdout || "").split(/\r?\n/).filter(Boolean))
+      c.push(path.join(path.dirname(g), "..", "bin", "bash.exe"), path.join(path.dirname(g), "..", "..", "bin", "bash.exe"));
+  } catch {}
+  return c.find((p) => fs.existsSync(p)) || "bash";
+}
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptPath = (name) => (fs.existsSync(path.join(here, name)) ? path.join(here, name) : path.join(homeBin, name));
 
@@ -42,10 +59,7 @@ if (hook === "session-start") {
   try {
     const lmOn = scriptPath("lm-on");
     if (fs.existsSync(lmOn)) {
-      const bash = process.platform === "win32" && fs.existsSync("C:\\Program Files\\Git\\bin\\bash.exe")
-        ? "C:\\Program Files\\Git\\bin\\bash.exe"
-        : "bash";
-      spawnSync(bash, [lmOn], { stdio: "ignore", timeout: 6000, windowsHide: true });
+      spawnSync(gitBash(), [lmOn], { stdio: "ignore", timeout: 6000, windowsHide: true });
     }
   } catch {}
   emit({});
@@ -54,6 +68,8 @@ if (hook === "session-start") {
 
 const sid = String(input.conversationId || "agy").replace(/[^\w-]/g, "");
 const cwd = input.cwd || input.workspacePaths?.[0] || process.cwd();
+
+const inject = (notes) => ({ injectSteps: [{ systemMessage: { systemMessage: notes.map(String).join("\n") } }] });
 
 function runHook(script, payload) {
   try {
@@ -82,11 +98,7 @@ if (hook === "pre-invocation") {
     prompt,
   });
   const ctx = res?.hookSpecificOutput?.additionalContext;
-  if (ctx) {
-    emit({ injectSteps: [{ systemMessage: { systemMessage: String(ctx) } }] });
-  } else {
-    emit({});
-  }
+  emit(ctx ? inject([ctx]) : {});
   process.exit(0);
 }
 
@@ -120,7 +132,7 @@ if (hook === "pre-tool") {
     const res = runHook(s, base);
     const h = res?.hookSpecificOutput;
     if (h?.permissionDecision === "deny") {
-      emit({ decision: "deny", reason: String(h.permissionDecisionReason || "Blocked by token-saver hook.") });
+      emit({ decision: "deny", reason: String(h.permissionDecisionReason || "Blocked by the local-model hook.") });
       process.exit(0);
     }
   }
@@ -129,21 +141,31 @@ if (hook === "pre-tool") {
 }
 
 if (hook === "post-tool") {
-  const hasErr = Boolean(input.error);
-  if (mapped.tool_name === "Bash" && hasErr) {
-    runHook("lm-loop.mjs", {
+  // run_command reports a non-zero exit in its output ("Command exited with code N"), not as an error.
+  const raw = [input.output, input.result, input.toolResult, input.toolOutput, tc.result, tc.output].find((x) => x != null);
+  const out = raw == null ? "" : typeof raw === "string" ? raw : JSON.stringify(raw);
+  const code = Number(out.match(/Command exited with code (-?\d+)/i)?.[1] ?? 0);
+  const failed = Boolean(input.error) || code !== 0;
+  const notes = [];
+  const note = (res) => {
+    const c = res?.hookSpecificOutput?.additionalContext;
+    if (c) notes.push(c);
+  };
+  if (mapped.tool_name === "Bash" && failed) {
+    note(runHook("lm-loop.mjs", {
       hook_event_name: "PostToolUseFailure",
       session_id: sid,
       cwd,
       ...mapped,
-      tool_error: String(input.error),
-    });
+      tool_error: String(input.error || `Command exited with code ${code}`),
+      tool_output: out.slice(-20000),
+    }));
   } else {
-    const base = { hook_event_name: "PostToolUse", session_id: sid, cwd, ...mapped, tool_response: { stdout: "" } };
-    if (mapped.tool_name === "Bash" || mapped.tool_name === "Edit") runHook("lm-loop.mjs", base);
-    runHook("tool-guard.mjs", base);
+    const base = { hook_event_name: "PostToolUse", session_id: sid, cwd, ...mapped, tool_response: { stdout: out.slice(-20000) } };
+    if (mapped.tool_name === "Bash" || mapped.tool_name === "Edit") note(runHook("lm-loop.mjs", base));
+    note(runHook("tool-guard.mjs", base));
   }
-  emit({});
+  emit(notes.length ? inject(notes) : {});
   process.exit(0);
 }
 

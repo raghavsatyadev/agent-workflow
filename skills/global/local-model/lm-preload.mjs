@@ -13,7 +13,7 @@ for (let i = 0; i < 30; i++) {
 }
 
 try {
-  await fetch(`${url}/v1/systemone`, {
+  const r = await fetch(`${url}/v1/systemone`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -24,4 +24,13 @@ try {
     }),
     signal: AbortSignal.timeout(120000),
   });
+  // Ollama without /v1/systemone: warm the model through /api/chat instead.
+  if (r.status === 404 || /does not support/i.test(await r.text())) {
+    await fetch(`${url}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model, keep_alive: keepAlive || "10m", stream: false, think: false, messages: [] }),
+      signal: AbortSignal.timeout(120000),
+    });
+  }
 } catch {}

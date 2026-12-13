@@ -63,8 +63,11 @@ const box = (b) => { const m = b.match(/\d+/g).map(Number); return { l: m[0], t:
 const inside = (x, y, n) => x >= n.l && x < n.r && y >= n.t && y < n.b;
 async function nodes() {
   const xml = String(await adb(["exec-out", "uiautomator", "dump", "/dev/tty"], { timeout: 10000 }));
-  return [...xml.matchAll(/<node [^>]*>/g)].map(([n]) => ({ ...box(n.match(/bounds="([^"]+)"/)[1]),
-    focusable: /focusable="true"/.test(n) || /clickable="true"/.test(n), focused: /focused="true"/.test(n) }));
+  // A node without a full bounds="[l,t][r,b]" (truncated dump) is skipped, not a crash.
+  return [...xml.matchAll(/<node [^>]*>/g)]
+    .filter(([n]) => (n.match(/bounds="([^"]+)"/)?.[1].match(/\d+/g) || []).length >= 4)
+    .map(([n]) => ({ ...box(n.match(/bounds="([^"]+)"/)[1]),
+      focusable: /focusable="true"/.test(n) || /clickable="true"/.test(n), focused: /focused="true"/.test(n) }));
 }
 async function focusClick(x, y) {
   for (let step = 0; step < 15; step++) {

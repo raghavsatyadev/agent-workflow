@@ -13,7 +13,7 @@
 set -u
 d="$(dirname "$0")"
 if [ -f "$d/local-model.sh" ]; then . "$d/local-model.sh"; else . "$d/../../../scripts/local-model.sh"; fi
-export LOCAL_MODEL_ALLOW_JEV="${LOCAL_MODEL_ALLOW_JEV:-1}" LOCAL_MODEL_CALLER=lm-ask
+export LOCAL_MODEL_ALLOW_JEV="${LOCAL_MODEL_ALLOW_JEV:-1}" LOCAL_MODEL_ALLOW_CLOUD="${LOCAL_MODEL_ALLOW_CLOUD:-1}" LOCAL_MODEL_CALLER=lm-ask
 
 kind="${1:-}"; question="${2:-}"
 [ -n "$kind" ] && [ -n "$question" ] || { sed -n '2,13p' "$0" >&2; exit 64; }

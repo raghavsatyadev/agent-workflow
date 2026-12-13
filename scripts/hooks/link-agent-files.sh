@@ -4,7 +4,7 @@
 # Gemini / Antigravity (GEMINI.md, .agents/, .gemini/) and every other agent (AGENTS.md) find the
 # project rules. Edits made in a worktree land in the main checkout's single copy.
 #
-# Wired up per repo by a tiny post-checkout stub (see link-project.sh --hooks) that execs this file
+# Wired up per repo by a tiny post-checkout stub (written by scripts/install-worktree-hook.sh) that execs this file
 # via `git config --global agentkit.linkHook <path to this file>`. No-op for normal checkouts,
 # fresh clones and the main worktree itself.
 #
@@ -17,12 +17,20 @@ main="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 [ -n "$main" ] && [ "$main" != "$top" ] || exit 0
 export MSYS=winsymlinks:nativestrict
 
-lnk() { { [ -e "$1" ] && [ ! -e "$2" ] && [ ! -L "$2" ] && ln -s "$1" "$2"; } || true; }
+# lnk <target> <link>: symlink if missing; Windows dirs fall back to a junction when symlinks are off.
+lnk() {
+  [ -e "$1" ] && [ ! -e "$2" ] && [ ! -L "$2" ] || return 0
+  ln -s "$1" "$2" 2>/dev/null && return 0
+  if [ -d "$1" ] && command -v cygpath >/dev/null 2>&1; then
+    MSYS2_ARG_CONV_EXCL='*' cmd /c mklink /J "$(cygpath -w "$2")" "$(cygpath -w "$1")" >/dev/null 2>&1 || true
+  fi
+  return 0
+}
 
 for f in AGENTS.md CLAUDE.md GEMINI.md; do lnk "$main/$f" "$top/$f"; done
 
-if [ -d "$main/.agents" ] && [ ! -e "$top/.agents" ]; then
-  mkdir "$top/.agents"
+if [ -d "$main/.agents" ]; then
+  mkdir -p "$top/.agents"
   for e in "$main/.agents"/*; do
     [ -e "$e" ] || continue
     n="$(basename "$e")"
@@ -40,6 +48,7 @@ for d in .claude .gemini; do
 done
 
 linked=""
-for f in AGENTS.md CLAUDE.md GEMINI.md .agents; do [ -e "$top/$f" ] && linked="$linked $f"; done
+for f in AGENTS.md CLAUDE.md GEMINI.md; do { [ -L "$top/$f" ] && [ -e "$top/$f" ]; } && linked="$linked $f"; done
+for e in "$top/.agents"/*; do { [ -L "$e" ] && [ -e "$e" ]; } && linked="$linked .agents/$(basename "$e")"; done
 [ -n "$linked" ] && echo "agent files linked from main checkout:$linked"
 exit 0

@@ -4,7 +4,7 @@
 # model (kept LOCAL_MODEL_KEEP_ALIVE, default 10m, after the last call) and starts the jgl proxy.
 # Returns at once; the start and the load run in the background. Safe to run again. With Jev as
 # the main backend (lm-backend) the model is not loaded: the hooks then run only if Ollama is up.
-#   lm-on           # the token-saver plugin runs this at SessionStart (no-op when globally disabled)
+#   lm-on           # the agent-workflow plugin runs this at SessionStart (no-op when globally disabled)
 #   lm-on --enable  # re-enable globally for all sessions (removes ~/.local-model/disabled) and warm up
 #   lm-on --status  # print whether local-model hooks are globally enabled or disabled
 d="$(cd "$(dirname "$0")" && pwd)"

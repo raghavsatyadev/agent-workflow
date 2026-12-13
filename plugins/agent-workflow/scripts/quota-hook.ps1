@@ -4,7 +4,6 @@
 # Reads ~/.claude/quota.env and T3 Code's local ~/.t3/caches/claudeAgent.json (passive file reads, no network).
 param([string]$Hook, [string]$SavePct, [string]$SaveResets)
 $ErrorActionPreference = 'SilentlyContinue'
-if ($env:PLAN_KEEPER_QUOTA -eq '0') { exit 0 }
 
 $root = if ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).Path }
 $root = $root -replace '\\', '/'
@@ -25,13 +24,26 @@ if (Test-Path "$home_/.plan-keeper.env") {
     if ($line -match '^(PLAN_KEEPER_[A-Z_]+)=(.*)$') { $pkCfg[$matches[1]] = $matches[2].Trim() }
   }
 }
+$qOn = if ($env:PLAN_KEEPER_QUOTA) { $env:PLAN_KEEPER_QUOTA } else { $pkCfg['PLAN_KEEPER_QUOTA'] }
+if ($qOn -eq '0' -and $Hook -ne 'save') { exit 0 }
+# cross-delegate settings: pause off, or Claude plan not windowed -> no quota handoff.
+$cdCfg = "$home_/.agents/cross-delegate.json"
+if ((Test-Path $cdCfg) -and $Hook -ne 'save') {
+  try {
+    $cq = (Get-Content -Raw -Encoding UTF8 $cdCfg | ConvertFrom-Json).quota
+    if ($cq -and ($cq.pauseWithPlanKeeper -eq $false -or @('none', 'unlimited') -contains "$($cq.providerPlans.claudeAgent)")) { exit 0 }
+  } catch {}
+}
 $cache = if ($env:PLAN_KEEPER_QUOTA_FILE) { $env:PLAN_KEEPER_QUOTA_FILE } else { "$home_/.claude/quota.env" }
 $state = "$home_/.claude/quota-handoff"
 $at1 = if ($env:PLAN_KEEPER_QUOTA_HANDOFF) { [int]$env:PLAN_KEEPER_QUOTA_HANDOFF } elseif ($pkCfg['PLAN_KEEPER_QUOTA_HANDOFF']) { [int]$pkCfg['PLAN_KEEPER_QUOTA_HANDOFF'] } else { 90 }
 $at2 = if ($env:PLAN_KEEPER_QUOTA_FINAL) { [int]$env:PLAN_KEEPER_QUOTA_FINAL } elseif ($pkCfg['PLAN_KEEPER_QUOTA_FINAL']) { [int]$pkCfg['PLAN_KEEPER_QUOTA_FINAL'] } else { 95 }
 $backstop = if ($env:PLAN_KEEPER_QUOTA_BACKSTOP) { [int]$env:PLAN_KEEPER_QUOTA_BACKSTOP } else { 15 }
 $stale = 900; $askEvery = 600
-$t3Cache = if ($env:T3_CACHES_DIR) { "$($env:T3_CACHES_DIR)/claudeAgent.json" } else { "$home_/.t3/caches/claudeAgent.json" }
+$t3Dirs = if ($env:T3_CACHES_DIR) { @($env:T3_CACHES_DIR) } else {
+  @("$home_/.t3/caches", "$($env:APPDATA)/T3 Code/caches", "$($env:APPDATA)/t3-code/caches", "$($env:LOCALAPPDATA)/t3-code/caches", "$home_/.cache/t3") }
+$t3Cache = @($t3Dirs | ForEach-Object { "$_/claudeAgent.json" } | Where-Object { Test-Path $_ })[0]
+if (-not $t3Cache) { $t3Cache = "$($t3Dirs[0])/claudeAgent.json" }
 $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $self = ($PSCommandPath -replace '\\', '/')
 
@@ -49,7 +61,7 @@ if ($Hook -eq 'save') {
   try { $r = if ($SaveResets -match '^\d+$') { [long]$SaveResets } else { (To-UnixSec $SaveResets) } }
   catch { [Console]::Error.WriteLine("quota-hook.ps1: cannot read resetsAt '$SaveResets'"); exit 1 }
   $tmp = "$cache.$PID"
-  "QUOTA_PCT=$p`nQUOTA_RESETS=$r`nQUOTA_UPDATED=$now`nQUOTA_SRC=get_usage`n" | Set-Content -NoNewline -Encoding ascii $tmp
+  [System.IO.File]::WriteAllText($tmp, "QUOTA_PCT=$p`nQUOTA_RESETS=$r`nQUOTA_UPDATED=$now`nQUOTA_SRC=get_usage`n", (New-Object System.Text.UTF8Encoding $false))
   Move-Item -Force $tmp $cache; "quota saved: $p%"; exit 0
 }
 
@@ -141,9 +153,9 @@ if ($Hook -eq 'stop' -and $in -and $in.stop_hook_active) { exit 0 }
 
 '0' | Set-Content -Encoding ascii "$key-$tier"; if ($tier -eq 2) { '0' | Set-Content -Encoding ascii "$key-1" }
 if ($tier -eq 1) {
-  $msg = "[quota-handoff] Claude plan usage is at $pct% of the $winLabel limit (resets $when). Before anything else, write a handoff so a new session can take over: update $plan with Now = what is in progress, each with the exact next action and the files it touches; half-done edits, uncommitted files and anything currently broken; Next = what remains, in order. Follow the plan-writing-rules: keep PLAN.md under 60 lines (Now items carry the resume state; no extra sections); append one line per finished item to $($plan -replace '/PLAN.md$','')/HISTORY.md with a shell append, without reading it; put only open questions in $($plan -replace '/PLAN.md$','')/DECISIONS.md and delete settled ones. If the Write or Edit tool refuses that path (worktree), write it with Bash. Then wind down: finish only the step you are in, start no new work, leave the code in a consistent state (or say in the plan what is broken), and end your turn with a two-line summary for the user."
+  $msg = "[quota-handoff] Claude plan at $pct% of the $winLabel limit (resets $when). Write a handoff now per plan-writing-rules: in $plan set Now = in-progress items with exact next action and files, half-done or broken state; Next = what remains, in order. Shell-append finished items to HISTORY.md unread; only open questions in DECISIONS.md (use Bash if Write refuses the path). Then finish only the current step, start nothing new, and end with a two-line summary."
 } else {
-  $msg = "[quota-handoff] Claude plan usage is at $pct% of the $winLabel limit (resets $when); it is nearly used up. Update the handoff in $plan with anything that changed since you last wrote it (write it with Bash if the Write tool refuses the path), then stop: do not start or continue other work, and end your turn with one line saying the handoff is saved."
+  $msg = "[quota-handoff] Claude plan nearly used up ($pct% of $winLabel, resets $when). Update the handoff in $plan with any changes (Bash if Write refuses), then stop and say in one line that it is saved."
 }
 Write-Hook $msg
 exit 0

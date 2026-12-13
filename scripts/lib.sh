@@ -84,6 +84,20 @@ t3_antigravity_configs() {
   done
 }
 
+# aw_worktree_guard <repo>: refuse to write global links from a linked git worktree of agent-workflow
+# (they would point every harness at a disposable checkout). Override with AW_ALLOW_WORKTREE=1.
+aw_worktree_guard() {
+  local repo="$1" main_wt
+  [ "${AW_ALLOW_WORKTREE:-0}" = 1 ] && return 0
+  main_wt="$(git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+  if [ -n "$main_wt" ] && [ "$(canon_path "$main_wt")" != "$(canon_path "$repo")" ]; then
+    echo "refusing to write global links from a linked worktree ($repo)." >&2
+    echo "Run from the main checkout instead: $main_wt (or set AW_ALLOW_WORKTREE=1)." >&2
+    return 1
+  fi
+  return 0
+}
+
 # Remove a symlink or Windows junction without touching what it points at.
 unlink_entry() {
   if is_win; then
@@ -112,6 +126,9 @@ backup_entry() {
 link_dir() {
   local target="$1" link="$2"
   mkdir -p "$(dirname "$link")"
+  if [ -L "$link" ] && [ "$(canon_path "$link" 2>/dev/null || true)" = "$(canon_path "$target" 2>/dev/null || true)" ]; then
+    return 0
+  fi
   if [ -L "$link" ]; then
     unlink_entry "$link"
   elif [ -e "$link" ]; then
@@ -172,7 +189,8 @@ prune_dead_links() {
 }
 
 # import_md_list <dest> <src1> [src2 ...]: write one-line `@<src>` imports to <dest> (Claude Code).
-# Preserves any extra non-@import lines already in <dest>; replaces differing real files on --config.
+# If <dest> only holds @imports into this repo (and blank lines) it is rewritten in place; if it has any
+# other lines it is kept unless FORCE_CONFIG=1 (then a .bak copy is saved before rewriting).
 import_md_list() {
   local dest="$1"
   shift
@@ -190,7 +208,7 @@ import_md_list() {
     [ "$cur" = "$want" ] && return 0
     # If the file only contains @imports into this repo, update it cleanly in place.
     local non_repo
-    non_repo="$(grep -vE "^@$(fwdpath "$REPO")/" "$dest" | grep -v '^[[:space:]]*$' || true)"
+    non_repo="$(awk -v p="@$(fwdpath "$REPO")/" '{sub(/\r$/, "")} index($0, p) != 1 && $0 !~ /^[[:space:]]*$/' "$dest" || true)"
     if [ -n "$non_repo" ] && [ "${FORCE_CONFIG:-0}" != 1 ]; then
       echo "  kept your $dest (has custom lines; re-run with --config to replace, or add @$(fwdpath "$REPO")/config/global-rules.md)"
       return 0

@@ -3,7 +3,7 @@
 # Usage: miui-install.sh <serial> <apk>...
 #
 # Rules:
-# - Never uninstalls (`install -r -d` only); fresh installs after an uninstall require manual approval.
+# - Never uninstalls (`install -r -t -d` only); fresh installs after an uninstall require manual approval.
 # - Detects MIUI's `AdbInstallActivity` via `dumpsys window` so it works even while AndroidWorld or
 #   Maestro holds the single `UiAutomation` connection (where `uiautomator dump` would fail/kill it).
 # - Taps the left button ("Install", ~28.8% width, ~91.2% height; 113x796 dp on 393x873 dp MIUI) and
@@ -57,7 +57,7 @@ for apk in "$@"; do
   [ -f "$apk" ] || { echo "APK not found: $apk" >&2; exit 1; }
   echo "== Installing $apk on $serial"
   out=$(mktemp "${TMPDIR:-/tmp}/miui-install.XXXXXX")
-  adb -s "$serial" install -r -d "$apk" >"$out" 2>&1 &
+  adb -s "$serial" install -r -t -d "$apk" >"$out" 2>&1 &
   pid=$!
   settled=0
   while kill -0 "$pid" 2>/dev/null; do

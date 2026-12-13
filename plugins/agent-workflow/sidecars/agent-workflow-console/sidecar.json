@@ -1,7 +1,10 @@
 {
   "name": "agent-workflow-console",
   "command": "node",
-  "args": ["../../skills/global/cross-delegate/server.mjs"],
+  "args": [
+    "-e",
+    "const fs=require('fs'),path=require('path'),os=require('os'),url=require('url');const c=[path.resolve('../../scripts/agy-console-sidecar.mjs'),path.resolve('scripts/agy-console-sidecar.mjs'),path.join(os.homedir(),'.plan-keeper','agy-console-sidecar.mjs'),path.join(os.homedir(),'.agent-workflow','server.mjs')].find(p=>fs.existsSync(p));if(!c){console.error('agent-workflow-console: run agent-workflow/install.sh');process.exit(1)}import(url.pathToFileURL(c).href).catch(e=>{console.error(e);process.exit(1)})"
+  ],
   "has_web_ui": true,
   "ui_config": {
     "display_name": "Agent Workflow",

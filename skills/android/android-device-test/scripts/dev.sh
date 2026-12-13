@@ -35,8 +35,12 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 source "$HERE/lib.sh"
 
-PY="${DT_PYTHON:-python}"
-command -v "$PY" >/dev/null 2>&1 || PY=python3
+# Run each candidate: the Windows Store python.exe stub is on PATH but does not start.
+PY=""
+for _py in "${DT_PYTHON:-}" python python3 py; do
+  [ -n "$_py" ] && "$_py" -c "" >/dev/null 2>&1 && { PY="$_py"; break; }
+done
+PY="${PY:-python}"
 # Windows Python cannot read MSYS-style paths, so hand it native ones.
 UIQUERY="$(dt_winpath "$HERE/uiquery.py")"
 UIAGENT="$(dt_winpath "$HERE/ui_agent.py")"
@@ -110,7 +114,7 @@ case "$cmd" in
     printf 'screen   : %sx%s (density %s)\n' "$DT_SCREEN_W" "$DT_SCREEN_H" "$(dt_cache_get DENSITY || echo '?')"
     printf 'android  : %s (sdk %s)\n' "$(dt_adb_sh getprop ro.build.version.release)" "$(dt_adb_sh getprop ro.build.version.sdk)"
     printf 'model    : %s\n' "$(dt_adb_sh getprop ro.product.model)"
-    printf 'installed: %s\n' "$(dt_adb_sh pm list packages "$DT_APP_ID" | head -n 1 || echo 'no')"
+    printf 'installed: %s\n' "$(dt_adb_sh pm list packages "$DT_APP_ID" | tr -d '\r' | grep -Fx "package:$DT_APP_ID" || echo 'no')"
     printf 'cache    : %s\n' "$DT_CACHE"
     ;;
 
@@ -128,7 +132,14 @@ case "$cmd" in
     apk="${1:?usage: dev.sh install <apk>}"
     [ -f "$apk" ] || dt_die "APK not found: $apk"
     dt_log "Installing $(basename "$apk") ..."
-    dt_adb install -r -g "$apk" 2>&1 | tail -n 5
+    if [ -n "$(dt_adb_sh getprop ro.miui.ui.version.name | tr -d '\r\n')" ] && [ -f "$HERE/miui-install.sh" ]; then
+      # MIUI: confirms its install sheet and stops on the first failure (no USB-install lockout).
+      adb_dir="$(dirname "$DT_ADB_BIN")"
+      command -v cygpath >/dev/null 2>&1 && adb_dir="$(cygpath -u "$adb_dir")"   # C:/... would split PATH
+      PATH="$adb_dir:$PATH" bash "$HERE/miui-install.sh" "$DT_SERIAL" "$apk"
+    else
+      dt_adb install -r -t -g "$apk" 2>&1 | tail -n 5
+    fi
     ;;
 
   launch)

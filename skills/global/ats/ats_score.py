@@ -4,7 +4,7 @@ Usage: python ats_score.py <resume.pdf|resume.txt> [jd_keywords.json] [--role=an
 Scores 0-100: Parseability (20), Keyword match (45), Content quality (20), Format (15).
 jd_keywords.json: {"title": "...", "required": [...], "preferred": [...], "synonyms": {"term": ["variant", ...]}}
 """
-import json, re, subprocess, sys
+import json, os, re, subprocess, sys
 
 ROLE_BANKS = {
  "android": {
@@ -61,8 +61,15 @@ def count(k, t):
 def extract(path):
     if path.lower().endswith(".txt"):
         return open(path, encoding="utf-8").read(), None
-    raw = subprocess.run(["pdftotext", "-enc", "UTF-8", "-layout", path, "-"],
-                         capture_output=True, text=True, encoding="utf-8").stdout
+    try:
+        r = subprocess.run(["pdftotext", "-enc", "UTF-8", "-layout", path, "-"],
+                           capture_output=True, text=True, encoding="utf-8")
+    except FileNotFoundError:
+        sys.exit("ats_score: pdftotext not found (install poppler: brew install poppler, "
+                 "apt install poppler-utils, or scoop/winget poppler on Windows)")
+    if r.returncode != 0 or not (r.stdout or "").strip():
+        sys.exit(f"ats_score: pdftotext could not read {path}: {(r.stderr or 'no text extracted').strip()[:300]}")
+    raw = r.stdout
     try:
         info = subprocess.run(["pdfinfo", path], capture_output=True, text=True).stdout
         pages = int(re.search(r"Pages:\s+(\d+)", info).group(1))
@@ -142,21 +149,27 @@ def score(path, jd=None, role="android"):
     out["stuffed"] = [k for k in req + pref if detail[k]["total"] > 6]
 
     # --- Content quality (20)
-    bullets = [norm(b) for b in re.findall(r"•\s*(.+?)(?=\n\s*\n|\n\s*•|\n\s*[A-Z][^\n]*\s{3,}|\Z)", raw, re.S)]
-    n = max(len(bullets), 1)
+    # Bullet glyphs anywhere; dash/asterisk bullets only at a line start followed by a space.
+    bul = r"(?:[•●▪◦\uf0b7]|(?:^|(?<=\n))[ \t]*[–*-](?=[ \t]))"
+    nxt = r"\n[ \t]*(?:[•●▪◦\uf0b7]|[–*-][ \t])"
+    bullets = [norm(b) for b in re.findall(bul + r"\s*(.+?)(?=\n\s*\n|" + nxt + r"|\n\s*[A-Z][^\n]*\s{3,}|\Z)", raw, re.S)]
+    bullets = [b for b in bullets if b]
+    n = len(bullets)
     first = lambda b: b.split(" ")[0].strip(",.")
-    verb = sum(1 for b in bullets if first(b) in VERBS) / n
-    quant = sum(1 for b in bullets if re.search(r"\d", b)) / n
+    verb = sum(1 for b in bullets if first(b) in VERBS) / n if n else 0
+    quant = sum(1 for b in bullets if re.search(r"\d", b)) / n if n else 0
     weak = [w for w in WEAK if w in t]
     pron = len(PRONOUNS.findall(" ".join(bullets)))
     long_b = [b[:60] for b in bullets if len(b.split()) > 35]
     c = 8 * verb + 8 * min(quant / 0.4, 1) + (2 if not weak else 0) + (2 if pron == 0 else 0) - min(len(long_b), 2)
+    if not n:
+        c = 0; out["issues"].append("No bullet points found: content scored 0")
     out["content"] = round(max(c, 0), 1)
     out["bullets"] = n; out["action_verb_ratio"] = round(verb, 2); out["quantified_ratio"] = round(quant, 2)
     out["non_verb_starts"] = sorted({first(b) for b in bullets if first(b) not in VERBS})
     if weak: out["issues"].append(f"Weak phrases: {weak}")
     if pron: out["issues"].append(f"{pron} first-person pronouns in bullets")
-    if quant < 0.4: out["issues"].append(f"Only {quant:.0%} of bullets have numbers (target 40%+)")
+    if n and quant < 0.4: out["issues"].append(f"Only {quant:.0%} of bullets have numbers (target 40%+)")
     if long_b: out["issues"].append(f"{len(long_b)} bullets over 35 words: {long_b}")
 
     # --- Format (15)
@@ -188,7 +201,17 @@ def report(o):
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    role = next((a.split("=")[1] for a in sys.argv if a.startswith("--role=")), "android")
-    jd = json.load(open(args[1], encoding="utf-8")) if len(args) > 1 else None
+    if not args:
+        sys.exit("Usage: python ats_score.py <resume.pdf|resume.txt> [jd_keywords.json] [--role=android] [--json]")
+    role = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--role=")), "android")
+    if role not in ROLE_BANKS:
+        sys.exit(f"ats_score: unknown --role={role}; choose one of: {', '.join(sorted(ROLE_BANKS))}")
+    for f in args[:2]:
+        if not os.path.isfile(f):
+            sys.exit(f"ats_score: file not found: {f}")
+    try:
+        jd = json.load(open(args[1], encoding="utf-8")) if len(args) > 1 else None
+    except ValueError as e:
+        sys.exit(f"ats_score: {args[1]} is not valid JSON: {e}")
     res = score(args[0], jd, role)
     print(json.dumps(res, indent=2) if "--json" in sys.argv else report(res))

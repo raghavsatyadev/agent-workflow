@@ -5,6 +5,7 @@ import {
   createM3Select,
   createSegGroup,
   createTabGuard,
+  escHtml,
   initTheme
 } from "/ui-components.js";
 import { renderAnalyticsView } from "/ui-analytics.js";
@@ -82,7 +83,7 @@ function renderTabs() {
       const cls = live.remainingPct <= (q.minRemainingPct ?? 10) ? "low" : "ok";
       badgeHtml = `<span class="tab-badge ${cls}">${live.remainingPct}%</span>`;
     }
-    tab.innerHTML = `<span>${meta.label}</span>${badgeHtml}`;
+    tab.innerHTML = `<span>${escHtml(meta.label)}</span>${badgeHtml}`;
     tab.addEventListener("click", () => {
       activeRuleIdx = idx;
       renderAll();

@@ -1,4 +1,4 @@
-import { createSegGroup } from "/ui-components.js";
+import { createSegGroup, escHtml } from "/ui-components.js";
 
 const PROVIDER_COLORS = {
   claudeAgent: "oklch(0.66 0.14 45)",
@@ -108,15 +108,13 @@ function configuredProviderSet(state) {
   const set = new Set();
   for (const r of state?.rules || []) {
     if (r?.leadProvider) set.add(r.leadProvider);
-    for (const t of Object.values(r?.tiers || {})) {
-      if (t?.provider) set.add(t.provider);
+    for (const t of [r?.plan, r?.review, ...Object.values(r?.tiers || {})]) {
+      if (t?.mode === "custom" && t.provider) set.add(t.provider);
     }
   }
   if (state?.decisionModel?.backend === "local") set.add("ollama");
   return set;
 }
-
-const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function buildPacedLimits(quotaSnap, catalog, allowed) {
   const wrap = document.createElement("section");

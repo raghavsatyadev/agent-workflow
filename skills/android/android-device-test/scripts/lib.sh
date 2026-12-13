@@ -3,7 +3,7 @@
 #
 # Contains no device serials, package names, coordinates or absolute paths.
 # Everything is discovered at runtime on first use. Per-device data goes to
-# $DT_MEMORY (default <repo>/memory), dumps and artifacts to $DT_TMP (<repo>/tmp).
+# $DT_MEMORY (default <repo>/tmp/device-cache), dumps and artifacts to $DT_TMP (<repo>/tmp).
 #
 # Usage:  source "$(dirname "$0")/lib.sh"
 
@@ -29,8 +29,9 @@ dt_repo_root() {
 }
 
 DT_REPO="${DT_REPO:-$(dt_repo_root)}"
-DT_MEMORY="${DT_MEMORY:-$DT_REPO/memory}"
 DT_TMP="${DT_TMP:-$DT_REPO/tmp}"
+# Discovered per-device data is disposable: keep it under the gitignored tmp/, not the repo root.
+DT_MEMORY="${DT_MEMORY:-$DT_TMP/device-cache}"
 DT_CACHE="$DT_TMP"
 DT_ARTIFACTS="$DT_TMP/artifacts"
 # Remembers the last device used, so a single-device run needs no serial.
@@ -180,7 +181,9 @@ dt_init() {
   size=$(dt_cache_get SCREEN_SIZE || true)
   case "$size" in [0-9]*x[0-9]*) ;; *) size="" ;; esac   # an old empty "x" cache must not stick
   if [ -z "$size" ]; then
-    size=$(dt_adb shell wm size 2>/dev/null | sed -n 's/.*Physical size:[[:space:]]*//p' | tr -d '\r' | head -1)
+    # An Override size (wm size WxH) is what apps and input coordinates use; else the Physical size.
+    size=$(dt_adb shell wm size 2>/dev/null | tr -d '\r' |
+      awk -F': *' '/Override size/ {o=$2} /Physical size/ {p=$2} END {print (o != "" ? o : p)}')
     dens=$(dt_adb shell wm density 2>/dev/null | sed -n 's/.*Physical density:[[:space:]]*//p' | tr -d '\r' | head -1)
     [ -n "$dens" ] && dt_cache_set DENSITY "$dens"
   fi

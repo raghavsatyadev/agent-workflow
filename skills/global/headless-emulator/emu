@@ -51,15 +51,28 @@ case "$cmd" in
     serial="emulator-$port"
     # host GPU offloads GLES/Vulkan onto the workstation GPU (avoids CPU Lavapipe/SwiftShader spikes).
     # Set EMU_GPU=swiftshader_indirect only on headless servers without a GPU.
-    nohup emulator -avd "$avd" -port "$port" -no-window -no-audio -no-boot-anim \
+    set -- -avd "$avd" -port "$port" -no-window -no-audio -no-boot-anim \
       -camera-back none -camera-front none -no-metrics \
-      -cores "${EMU_CORES:-2}" -gpu "${EMU_GPU:-host}" ${EMU_ARGS:-} >"$dir/$serial.log" 2>&1 &
+      -cores "${EMU_CORES:-2}" -gpu "${EMU_GPU:-host}" ${EMU_ARGS:-}
+    if command -v cygpath >/dev/null 2>&1; then
+      # Windows: a background job of this shell can die when the shell exits or on Ctrl+C, so
+      # node starts the emulator detached.
+      node -e 'const fs=require("fs"),{spawn}=require("child_process");const [exe,log,...a]=process.argv.slice(1);
+const o=fs.openSync(log,"w");spawn(exe,a,{detached:true,stdio:["ignore",o,o],windowsHide:true}).unref()' \
+        "$(cygpath -w "$(command -v emulator)")" "$(cygpath -w "$dir/$serial.log")" "$@"
+    else
+      nohup emulator "$@" >"$dir/$serial.log" 2>&1 &
+    fi
     # Bounded: plain `adb wait-for-device` blocks forever if the emulator never attaches.
     for _ in $(seq 1 120); do adb -s "$serial" get-state >/dev/null 2>&1 && break; sleep 1; done
     for _ in $(seq 1 180); do
       [ "$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
       sleep 1
     done
+    if [ "$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != 1 ]; then
+      echo "emu: $avd did not finish booting as $serial (log: $dir/$serial.log)" >&2
+      exit 1
+    fi
     rm -f "$dir/$serial.paused"; touch_used "$serial"; echo "$serial" ;;
   ls)
     now=$(date +%s)

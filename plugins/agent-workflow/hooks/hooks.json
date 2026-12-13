@@ -1,5 +1,5 @@
 {
-  "description": "Unified Agent Workflow hooks (plan-keeper + token-saver) invoking shims in ~/.plan-keeper and ~/.local-model.",
+  "description": "Unified Agent Workflow hooks (plan-keeper + local-model) invoking shims in ~/.plan-keeper and ~/.local-model.",
   "modules": [
     "./register.js"
   ],
@@ -19,7 +19,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$HOME/.local-model/lm-on\""
+            "command": "bash \"$HOME/.local-model/lm-on\"",
+            "timeout": 10
           },
           {
             "type": "command",
@@ -35,7 +36,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$HOME/.local-model/lm-loop.mjs\""
+            "command": "node \"$HOME/.local-model/lm-loop.mjs\"",
+            "timeout": 10
           }
         ]
       },
@@ -44,7 +46,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$HOME/.local-model/tool-guard.mjs\""
+            "command": "node \"$HOME/.local-model/tool-guard.mjs\"",
+            "timeout": 10
           }
         ]
       }
@@ -64,7 +67,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$HOME/.local-model/lm-gate.mjs\""
+            "command": "node \"$HOME/.local-model/lm-gate.mjs\"",
+            "timeout": 15
           }
         ]
       },
@@ -73,7 +77,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$HOME/.local-model/lm-loop.mjs\""
+            "command": "node \"$HOME/.local-model/lm-loop.mjs\"",
+            "timeout": 10
           }
         ]
       },
@@ -82,7 +87,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$HOME/.local-model/tool-guard.mjs\""
+            "command": "node \"$HOME/.local-model/tool-guard.mjs\"",
+            "timeout": 10
           }
         ]
       }
@@ -93,7 +99,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$HOME/.local-model/lm-loop.mjs\""
+            "command": "node \"$HOME/.local-model/lm-loop.mjs\"",
+            "timeout": 10
           }
         ]
       }
@@ -113,11 +120,13 @@
           },
           {
             "type": "command",
-            "command": "node \"$HOME/.local-model/lm-route.mjs\""
+            "command": "node \"$HOME/.local-model/lm-route.mjs\"",
+            "timeout": 10
           },
           {
             "type": "command",
-            "command": "node \"$HOME/.local-model/session-size.mjs\""
+            "command": "node \"$HOME/.local-model/session-size.mjs\"",
+            "timeout": 10
           }
         ]
       }
@@ -128,7 +137,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$HOME/.local-model/lm-diffcheck.mjs\" --hook"
+            "command": "node \"$HOME/.local-model/lm-diffcheck.mjs\" --hook",
+            "timeout": 10
           }
         ]
       }
@@ -149,7 +159,19 @@
           {
             "type": "command",
             "command": "bash \"$HOME/.plan-keeper/plan-hook.sh\" stop-llm",
-            "async": true
+            "async": true,
+            "timeout": 90
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.local-model/lm-off\" --own",
+            "timeout": 10
           }
         ]
       }
