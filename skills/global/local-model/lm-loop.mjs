@@ -18,10 +18,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { yesno, usage } from "./lm-client.mjs";
+import { disabled, yesno, usage } from "./lm-client.mjs";
 
 const env = process.env;
-if (env.LOCAL_MODEL_HOOKS === "0" || env.LOCAL_MODEL_LOOP === "0") process.exit(0);
+if (disabled() || env.LOCAL_MODEL_LOOP === "0") process.exit(0);
 const MAX = Number(env.LOCAL_MODEL_LOOP_MAX || 3);
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const ERROR_LINE =

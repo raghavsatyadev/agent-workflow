@@ -11,8 +11,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const hook = path.join(here, "..", "session-size.mjs");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "session-size-"));
 const stateDir = path.join(os.homedir(), ".local-model", "state");
-const env = { ...process.env, LOCAL_MODEL_USAGE_LOG: "0" };
-for (const k of ["LOCAL_MODEL_HOOKS", "LOCAL_MODEL_SESSION", "LM_SESSION_CTX", "LM_SESSION_HOURS", "LM_SESSION_EVERY"]) delete env[k];
+const env = { ...process.env, LOCAL_MODEL_USAGE_LOG: "0", LOCAL_MODEL_HOOKS: "1" };
+for (const k of ["LOCAL_MODEL_SESSION", "LM_SESSION_CTX", "LM_SESSION_HOURS", "LM_SESSION_EVERY"]) delete env[k];
 
 const iso = (hAgo) => new Date(Date.now() - hAgo * 3600e3).toISOString();
 const reply = (ctx, extra = {}) => ({

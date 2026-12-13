@@ -2,12 +2,34 @@
 # Unloads every model Ollama has in memory, so the GPU frees its VRAM and cools down. Ollama
 # itself keeps running (other machines on the network may use it) and reloads a model on the
 # next call. Safe to run any time; prints what it unloaded. Exit 0 even when Ollama is off.
-#   lm-off            # all loaded models
-#   lm-off nimble     # just one
-#   lm-off --own      # just LOCAL_MODEL_NAME (default nimble); the plugin's SessionEnd hook
+#   lm-off               # unload all loaded models
+#   lm-off nimble        # unload just one
+#   lm-off --own         # unload just LOCAL_MODEL_NAME (default nimble); the plugin's SessionEnd hook
+#   lm-off --disable     # disable lm-on & local-model hooks globally for all sessions, and unload --own
+#   lm-off --disable-all # disable globally for all sessions, and unload ALL loaded models
+#   lm-off --status      # print whether local-model hooks are globally enabled or disabled
 url="${LOCAL_MODEL_URL:-http://127.0.0.1:11434}"
 case "$url" in *:11434*) ;; *) url="http://127.0.0.1:11434" ;; esac   # Laya is not Ollama
 url="${url%/}"
+disable_flag="$HOME/.local-model/disabled"
+case "${1:-}" in
+  --status)
+    if [ "${LOCAL_MODEL_HOOKS:-}" = "0" ]; then echo "lm-off: disabled (LOCAL_MODEL_HOOKS=0)"
+    elif [ -f "$disable_flag" ]; then echo "lm-off: disabled globally ($disable_flag)"
+    else echo "lm-off: enabled"
+    fi
+    exit 0 ;;
+  --disable)
+    mkdir -p "$HOME/.local-model"
+    printf 'disabled %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo now)" >"$disable_flag"
+    echo "lm-off: disabled globally ($disable_flag); re-enable from any session with: lm-on --enable"
+    set -- --own ;;
+  --disable-all)
+    mkdir -p "$HOME/.local-model"
+    printf 'disabled %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo now)" >"$disable_flag"
+    echo "lm-off: disabled globally ($disable_flag); re-enable from any session with: lm-on --enable"
+    shift ;;
+esac
 if [ "${1:-}" = "--own" ]; then models="${LOCAL_MODEL_NAME:-$(tr -d ' \r\n' 2>/dev/null <"$HOME/.local-model/model")}"; models="${models:-nimble}"
 elif [ $# -gt 0 ]; then models="$*"; else
   models=$(curl -s -m 3 "$url/api/ps" 2>/dev/null | tr ',' '\n' | sed -n 's/.*"name":"\([^"]*\)".*/\1/p')

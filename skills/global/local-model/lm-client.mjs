@@ -57,9 +57,15 @@ export function geminiKey() {
   return read(path.join(HOME, ".config", "google", "gemini_api_key")).replace(/\s+/g, "") || null;
 }
 
+// Centralized global disable flag (~/.local-model/disabled written by `lm-off --disable`,
+// removed by `lm-on --enable`). LOCAL_MODEL_HOOKS=0 forces off; LOCAL_MODEL_HOOKS=1 forces on.
+export const disabled = () =>
+  env.LOCAL_MODEL_HOOKS === "0" ||
+  (env.LOCAL_MODEL_HOOKS !== "1" && fs.existsSync(path.join(HOME, ".local-model", "disabled")));
+
 // The local model's server answers (any HTTP reply counts).
 export async function localUp() {
-  if (env.LOCAL_MODEL_HOOKS === "0" || env.LOCAL_MODEL_LOCAL === "0") return false;
+  if (disabled() || env.LOCAL_MODEL_LOCAL === "0") return false;
   try {
     await fetch(URL_, { signal: AbortSignal.timeout(800) });
     return true;
@@ -70,20 +76,20 @@ export async function localUp() {
 
 // Some backend can answer a call; jev as for targets().
 export async function canAnswer({ jev = false } = {}) {
-  if (env.LOCAL_MODEL_HOOKS === "0") return false;
+  if (disabled()) return false;
   if (jev && jevKey()) return true;
   if (geminiKey()) return true;
   return localUp();
 }
 
-export const enabled = () => env.LOCAL_MODEL_HOOKS !== "0" && (env.LOCAL_MODEL_LOCAL !== "0" || Boolean(geminiKey()));
+export const enabled = () => !disabled() && (env.LOCAL_MODEL_LOCAL !== "0" || Boolean(geminiKey()));
 
 // Where to send a call, in order. jev: the caller allows Jev.
 // Inputs larger than GEMINI_OVERFLOW_BYTES (default LOCAL_MODEL_MAX_BYTES = 16 KB) automatically
 // route to Google Gemini Decisions (gemini-decision-1, up to ~800 KB / 262K tokens) when a local
 // key exists, falling back to local Nimble (tail-truncated) if Gemini is unavailable.
 export function targets({ jev = false, bytes = 0 } = {}) {
-  if (env.LOCAL_MODEL_HOOKS === "0") return [];
+  if (disabled()) return [];
   const local = { name: "local", url: URL_, model: MODEL, key: null, budget: BUDGET };
   const gKey = geminiKey();
   const gemini = gKey

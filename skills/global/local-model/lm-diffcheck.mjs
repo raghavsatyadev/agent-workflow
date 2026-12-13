@@ -18,7 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { ask, pool, usage } from "./lm-client.mjs";
+import { ask, disabled, pool, usage } from "./lm-client.mjs";
 
 const hook = process.argv[2] === "--hook";
 const arg = hook ? null : process.argv[2];
@@ -31,7 +31,7 @@ if (hook) {
   } catch {
     process.exit(0);
   }
-  if (process.env.LOCAL_MODEL_HOOKS === "0") process.exit(0);
+  if (disabled()) process.exit(0);
 }
 const git = (...a) => execFileSync("git", a, { cwd, encoding: "utf8", maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "ignore"] });
 

@@ -8,10 +8,10 @@
 // On 34 real prompts: 29/34 right overall, 14/14 right at p >= 0.9.
 // Off: LOCAL_MODEL_HOOKS=0 or LOCAL_MODEL_ROUTE=0.
 import fs from "node:fs";
-import { choice, usage } from "./lm-client.mjs";
+import { choice, disabled, usage } from "./lm-client.mjs";
 
 const env = process.env;
-if (env.LOCAL_MODEL_HOOKS === "0" || env.LOCAL_MODEL_ROUTE === "0") process.exit(0);
+if (disabled() || env.LOCAL_MODEL_ROUTE === "0") process.exit(0);
 let input;
 try {
   input = JSON.parse(fs.readFileSync(0, "utf8"));

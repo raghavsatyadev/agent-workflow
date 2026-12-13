@@ -13,8 +13,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const { compress, collapseRepeats, crushJson, stripAnsi } = await import("../lm-compress.mjs");
 const hook = path.join(here, "..", "lm-gate.mjs");
 const log = path.join(os.tmpdir(), `lm-gate-test-${process.pid}.log`);
-const env = { ...process.env, LOCAL_MODEL_LOCAL: "0", LOCAL_MODEL_USAGE_LOG_FILE: log };
-for (const k of ["LOCAL_MODEL_HOOKS", "LOCAL_MODEL_GATE", "LOCAL_MODEL_COMPRESS"]) delete env[k];
+const env = { ...process.env, LOCAL_MODEL_LOCAL: "0", LOCAL_MODEL_USAGE_LOG_FILE: log, LOCAL_MODEL_HOOKS: "1" };
+for (const k of ["LOCAL_MODEL_GATE", "LOCAL_MODEL_COMPRESS"]) delete env[k];
 
 let failed = 0;
 const check = (ok, name) => {

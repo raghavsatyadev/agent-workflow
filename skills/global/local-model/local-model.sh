@@ -55,7 +55,9 @@ GEMINI_OVERFLOW_BYTES="${GEMINI_OVERFLOW_BYTES:-$LOCAL_MODEL_MAX_BYTES}"
 LM_USED=""
 
 lm_enabled() {
-  [ "${LOCAL_MODEL_HOOKS:-1}" != "0" ] && command -v curl >/dev/null 2>&1
+  [ "${LOCAL_MODEL_HOOKS:-}" != "0" ] &&
+    { [ "${LOCAL_MODEL_HOOKS:-}" = "1" ] || [ ! -f "${HOME}/.local-model/disabled" ]; } &&
+    command -v curl >/dev/null 2>&1
 }
 
 # Main backend: local | jev.

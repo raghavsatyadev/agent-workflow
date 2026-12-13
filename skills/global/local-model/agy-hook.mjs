@@ -16,7 +16,11 @@ const failOpen = () => {
   process.exit(0);
 };
 
-if (process.env.LOCAL_MODEL_HOOKS === "0") failOpen();
+const homeBin = path.join(os.homedir(), ".local-model");
+const globallyDisabled =
+  process.env.LOCAL_MODEL_HOOKS === "0" ||
+  (process.env.LOCAL_MODEL_HOOKS !== "1" && fs.existsSync(path.join(homeBin, "disabled")));
+if (globallyDisabled) failOpen();
 
 let input = {};
 try {
@@ -29,7 +33,6 @@ try {
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const homeBin = path.join(os.homedir(), ".local-model");
 const scriptPath = (name) => (fs.existsSync(path.join(here, name)) ? path.join(here, name) : path.join(homeBin, name));
 
 if (hook === "session-start") {

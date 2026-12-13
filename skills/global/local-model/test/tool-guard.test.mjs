@@ -13,8 +13,8 @@ const hook = path.join(here, "..", "tool-guard.mjs");
 const sid = `selftest-${process.pid}`;
 const state = path.join(os.homedir(), ".local-model", "state", `enforce-${sid}.json`);
 const cwd = path.join(here, ".."); // has a folder (mod/) and files (SKILL.md)
-const env = { ...process.env, JEV_API_KEY: "x", LOCAL_MODEL_USAGE_LOG: "0", ANDROIDWORLD_MCP_ENFORCE: "0" };
-for (const k of ["LOCAL_MODEL_HOOKS", "LOCAL_MODEL_ENFORCE"]) delete env[k];
+const env = { ...process.env, JEV_API_KEY: "x", LOCAL_MODEL_USAGE_LOG: "0", ANDROIDWORLD_MCP_ENFORCE: "0", LOCAL_MODEL_HOOKS: "1" };
+for (const k of ["LOCAL_MODEL_ENFORCE"]) delete env[k];
 
 fs.rmSync(state, { force: true }); // a leftover `force` from an aborted run would deny allow-list cases
 const run = (o, envx = {}) => {

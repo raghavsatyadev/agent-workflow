@@ -67,7 +67,10 @@ function contextTokens(f) {
 }
 
 function main() {
-  if (env.LOCAL_MODEL_HOOKS === "0" || env.LOCAL_MODEL_SESSION === "0" || CFG_OFF) return;
+  const globallyDisabled =
+    env.LOCAL_MODEL_HOOKS === "0" ||
+    (env.LOCAL_MODEL_HOOKS !== "1" && fs.existsSync(path.join(os.homedir(), ".local-model", "disabled")));
+  if (globallyDisabled || env.LOCAL_MODEL_SESSION === "0" || CFG_OFF) return;
   const input = JSON.parse(fs.readFileSync(0, "utf8"));
   const f = input.transcript_path;
   if (!f || !fs.existsSync(f)) return;

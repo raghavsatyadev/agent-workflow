@@ -4,7 +4,9 @@
 # model (kept LOCAL_MODEL_KEEP_ALIVE, default 10m, after the last call) and starts the jgl proxy.
 # Returns at once; the start and the load run in the background. Safe to run again. With Jev as
 # the main backend (lm-backend) the model is not loaded: the hooks then run only if Ollama is up.
-#   lm-on           # the token-saver plugin runs this at SessionStart
+#   lm-on           # the token-saver plugin runs this at SessionStart (no-op when globally disabled)
+#   lm-on --enable  # re-enable globally for all sessions (removes ~/.local-model/disabled) and warm up
+#   lm-on --status  # print whether local-model hooks are globally enabled or disabled
 d="$(cd "$(dirname "$0")" && pwd)"
 for _p in "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
   [ -d "$_p" ] && case ":$PATH:" in *":$_p:"*) ;; *) PATH="$PATH:$_p" ;; esac
@@ -12,7 +14,21 @@ done
 export PATH
 url="${LOCAL_MODEL_URL:-http://127.0.0.1:11434}"; url="${url%/}"
 model="${LOCAL_MODEL_NAME:-$(tr -d ' \r\n' 2>/dev/null <"$HOME/.local-model/model")}"; model="${model:-nimble}"
-[ "${LOCAL_MODEL_HOOKS:-1}" = "0" ] && exit 0
+disable_flag="$HOME/.local-model/disabled"
+case "${1:-}" in
+  --status)
+    if [ "${LOCAL_MODEL_HOOKS:-}" = "0" ]; then echo "lm-on: disabled (LOCAL_MODEL_HOOKS=0)"
+    elif [ -f "$disable_flag" ]; then echo "lm-on: disabled globally ($disable_flag)"
+    else echo "lm-on: enabled"
+    fi
+    exit 0 ;;
+  --enable)
+    rm -f "$disable_flag" ;;
+esac
+[ "${LOCAL_MODEL_HOOKS:-}" = "0" ] && exit 0
+if [ "${LOCAL_MODEL_HOOKS:-}" != "1" ] && [ -f "$disable_flag" ]; then
+  exit 0
+fi
 mkdir -p "$HOME/.local-model"
 port="${JG_PROXY_PORT:-11435}"
 proxy() {

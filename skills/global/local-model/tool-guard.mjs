@@ -32,12 +32,12 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { canAnswer, usage } from "./lm-client.mjs";
+import { canAnswer, disabled, usage } from "./lm-client.mjs";
 import { GREPS, grepInfo, num, parse } from "./shell-parse.mjs";
 import { pick } from "./search-steer.mjs";
 
 const env = process.env;
-if (env.LOCAL_MODEL_HOOKS === "0" || env.LOCAL_MODEL_ENFORCE === "0") process.exit(0);
+if (disabled() || env.LOCAL_MODEL_ENFORCE === "0") process.exit(0);
 const LINES = Number(env.LOCAL_MODEL_ENFORCE_LINES || 30);
 const SEARCHES = Number(env.LOCAL_MODEL_ENFORCE_SEARCHES || 3);
 const LOG_RE = new RegExp(

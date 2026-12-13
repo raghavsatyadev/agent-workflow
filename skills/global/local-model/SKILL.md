@@ -16,7 +16,11 @@ Commands live in `~/.local-model/` and work identically in Claude Code, Antigrav
    - A log, test output, or file over ~200 lines when you only need a verdict → `lm-ask`.
    - `rg` hits across more than ~5 files → pipe to `lm-rank "<task>"` and open only its top 2–3.
    - Before reviewing your own branch → `lm-diffcheck`.
-3. **Shutdown:** `bash ~/.local-model/lm-off --own` frees GPU VRAM (Claude Code runs it on `SessionEnd`; Ollama's `keep_alive` also unloads automatically after 10m idle).
+3. **Shutdown & global toggle (all sessions/repos):**
+   - `bash ~/.local-model/lm-off --own` frees GPU VRAM for this session (Claude Code runs it on `SessionEnd`; Ollama's `keep_alive` also unloads after 10m idle).
+   - `bash ~/.local-model/lm-off --disable` disables `lm-on` and all local-model hooks **globally across every session and repo** (writes `~/.local-model/disabled`) and unloads `nimble`. Use `--disable-all` to unload every loaded Ollama model too.
+   - `bash ~/.local-model/lm-on --enable` re-enables globally for all sessions (removes `~/.local-model/disabled`) and warms up Ollama + `jgl`.
+   - `bash ~/.local-model/lm-on --status` prints the current global state.
 
 ```bash
 ~/.local-model/lm-ask yesno  "Did the build pass?"                                < log.txt
