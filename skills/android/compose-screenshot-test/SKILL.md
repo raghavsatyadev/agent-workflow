@@ -1,70 +1,54 @@
 ---
 name: compose-screenshot-test
-description: >-
-  Compose Preview rendering (android studio render-compose-preview) and Compose Preview
-  Screenshot Testing (AGP com.android.compose.screenshot — @PreviewTest, reference goldens,
-  updateScreenshotTest / validateScreenshotTest). Use when rendering a @Preview, adding a
-  screenshot test, or updating goldens after a UI change.
+description: "Render Compose @Preview to PNG (android studio render-compose-preview) and AGP Compose Preview Screenshot Testing (@PreviewTest, goldens, update/validate). Use after UI changes."
 ---
 
 # Compose previews & screenshot testing
 
-`<app>` is `APP_MODULE`, `<Variant>` is `APP_VARIANT` (both in `agent-kit.env`).
+`<app>` = `APP_MODULE`, `<Variant>` = `APP_VARIANT` (`agent-kit.env`).
 
-## Testing & Preview Policy
+## Policy
 
-- **No new unit tests:** Verify UI changes with Compose Previews + screenshot tests, user journeys with Maestro/Mobly flows (`.agents/flows/`), and major features with physical/headless-emulator E2E runs (`AndroidWorld` MCP / `android-device-test` / ARTEMIS).
-- **Every screen must be previewable (inline below each composable):** Split every screen into a thin stateful entry point (injecting ViewModel/DI/navigation) and a stateless `*Content(state, ...)` composable, then place `@Preview` functions (using realistic fake state and `AppTheme`) **directly below the composable declaration in the same file** — never in a separate `*Previews.kt` file (shared fake fixture objects / `PreviewHost` helpers may live in a small support file so each screen file stays ≤500 lines). Refactor freely so previews need zero ViewModels, DBs, or DI.
+- No new unit tests: UI via previews + screenshot tests, journeys via Maestro/Mobly (`.agents/flows/`), major features via device/headless-emulator E2E (`AndroidWorld` MCP / `android-device-test` / ARTEMIS).
+- Every screen previewable: thin stateful entry (ViewModel/DI/navigation) + stateless `*Content(state, ...)`; `@Preview`s with realistic fake state in `AppTheme` **directly below the composable in the same file**, never a `*Previews.kt` (shared fakes / `PreviewHost` may live in a small support file, files `<= 500` lines). Refactor so previews need zero ViewModels, DBs or DI.
 
-## Ad-hoc preview rendering (Android CLI)
-
-Render any `@Preview` to a PNG without driving the IDE by hand:
+## Ad-hoc render
 
 ```bash
 android studio render-compose-preview <path/to/File.kt> <PreviewFunction> --output-image-file=tmp/preview.png
 ```
 
-- Needs a running Android Studio (Quail 1+) with this project open and synced
-  (`android studio check` lists instances). Pass `--project=.` when several are open, and
-  `--print-semantics` for the semantics tree as text.
-- Inspect the rendered PNG (`Read` / `read_file`). Keep ad-hoc renders in gitignored `tmp/`.
-- Place new `@Preview` functions **directly below the composable in the same file** (never in a separate `*Previews.kt`), wrapped in `AppTheme` / `PreviewHost`, with fake data — never a real ViewModel. A known-good example path is in `.agents/rules/project.md`.
+Needs a running Android Studio (Quail 1+) with the project open and synced (`android studio check`
+lists instances); `--project=.` when several are open, `--print-semantics` for the semantics tree.
+Read the PNG; keep renders in gitignored `tmp/`. A known-good example path is in `.agents/rules/project.md`.
 
 ## Screenshot tests (`com.android.compose.screenshot`)
 
 | Task | Command |
 | --- | --- |
-| Check against goldens | `./gradlew <app>:validate<Variant>ScreenshotTest` |
-| Record / update goldens | `./gradlew <app>:update<Variant>ScreenshotTest` |
+| Check goldens | `./gradlew <app>:validate<Variant>ScreenshotTest` |
+| Record / update | `./gradlew <app>:update<Variant>ScreenshotTest` |
 
-Setup: `alias(libs.plugins.compose.screenshot)` and `experimental.enableScreenshotTest = true` in
-the app's `build.gradle.kts`, `android.experimental.enableScreenshotTest=true` in
-`gradle.properties`. Tests live in `<app>/src/screenshotTest/kotlin/`, goldens in
-`<app>/src/screenshotTest<Variant>/reference/` (committed). With `Dev`/`Prod` flavors the variant
-includes the flavor: `<app>/src/screenshotTestDevDebug/reference/`.
+Setup: `alias(libs.plugins.compose.screenshot)` + `experimental.enableScreenshotTest = true` in the
+app `build.gradle.kts`, `android.experimental.enableScreenshotTest=true` in `gradle.properties`.
+Tests in `<app>/src/screenshotTest/kotlin/`, committed goldens in
+`<app>/src/screenshotTest<Variant>/reference/` (with flavors: `screenshotTestDevDebug/reference/`).
 
-### Setup traps
+Traps:
 
-- **HotSwan off in screenshot runs:** an always-applied HotSwan plugin crashes layoutlib
-  (`Interpreter.dispatch`) and crashes code in `Application.attachBaseContext` at launch. Gate it behind
-  `-Photswan=true` (see the `hotswan` skill); never pass that flag to screenshot tasks.
-- **LeakCanary launcher icon:** LeakCanary adds a second launcher activity in debug builds, so
-  launching `DevDebug` by intent opens Android's app chooser (`ResolverActivity`). Disable it with
-  `<app>/src/debug/res/values/leakcanary.xml`:
+- **HotSwan off:** an always-applied HotSwan crashes layoutlib (`Interpreter.dispatch`) and
+  `Application.attachBaseContext` code; gate it behind `-Photswan=true` (`hotswan` skill), never on screenshot tasks.
+- **LeakCanary launcher icon** adds a second launcher, so an intent launch of `DevDebug` opens
+  `ResolverActivity`. Add `<app>/src/debug/res/values/leakcanary.xml`:
   ```xml
   <resources><bool name="leak_canary_add_launcher_icon">false</bool></resources>
   ```
-  If `.gitignore` has a bare `debug` line (meant for build output), add `!**/src/debug/` after it
-  so the source set is tracked.
+  A bare `debug` line in `.gitignore` needs `!**/src/debug/` after it.
 
-### Writing & updating tests
+Writing tests:
 
-1. Annotate with `@PreviewTest` + `@Preview(showBackground = true)`, following existing tests.
-2. Wrap in `AppTheme { }`. Screens taking a DI ViewModel need DI around them
-   (`KoinApplication(application = { modules(appModule) }) { }`) or a fake-backed ViewModel.
-3. Pass explicit, fixed state and no-op lambdas — nothing device- or time-dependent.
-4. `FullApp_*` tests that render the whole shell need the navigation Koin modules too: include
-   them in `appModule` (or the test's `modules(...)`), or the first `koinInject()` in a nav entry
-   throws.
-5. Change the UI, run `validate` (HTML diffs land in `<app>/build/reports/screenshotTest/`). For
-   intended changes, run `update`, inspect a few new PNGs, and commit the goldens with the code.
+1. `@PreviewTest` + `@Preview(showBackground = true)`, like existing tests; wrap in `AppTheme { }`.
+2. DI ViewModels need `KoinApplication(application = { modules(appModule) }) { }` or a fake-backed ViewModel.
+3. Fixed explicit state, no-op lambdas, nothing device- or time-dependent.
+4. `FullApp_*` shell tests need the navigation Koin modules in `appModule` (or `modules(...)`), else the first `koinInject()` in a nav entry throws.
+5. `validate` (HTML diffs in `<app>/build/reports/screenshotTest/`); intended changes: `update`, inspect a few PNGs, commit goldens with the code.

@@ -1,41 +1,33 @@
-﻿# Set Up Compose HotSwan (`hotswan`) in a Project
+# Set up Compose HotSwan
 
-Follow this skill when `hotswan` is not installed or `hotswan doctor --json` reports that a project
-does not apply the HotSwan Gradle plugin yet.
+> Read when: `hotswan` is missing or `hotswan doctor --json` says the project does not apply the HotSwan Gradle plugin.
 
-**Ask the user before** adding the HotSwan plugin to a repo, upgrading Kotlin/AGP/Gradle, or editing
-a shell profile.
+**Ask the user before** adding the plugin, upgrading Kotlin/AGP/Gradle, or editing a shell profile.
 
 ## 1. Requirements
 
-- Java 17+ and `adb` on `PATH`.
-- Kotlin `2.3.20`–`2.5.0` and AGP `9.x` (Compose Desktop hot reload is not yet verified on Kotlin
-  `2.5.x`).
-- Release builds are unaffected (`debugOnly = true` is the default).
+Java 17+ and `adb` on `PATH`; Kotlin `2.3.20`–`2.5.0`, AGP `9.x` (desktop hot reload unverified on
+`2.5.x`). Release builds unaffected (`debugOnly = true` default).
 
-## 2. Install or verify the CLI
+## 2. CLI
 
 ```bash
 hotswan --version
-# If missing, download the official installer from https://hotswan.dev, inspect it, and run it, then verify:
+# Missing: download the official installer from https://hotswan.dev, inspect it, run it, then:
 ~/.hotswan/bin/hotswan --version
 ```
 
-On Windows PowerShell, call `~/.hotswan/bin/hotswan.cmd` (or add `~/.hotswan/bin` to user `PATH`).
+PowerShell: `~/.hotswan/bin/hotswan.cmd` (or add `~/.hotswan/bin` to user `PATH`).
 
-## 3. Check the project
+## 3. Check
 
-```bash
-hotswan doctor --json
-```
+`hotswan doctor --json`; `HotSwan plugin` OK → step 5.
 
-If `HotSwan plugin` is already OK, skip to step 5.
+## 4. Apply the plugin (after approval)
 
-## 4. Apply the Gradle plugin (only after user approval)
+`<version>` = `hotswan --version` (e.g. `2.4.0`).
 
-Use the installed CLI version (`hotswan --version`) for `<version>` (e.g. `2.4.0`):
-
-1. **`gradle/libs.versions.toml`**:
+1. `gradle/libs.versions.toml`:
    ```toml
    [versions]
    hotswan = "<version>"
@@ -43,39 +35,24 @@ Use the installed CLI version (`hotswan --version`) for `<version>` (e.g. `2.4.0
    [plugins]
    hotswan-compiler = { id = "com.github.skydoves.compose.hotswan.compiler", version.ref = "hotswan" }
    ```
-2. **Root `build.gradle.kts` / `project.gradle.kts`** (register without applying):
+2. Root `build.gradle.kts` / `project.gradle.kts`: `plugins { alias(libs.plugins.hotswan.compiler) apply false }`.
+3. App module (`:app` / `:androidCMP`; in CMP also `:composeApp` if `hotswan doctor` says it was
+   configured too early), outside `plugins {}`, opt-in only:
    ```kotlin
-   plugins {
-     alias(libs.plugins.hotswan.compiler) apply false
-   }
-   ```
-3. **App module (`:app` / `:androidCMP`) — and in CMP apps, `:composeApp` if `hotswan doctor` says
-   it was configured too early to be reached automatically** — apply it **only on opt-in**, outside
-   the `plugins {}` block:
-   ```kotlin
-   // Opt-in (-Photswan=true): an always-on HotSwan crashes layoutlib screenshot rendering
-   // (Interpreter.dispatch), and Application.attachBaseContext code crashes before its runtime starts.
+   // Opt-in (-Photswan=true): always-on crashes layoutlib (Interpreter.dispatch) and
+   // Application.attachBaseContext code before the runtime starts.
    if (providers.gradleProperty("hotswan").orNull == "true") {
      apply(plugin = "com.github.skydoves.compose.hotswan.compiler")
    }
    ```
    Never `alias(libs.plugins.hotswan.compiler)` unconditionally in the app module.
-4. Ensure `mavenCentral()` is in `pluginManagement { repositories { } }` and
-   `dependencyResolutionManagement { repositories { } }`.
-5. If `org.gradle.unsafe.isolated-projects=true` is enabled, also add to `settings.gradle.kts`:
-   ```kotlin
-   plugins {
-     id("com.github.skydoves.compose.hotswan.settings") version "<version>"
-   }
-   ```
+4. `mavenCentral()` in `pluginManagement { repositories { } }` and `dependencyResolutionManagement { repositories { } }`.
+5. With `org.gradle.unsafe.isolated-projects=true`, also in `settings.gradle.kts`:
+   `plugins { id("com.github.skydoves.compose.hotswan.settings") version "<version>" }`.
 
-## 5. Verify one live reload
+## 5. Verify one reload
 
-1. Build and run the `DevDebug` app with `-Photswan=true` (on MIUI phones, install via
-   `miui-install.sh`), and `export ORG_GRADLE_PROJECT_hotswan=true` in the shell that runs
-   `hotswan`.
-2. Run `hotswan doctor --json` and confirm the plugin and running app are both detected.
-3. Make a small visible Compose edit, run `hotswan reload --json`, confirm `outcome: "APPLIED"` and
-   `screen.changed: true`, then revert the test edit and reload back.
-4. Switch to the `hotswan` skill for normal UI iteration.
-
+1. Build and run `DevDebug` with `-Photswan=true` (MIUI: `miui-install.sh`); `export ORG_GRADLE_PROJECT_hotswan=true` in the `hotswan` shell.
+2. `hotswan doctor --json`: plugin and running app detected.
+3. Small visible edit → `hotswan reload --json` → `outcome: "APPLIED"`, `screen.changed: true`; revert and reload.
+4. Continue with the `hotswan` skill.

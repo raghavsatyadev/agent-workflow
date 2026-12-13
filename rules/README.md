@@ -38,6 +38,8 @@ absolute on purpose: a relative path climbing past the drive root breaks under M
 | --- | --- | --- |
 | [build-and-format](android/build-and-format.md) | always | Format edited `.kt` files via `scripts/ci-local.sh` (or match style when `FORMAT_CHECK=0`) and verify Gradle compiles before finishing |
 | [branch-pr-policy](android/branch-pr-policy.md) | always | Branch, commit, push, and PR policy from `GIT_FLOW` and `BASE_BRANCH` |
+| [android-ui-automation](android/android-ui-automation.md) | device UI work | Drive devices with AndroidWorld MCP (start/install, never uninstall on MIUI, `release_ui_agent`) |
+| [android-cli-skills](android/android-cli-skills.md) | on trigger | Which official `android` CLI skill to read from `~/.android-skills-ondemand` for R8, Play policy, perf, Nav3, Wear, TV, Cast, on-device AI |
 | [artemis-mobile-testing](android/artemis-mobile-testing.md) | ARTEMIS use | On-demand ARTEMIS guidelines (full rules live in `$ARTEMIS_HOME/mcp_server/rules.md`) |
 | [parallel-agents](android/parallel-agents.md) | on request | Running multiple agents in parallel git worktrees (Claude worktrees or Antigravity `share`/`branch`) |
 
@@ -55,6 +57,8 @@ Each project keeps an `agent-kit.env` at its root; shared skills and rules read 
 | `GRADLE_DIR` | Folder holding `gradlew`, when not the repo root |
 | `FORMAT_CHECK` | `1` (default) runs ktfmt via `ci-local.sh`, `0` keeps each file's own style |
 | `PROJECT_PROFILE` | `android` or `non-android`; overrides `link-project.sh` auto-detection |
+| `ANDROID_SKILLS` | Space-separated official Android CLI skills to link from `~/.android-skills-ondemand` into `.agents/skills/` |
+| `START_SERVICES` | Services the `SessionStart` hook starts (`androidworld`, `chrome`; `none`/`off`/`false` disables). Unset: `androidworld` for Android projects; `AW_AUTO_START_SERVICES=0` turns it off |
 
 ### What stays in the project
 

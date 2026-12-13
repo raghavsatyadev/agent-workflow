@@ -1,101 +1,55 @@
 ---
 name: build-install
-description: >-
-  Build release and debug Android APKs and Desktop MSI/MSIX packages first, then
-  install them across all connected devices (Samsung, Mi 11X Pro/MIUI, Windows
-  Desktop), and verify first-screen opening on every target. Use when the user
-  invokes /build-install or $build-install, or asks to build, install, and smoke
-  test release and debug apps across phones and desktop.
+description: "Build Android release+debug APKs and Desktop MSI/MSIX first, then install on all connected phones and Windows and smoke-test the first screen. Use for /build-install."
 ---
 
-# Build, Install & First-Screen Smoke Test
+# Build, install, first-screen smoke
 
-Three strict phases: **1. Build all artifacts first** → **2. Install everywhere** → **3. Verify first-screen opening**.
+Three strict phases: **build everything** → **install everywhere** → **verify first screen**.
 
-## Scope & Config Discovery
+## Scope
 
-1. **Target apps:**
-   - If the user names one or more apps (or runs inside a project repo), target those apps.
-   - If the user says "all", read the workspace's `Important Projects.txt` (if present) and target only the buildable apps listed there.
-2. **Workspace rules:** Read the workspace `AGENTS.md` (and each project's `AGENTS.md` / `agent-kit.env`) for:
-   - Device serials and device-specific rules (wireless mDNS phone, MIUI phone, secure lock screen rules).
-   - Path to `miui-install.sh` and `release-smoke.sh` (typically under `agent-workflow/skills/android/android-device-test/scripts/` or `.agents/skills/android-device-test/scripts/`).
-   - Optional release export folder (if the user asks to copy release builds there).
+- Target apps: those the user names (or the current repo); for "all", the target project(s) the workspace lists as buildable.
+- Read workspace and project `AGENTS.md` / `agent-kit.env` for device serials and rules (wireless mDNS, MIUI/HyperOS, secure lock screens), paths to `miui-install.sh` and `release-smoke.sh` (under `agent-workflow/skills/android/android-device-test/scripts/` or `.agents/skills/android-device-test/scripts/`), and any release export folder.
 
-## Phase 1 — Build All Artifacts First (No Installs Yet)
+## Phase 1: build all artifacts (no installs yet)
 
-Do **not** install anything until every requested target's artifacts are built.
+- **One Gradle build at a time** on the machine; projects and tasks strictly sequential.
+- Windows flags: `--no-daemon "-Pkotlin.compiler.execution.strategy=in-process"` (quote every `-P...` in PowerShell 5.1 so dots aren't split) and `-q`. If a daemon starts anyway, `./gradlew --stop` at the end.
+- Per app (check `settings.gradle.kts` / `agent-kit.env`):
+  1. **Android:** `:<androidModule>:assembleDevDebug :<androidModule>:assembleProdRelease`. Take the `arm64-v8a` or universal APK (never `armeabi-v7a`/`x86`) from `build/outputs/apk/dev/debug/` and `build/outputs/apk/prod/release/`; `versionName` from `output-metadata.json`.
+  2. **Desktop** (if a desktop module exists): MSIX `:<desktopModule>:packageMsix` (when `msix.gradle.kts`/`packageMsix` is configured); release MSI `:<desktopModule>:packageReleaseMsi "-PappVariant=prod"`; debug MSI `:<desktopModule>:packageMsi "-PappVariant=dev"`. Record exact `.msix`/`.msi` paths.
+  3. **Release export** (only if asked): clear old files in the export `Builds` folder; copy release artifacts as `<App>-v<version>-<yyyy-MM-dd_HH-mm>.<ext>`.
+- Keep a manifest (app, variant, platform, path, package/display name). Report any build failure clearly before continuing.
 
-- **One Gradle build at a time** across the entire machine. Run projects and tasks strictly sequentially.
-- **Windows flags:** Always pass `--no-daemon "-Pkotlin.compiler.execution.strategy=in-process"` (quote every `-P...` flag in Windows PowerShell 5.1 so dots are not split) and `-q` for quiet output. If a daemon starts anyway, run `./gradlew --stop` when done.
-- For each target app, inspect `settings.gradle.kts` / `agent-kit.env` and build all applicable targets:
-  1. **Android (`DevDebug` + `ProdRelease` APKs):**
-     - Run `:<androidModule>:assembleDevDebug :<androidModule>:assembleProdRelease`.
-     - Select the `arm64-v8a` or universal APK (never `armeabi-v7a` or `x86`) from `build/outputs/apk/dev/debug/` and `build/outputs/apk/prod/release/`.
-     - Read `versionName` from `output-metadata.json` in the APK output directory.
-  2. **Desktop (Windows MSIX + Release/Debug MSIs, when a desktop module exists):**
-     - **MSIX** (if `msix.gradle.kts` / `packageMsix` is configured): run `:<desktopModule>:packageMsix`.
-     - **Release MSI:** run `:<desktopModule>:packageReleaseMsi "-PappVariant=prod"`.
-     - **Debug MSI:** run `:<desktopModule>:packageMsi "-PappVariant=dev"`.
-     - Record exact `.msix` and `.msi` paths.
-  3. **Optional release export:** If requested, clean old build files in the target export `Builds` folder and copy fresh release artifacts using `<App>-v<version>-<yyyy-MM-dd_HH-mm>.<ext>`.
+## Phase 2: install everywhere
 
-Record a manifest of all built artifacts (app, variant, platform, file path, package/display name) before moving to Phase 2. If any build fails, report the error clearly before proceeding.
+Resolve serials once: `adb devices -l` (+ `adb mdns services` for wireless).
 
-## Phase 2 — Install Everywhere
-
-Run `adb devices -l` (and `adb mdns services` for wireless ADB) once to resolve active serials.
-
-### 1. Windows Desktop
-- Close any running instance of the target app before installing so locked binaries do not fail the installer.
-- **MSIX** (when built and signed with a trusted cert):
-  ```powershell
-  Add-AppxPackage -Path "<path-to-msix>" -ForceApplicationShutdown
-  ```
-  If the MSIX is unsigned/Store-only (certificate error), note it in the report and install the MSIs.
-- **Release & Debug (`[D]`) MSIs:**
+**Windows:** close running instances first (locked binaries fail installs).
+- MSIX (signed with a trusted cert): `Add-AppxPackage -Path "<path-to-msix>" -ForceApplicationShutdown`. Unsigned/Store-only (cert error) → note it, install the MSIs.
+- Release and debug (`[D]`) MSIs:
   ```powershell
   $p = Start-Process msiexec.exe -ArgumentList "/i `"$msiPath`" /qn /norestart" -Wait -PassThru
   ```
-  If exit code is `1638` (same version already installed), look up the product GUID by exact `DisplayName` (`<App>` or `<App> [D]`) in `HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*` and `HKLM:\...`, uninstall with `msiexec /x <guid> /qn /norestart`, and re-run `msiexec /i`.
+  Exit `1638` (same version installed) → find the product GUID by exact `DisplayName` (`<App>` / `<App> [D]`) under `HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*` and `HKLM:\...`, `msiexec /x <guid> /qn /norestart`, re-run `msiexec /i`.
 
-### 2. Standard / Wireless Android Phone (e.g. Samsung)
-- Install both `DevDebug` and `ProdRelease` APKs with:
-  ```powershell
-  adb -s <serial> install -r -t "<apk-path>"
-  ```
-- Never uninstall existing packages unless explicitly asked.
+**Android phones** (both `DevDebug` and `ProdRelease`; never uninstall unless asked):
+- Standard/wireless: `adb -s <serial> install -r -t "<apk-path>"`.
+- MIUI/HyperOS: **never uninstall** (`adb uninstall`, `pm uninstall`, `manage_app uninstall` forbidden); install only via `bash <path-to>/miui-install.sh <serial> <apk-path>`; **stop after one failed install** and report (MIUI blocks USB installs after repeated failures).
 
-### 3. Xiaomi / MIUI Phone (e.g. Mi 11X Pro)
-- **Never uninstall anything** (`adb uninstall`, `pm uninstall`, `manage_app uninstall` are forbidden).
-- Install both `DevDebug` and `ProdRelease` APKs **only** through `miui-install.sh`:
-  ```bash
-  bash <path-to>/miui-install.sh <serial> <apk-path>
-  ```
-- **Stop after one failed install** on MIUI and report to the user (MIUI blocks USB installs after repeated failures).
+## Phase 3: first-screen smoke (release and debug, every target)
 
-## Phase 3 — First-Screen Opening Smoke Test
+**Android:** check lock first (`adb -s <serial> shell dumpsys window | grep -E "mDreamingLockscreen|isStatusBarKeyguard"`); if securely locked, ask the user to unlock; no input while locked. Per package run `release-smoke.sh <serial> <apk> <pkg>` or the launch-only equivalent:
+1. `adb -s <serial> shell cmd package resolve-activity --brief <pkg>`.
+2. `adb -s <serial> logcat -b crash -c`; `am force-stop <pkg>`.
+3. `adb -s <serial> shell am start -W -n <pkg>/<activity>` (never `monkey`).
+4. Wait 4s, one safe mid-screen scroll swipe (catches R8/Compose runtime crashes such as `ComposeUiFlags`), wait 2s.
+5. Assert `adb -s <serial> shell pidof <pkg>` non-empty and `adb -s <serial> logcat -d -b crash` has zero fatal entries for `<pkg>`.
+6. Keep auto-rotate off: `adb -s <serial> shell settings put system accelerometer_rotation 0`.
 
-Verify **both** Release and Debug builds open their first screen cleanly with zero crashes on every target.
-
-### 1. Android Phones (MIUI + Wireless/Samsung)
-- Check lock state before launching UI (`adb -s <serial> shell dumpsys window | grep -E "mDreamingLockscreen|isStatusBarKeyguard"`). If a phone has a secure lock screen and is locked (e.g. Samsung), ask the user to unlock it before sending launches or input — do not send taps/swipes while locked.
-- For each installed `ProdRelease` and `DevDebug` package, run `release-smoke.sh <serial> <apk> <pkg>` (or the equivalent launch-only sequence since APKs are already installed in Phase 2):
-  1. Resolve launcher activity: `adb -s <serial> shell cmd package resolve-activity --brief <pkg>`.
-  2. Clear crash log (`adb -s <serial> logcat -b crash -c`) and `am force-stop <pkg>`.
-  3. Launch with `adb -s <serial> shell am start -W -n <pkg>/<activity>` (never `monkey`).
-  4. Wait 4s for first render, send one safe middle-screen scroll swipe (catches R8/Compose runtime crashes such as `ComposeUiFlags`), wait 2s.
-  5. Assert `adb -s <serial> shell pidof <pkg>` is non-empty and `adb -s <serial> logcat -d -b crash` has zero fatal entries for `<pkg>`.
-  6. Keep auto-rotate off: `adb -s <serial> shell settings put system accelerometer_rotation 0`.
-
-### 2. Windows Desktop
-- For each installed Release and Debug (`[D]`) desktop app (and MSIX if sideloaded):
-  1. Launch the installed executable (from `%LOCALAPPDATA%\Programs\<App>\<App>.exe` or `explorer.exe shell:AppsFolder\<PackageFamilyName>!<AppId>` for MSIX).
-  2. Wait 4–5s and verify the process is still alive (`Get-Process`) with a non-zero `MainWindowHandle` (window opened).
-  3. Close the window cleanly (`CloseMainWindow()`).
+**Windows** (release, `[D]`, sideloaded MSIX): launch `%LOCALAPPDATA%\Programs\<App>\<App>.exe` or `explorer.exe shell:AppsFolder\<PackageFamilyName>!<AppId>`; after 4–5s assert `Get-Process` alive with non-zero `MainWindowHandle`; close with `CloseMainWindow()`.
 
 ## Output
 
-Report a concise status table covering every target app with columns:
-`App | Version | Build (APK / MSI / MSIX) | Samsung | Mi 11X Pro | Desktop | First-Screen Smoke`
-Call out any skipped device (offline/locked), unsigned MSIX, or crash log snippet immediately.
+Table: `App | Version | Build (APK / MSI / MSIX) | <one column per phone> | Desktop | First-Screen Smoke`. Call out skipped devices (offline/locked), unsigned MSIX and crash snippets.

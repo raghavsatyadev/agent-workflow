@@ -1,11 +1,11 @@
-Git-ignored agent data (see the workspace-cleanup skill before deleting any of it)
+Git-ignored agent data (all disposable)
 
-memory/                        dev.sh (kept)
+tmp/device-cache/              dev.sh device cache
   last-serial                  device used last
   devices/<serial>/device.env  see device.env.example
   devices/<serial>/coords.tsv  see coords.tsv.example
 
-tmp/                           dev.sh (disposable)
+tmp/                           dev.sh dumps
   ui-dump.xml                  last uiautomator dump
   artifacts/                   <timestamp>-<label>.png|.mp4|.log
 

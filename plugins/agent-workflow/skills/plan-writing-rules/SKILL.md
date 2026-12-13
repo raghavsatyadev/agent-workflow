@@ -1,52 +1,46 @@
 ---
 name: plan-writing-rules
-description: Rules for .agents/PLAN.md (shared across Claude Code, Antigravity, Codex, Cursor) in plan-keeper. Use when creating, updating, pruning or merging plan items, or when a plan-keeper hook asks.
+description: "Rules for .agents/PLAN.md (shared by all agents) in plan-keeper. Use when creating, updating, pruning or merging plan items, or when a plan-keeper hook asks."
 user-invocable: false
 ---
 
 # plan-writing-rules
 
-`.agents/PLAN.md` (with `.agents/DECISIONS.md` and `.agents/HISTORY.md` beside it — never in `.claude/`)
-is the single source of truth for what's in flight across all coding agents (Claude Code, Gemini /
-Antigravity, Codex, Cursor). It survives `/clear`, compaction, and new sessions. Hooks re-inject it
-at session start, so **keep it short** — every line costs tokens in every future session.
+`.agents/PLAN.md` (with `DECISIONS.md` and `HISTORY.md` beside it; never in `.claude/`) is the single source of truth for in-flight work across agents. It survives `/clear`, compaction and new sessions, and hooks re-inject it at every session start, so **keep it short**.
 
 ## When to write
 
-1. **Before starting** a multi-step request: add it to the plan, merging it into an existing item if related. Skip this for quick questions and one-line fixes.
-2. **Before stopping**, whether the task is done or interrupted mid-task: record where things stand so a fresh session can resume.
-3. When a hook asks for it: do one edit, then stop.
+1. **Before** a multi-step request: add it (merge into a related item). Skip for quick questions and one-line fixes.
+2. **Before stopping** (done or interrupted): record where things stand so a fresh session can resume.
+3. When a hook asks: one edit, then stop.
 
-Make each update a **single edit**. Don't re-read the file if it's already in context.
+Each update is a **single edit**; don't re-read the file if it's in context.
 
 ## Rules
 
-- **Delete finished items.** Don't tick them off. Replace each finished item with a one-line entry at the top of **Log**, and keep only the latest 5 Log lines. Also append it to `HISTORY.md` (see below).
-- **Merge** duplicates and related items into one line. Fold sub-steps into their parent once only one or two remain.
-- **Now** holds what's actively in progress (at most 3 items). Include the exact next action and the file or symbol it touches, e.g. `Add retry to SyncWorker.doWork() — tests not written yet`.
-- **Next** holds queued items in priority order.
-- **Blocked / Questions** holds items waiting on the user or something external.
-- **Notes** holds only durable decisions and gotchas a fresh session would get wrong (at most 8 lines). No narration.
-- Keep the whole file **under ~60 lines** (the session-start hook warns above 60). Write terse fragments, not prose.
-- Use only the template's sections. No extra "Resume", "Context" or "Status" sections: resume state goes into the Now item itself (state, exact next action, files, what is uncommitted or broken).
-- Don't repeat in the plan what git, the code or `HISTORY.md` already records.
-- Several independent workstreams are fine: prefix items with a short tag, e.g. `[auth]`, `[ui]`.
-- Never paste code, logs or diffs into the plan. Reference the path instead.
+- **Delete finished items** (don't tick). Put a one-line entry at the top of **Log** (keep the latest 5; each `<= 120` chars) and append it to `HISTORY.md`.
+- **Merge** duplicates and related items; fold sub-steps into the parent once one or two remain.
+- **Now:** active work, max 3 items, each with the exact next action and file/symbol, e.g. `Add retry to SyncWorker.doWork() — tests not written yet`.
+- **Next:** queue in priority order. **Blocked / Questions:** waiting on the user or something external.
+- **Notes:** only durable decisions and gotchas a fresh session would get wrong, max 8 lines.
+- Whole file **under ~60 lines** (session-start hook warns above 60); terse fragments, no prose.
+- Template sections only; no "Resume" / "Context" / "Status". Resume state (next action, files, what's uncommitted or broken) goes in the Now item.
+- Don't repeat what git, code or `HISTORY.md` records. Never paste code, logs or diffs; reference the path.
+- Independent workstreams: prefix a short tag, e.g. `[auth]`, `[ui]`.
 
-## History (`HISTORY.md`)
+## `HISTORY.md`
 
-- One line per finished item or working session: `- YYYY-MM-DD <what changed> (<commit>)`, at most ~200 characters. Newest at the bottom.
-- Append with a shell append (`printf '%s\n' '- ...' >> .agents/HISTORY.md`). **Never read it** to add a line, and never during a handoff: it is never loaded at session start and only costs tokens when read.
-- No narration, plans or next steps (those belong in `PLAN.md`). The session-start hook keeps the newest 100 lines and moves older ones to `.history-archive.md` once it passes 150.
+- One line per finished item or session: `- YYYY-MM-DD <what changed> (<commit>)`, max ~200 chars, newest at the bottom.
+- Shell-append only: `printf '%s\n' '- ...' >> .agents/HISTORY.md`. **Never read it** to add a line or during a handoff (not loaded at session start; reading costs tokens).
+- No narration, plans or next steps. The session-start hook keeps the newest 100 lines and moves older ones to `.history-archive.md` once it passes 150.
 
-## Decisions waiting on the user (`DECISIONS.md`)
+## `DECISIONS.md` (waiting on the user)
 
-- When you need the user's decision, put each one on its own line starting with `DECIDE: `.
-- Write every question **self-contained**: a future session sees only that line. Name the feature or file it concerns, what prompted it, and the options.
-- Unsettled questions go into `DECISIONS.md` (beside `PLAN.md`) as `- YYYY-MM-DD: question -- context: <feature/file, what prompted it, options>`.
-- Only open questions live here: no answers, notes or history. Once the user settles one, delete its line. Don't keep answered items or copy them into `PLAN.md`'s Blocked section (Blocked is for external blockers).
+- Each question on its own line starting `DECIDE: `, **self-contained** (a future session sees only that line): feature/file, what prompted it, the options.
+- Stored beside `PLAN.md` as `- YYYY-MM-DD: question -- context: <feature/file, what prompted it, options>`.
+- Open questions only: no answers, notes or history. Delete the line once settled; don't copy it into `PLAN.md` Blocked (that's for external blockers).
 
-## Template (when creating the file)
+## Template
 
 ```markdown
 # Plan

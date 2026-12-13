@@ -1,56 +1,47 @@
 ---
 name: gdrive-project-assets
-description: Maintain neat, self-contained project asset archives under your workspace's external Projects archive folder (Builds, Logos with/without background, 512px store icon, crisp 2x-supersampled 1024x500 Feature Graphic, Icons, Dark/Light Screenshots, Demo Videos, Keystore; no PSDs). Use when creating a new project, shipping a release build, redesigning logos or Play Store feature graphics, or refreshing screenshots/videos.
+description: "Keep each project asset archive tidy: builds, logos, store icon, 2x-supersampled 1024x500 feature graphic, screenshots, videos, keystore. Use on new projects or releases."
 ---
 
-# Google Drive Project Asset Archive
+# Project asset archive
 
-Every app/UI project maintains a clean, self-contained asset folder under `<ArchiveRoot>\<Project>\` (resolve `<ArchiveRoot>` from the workspace `AGENTS.md`):
+Each app/UI project keeps `<ArchiveRoot>\<Project>\` (resolve `<ArchiveRoot>` from the workspace `AGENTS.md`):
 
 ```
 <ArchiveRoot>\<Project>\
-├── Builds/                        # Latest signed release artifacts (*.apk, *.aab, *.msi, *.zip)
-├── Icons/                         # Custom app SVG icons (when applicable)
-├── Logos/                         # Brand & store graphics (no .psd files needed)
-│   ├── logo.svg                   # Full vector logo with background (when vector source exists)
-│   ├── logo_no_background.svg     # Vector foreground mark without background
-│   ├── 1024.png                   # 1024x1024 logo WITH background
-│   ├── 1024_no_background.png     # 1024x1024 logo WITHOUT background (transparent PNG)
-│   ├── ic_launcher-playstore.png  # 512x512 Play Store / app store icon (with background)
-│   └── Feature Graphic.png        # 1024x500 store hero banner
-├── Screenshots/
-│   ├── Dark/                      # Dark-mode screenshots
-│   └── Light/                     # Light-mode screenshots
-├── Videos/                        # Demo recordings (demo-dark.mp4, demo-light.mp4, desktop/phone variants)
-└── Keystore/                      # keystore_123456.jks (or root keystore_123456.jks if already there)
+├── Builds/                        # latest signed release artifacts (*.apk, *.aab, *.msi, *.zip)
+├── Icons/                         # custom app SVG icons (when applicable)
+├── Logos/                         # no .psd needed
+│   ├── logo.svg                   # vector logo with background (when vector source exists)
+│   ├── logo_no_background.svg     # vector foreground mark
+│   ├── 1024.png                   # 1024x1024 WITH background
+│   ├── 1024_no_background.png     # 1024x1024 transparent
+│   ├── ic_launcher-playstore.png  # 512x512 store icon (with background)
+│   └── Feature Graphic.png        # 1024x500 store banner
+├── Screenshots/Dark/ and Light/
+├── Videos/                        # demo-dark.mp4, demo-light.mp4, desktop/phone variants
+└── Keystore/                      # <release-keystore>.jks (or root <release-keystore>.jks if already there)
 ```
 
-## Logo Generation Rules
+## Logos
 
-1. Derive directly from the app's real source art (`androidCMP/.../ic_launcher_*.xml`, `desktop/.../logo.svg`, `public/icon.svg`, or raster `ic_launcher-playstore.png` + `ic_launcher_foreground.webp`). Never invent or approximate a different logo.
-2. Always export **both** with-background (`1024.png`, `logo.svg`) and transparent without-background (`1024_no_background.png`, `logo_no_background.svg`) variants, plus `ic_launcher-playstore.png` (512×512).
-3. Render SVGs via Playwright Chromium (`channel="chrome"` or `"msedge"`, `omit_background=True` for transparent PNGs) so gradients and strokes are razor-sharp.
+1. Derive from the app's real source art (`androidCMP/.../ic_launcher_*.xml`, `desktop/.../logo.svg`, `public/icon.svg`, or raster `ic_launcher-playstore.png` + `ic_launcher_foreground.webp`). Never invent or approximate a logo.
+2. Export with-background (`1024.png`, `logo.svg`) and transparent (`1024_no_background.png`, `logo_no_background.svg`) variants plus `ic_launcher-playstore.png` (512×512).
+3. Render SVGs with Playwright Chromium (`channel="chrome"` or `"msedge"`, `omit_background=True` for transparent PNGs).
 
-## Feature Graphic Craft (`1024×500`, No PSD)
+## Feature graphic (`1024×500`, no PSD)
 
-Play Store feature graphics must look like featured editorial banners — never flat single-color rectangles or plain icon-on-white clip-art:
+Editorial banner, never a flat rectangle or icon-on-white.
 
-1. **Exact size & crispness:** Render at **2× supersampling** (`viewport=1024×500`, `device_scale_factor=2` → `2048×1000` master), then downsample with Pillow `Image.Resampling.LANCZOS` to exact `1024×500` and apply a gentle optical sharpen (`ImageFilter.UnsharpMask(radius=0.75, percent=65, threshold=2)`). Save as optimized PNG.
-2. **Upright, pixel-aligned device frames (zero CSS rotation/skew):** Keep phone, watch, and desktop frames upright and ~30% larger (bleeding cleanly off the bottom/right edge) so real UI text inside screenshots remains legible at 1024×500.
-3. **Prefer lossless full-res PNG screenshots** from the project repo (`docs/screenshots/`, `docs/store/screenshots/`) over heavily compressed web JPEGs whenever available.
-4. **Composition:**
-   - **Canvas:** Brand-matched dark/tonal gradient with layered radial ambient glows and a subtle masked dot grid.
-   - **Left column:** Real `1024.png` squircle app icon (`74px`) + uppercase category pill, bold `52px` display title, 1–2 line plain-English value prop (`18.5px`), and 3 concise feature pills (`13.5px`). No micro-text below `12px`.
-   - **Right column:** Form-factor-matched showcase using real dark-mode app screenshots:
-     - Phone apps: overlapping upright dual-phone showcase.
-     - Watch apps: dual circular watch bezels with clean crown separation.
-     - Desktop + Phone apps: upright desktop window + overlapping foreground phone frame.
-     - Desktop-only apps / IDE plugins: upright desktop window bleeding cleanly to the right edge.
-5. **Visual check:** Open rendered PNGs with `read_file` to verify zero text clipping, zero overlap, and crisp contrast before finishing.
+1. **Crisp:** render at 2× (`viewport=1024×500`, `device_scale_factor=2` → `2048×1000`), downsample with Pillow `Image.Resampling.LANCZOS` to `1024×500`, sharpen `ImageFilter.UnsharpMask(radius=0.75, percent=65, threshold=2)`, save optimized PNG.
+2. **Frames:** phone/watch/desktop upright (zero CSS rotation/skew), pixel-aligned, ~30% larger, bleeding off the bottom/right edge so screenshot text stays legible.
+3. Prefer lossless full-res PNG screenshots from the repo (`docs/screenshots/`, `docs/store/screenshots/`) over compressed web JPEGs.
+4. **Layout:**
+   - Canvas: brand-matched dark/tonal gradient, layered radial glows, subtle masked dot grid.
+   - Left: real `1024.png` squircle icon (`74px`), uppercase category pill, bold `52px` title, 1–2 line plain value prop (`18.5px`), 3 feature pills (`13.5px`); nothing below `12px`.
+   - Right, real dark-mode screenshots by form factor: phone → overlapping upright dual phones; watch → two circular bezels with clean crown separation; desktop + phone → upright window + overlapping foreground phone; desktop-only / IDE plugin → upright window bleeding off the right edge.
+5. Open the rendered PNG and check: no clipped text, no overlap, crisp contrast.
 
-## When to Sync
+## When to sync
 
-Update the project's Google Drive folder whenever:
-- A new app/UI project is created.
-- A project ships a new logo, major UI refresh, new screenshots/demo videos, or a new signed release build.
-- Never delete existing user files or old `.psd` archives when syncing; overwrite only outdated generated PNGs/banners when refreshing them.
+New project; new logo, major UI refresh, new screenshots/videos, or a new signed release build. Never delete user files or old `.psd` archives; overwrite only outdated generated PNGs/banners.

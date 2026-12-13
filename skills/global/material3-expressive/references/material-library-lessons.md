@@ -1,59 +1,13 @@
-# Material Lessons from the Google Design Library
+> Read when: justifying an M3E choice (expressive vs calm, theming, dark theme, component patterns, motion, award patterns).
 
-Material 3 Expressive rules from the Material articles, research and award write-ups on [design.google/library](https://design.google/library) (crawled 2026-12-07). Each rule cites its source. Broader non-Material lessons live in `ui-design-taste/references/`; the Compose implementation of these rules lives in `material3-expressive-android`. On conflict, `SKILL.md` and the other references in this folder win.
+# Material Lessons (Google Design Library)
+Source: Material articles, research and award write-ups on design.google/library (crawled 2026-12-07). `SKILL.md` wins on conflict.
 
-## 1. What "expressive" means (research-backed)
-
-- Expressive design uses colour, shape, size, motion and containment to make key actions stand out and to group related items. It isn't decoration. ([src 1](https://design.google/library/expressive-material-design-google-research), [src 2](https://design.google/library/design-notes-material-3-expressive-liam-spradlin))
-- Evidence for the dominant-CTA rule in `SKILL.md` §3: a bigger, coloured Send above the keyboard was found up to 4x faster. ([src](https://design.google/library/expressive-material-design-google-research))
-- Larger buttons and high-contrast containment narrow age gaps and help users with motor or visual limits, so exceed minimum target-size and contrast standards rather than just meeting them. ([src](https://design.google/library/expressive-material-design-google-research))
-- Don't break basic patterns: unstructured image grids in place of lists and icon-only actions without labels hurt usability. ([src](https://design.google/library/expressive-material-design-google-research))
-- Expressive can be quiet or loud: offer a basic and an expressive variant and pick per context. Calmer variants suit banking-type apps, and a strong minority of users prefers calm. ([src 1](https://design.google/library/design-notes-material-3-expressive-liam-spradlin), [src 2](https://design.google/library/expressive-material-design-google-research))
-- Choose progress indicators that make waits feel shorter (wavy and determinate where possible). ([src](https://design.google/library/expressive-material-design-google-research))
-- Test designs against emotional attributes (playful, friendly, modern) as well as usability; balance freshness with familiarity. ([src](https://design.google/library/expressive-material-design-google-research))
-
-## 2. Theming, not forking
-
-- Theme Material through its three axes (colour scheme, typography, shapes) and change each axis once; don't fork components. Product systems should specialise a shared parent system. ([src 1](https://design.google/library/making-more-with-material), [src 2](https://design.google/library/adrian-secord-material-engineering-ai))
-- Consistency doesn't mean uniformity: keep values like accessibility and contrast fixed, let colour, shape and type flex per product. ([src 1](https://design.google/library/making-material-you), [src 2](https://design.google/library/matias-duarte-material-design-ux))
-- Let users choose how their app looks (dynamic colour, contrast level, theme); don't assume everyone sees colour the same way. ([src 1](https://design.google/library/making-material-you), [src 2](https://design.google/library/material-design-will-larche-ai), [src 3](https://design.google/library/matias-duarte-material-design-ux))
-- Dynamic colour, user-selected contrast and the HCT colour space keep personalisation accessible. ([src 1](https://design.google/library/material-design-will-larche-ai), [src 2](https://design.google/library/sounds-good))
-- Keep semantic colours (error, success, warning) separate from the dynamic scheme and harmonise them slightly toward the seed so they still read as their meaning (HCT blend). ([src](https://design.google/library/google-home-ux-miche-alvarez))
-- Consistent colour, type and shape theming keeps identity as features grow. ([src 1](https://design.google/library/design-notes-bringing-material-design-life), [src 2](https://design.google/library/material-design-awards-2019))
-- Brand within Material: muted brand steps on supporting containers, the vivid accent only on the FAB or primary CTA, and logos kept off interactive controls. ([src](https://design.google/library/staying-true-to-your-identity-material-branding))
-
-## 3. Dark theme
-
-- Base the dark scheme on dark (house rule: seed-tinted) surface tones, not pure black, so photos pop and eyes rest; show elevation by lighter surface-container tones, not shadows. In glanceable contexts use fewer elevation layers. ([src](https://design.google/library/material-design-dark-theme))
-- Desaturate brand colours on dark surfaces while keeping their character, and avoid pure white small text (halation). ([src](https://design.google/library/material-design-dark-theme))
-- Offer an optional true-black mode for OLED and long sessions, behind a setting. ([src 1](https://design.google/library/material-design-awards-2019), [src 2](https://design.google/library/material-design-awards-2020))
-
-## 4. Components
-
-- FAB: one per screen for the single most important action, sitting on a seam between surfaces at the top of the elevation stack. ([src 1](https://design.google/library/material-fab-bethany-fong), [src 2](https://design.google/library/absolutely-fab-button))
-- Bottom sheets: rounded top corners plus a drag handle signal that they can be dragged up. ([src](https://design.google/library/material-design-awards-2019))
-- Navigation bar: 3–5 destinations with icon plus label; show the active item with several cues at once (outline-to-filled icon, larger label, colour). ([src 1](https://design.google/library/google-lookout-design-accessibility), [src 2](https://design.google/library/material-design-awards-2019))
-- Lists: replace dividers with spacing and grouped containers; switch to grids or list-detail on expanded widths. ([src 1](https://design.google/library/evernote-ideas-action), [src 2](https://design.google/library/material-design-awards-2015))
-- Embed data in controls (e.g. a price bar graph inside a date picker). ([src](https://design.google/library/material-design-awards-2017))
-- Make frequent tasks pleasant, not just functional; that's where Material's craft matters most. ([src](https://design.google/library/rich-fulcher-material-ux-system))
-
-## 5. Motion
-
-- Justify each animation by its effect (orientation, feedback, comprehension), show it with real product examples, and involve engineers early because motion is hard to retrofit. ([src](https://design.google/library/material-design-motion-sharon-harris))
-- Animate key numbers and graphs when values change, and colour full surfaces for state changes. ([src](https://design.google/library/robinhood-investing-material))
-- Load skeleton or layout first, then content; keep the showiest transitions for core actions. ([src](https://design.google/library/material-design-awards-2015))
-- Components lift and settle in z-space on touch to show elevation and feedback. ([src](https://design.google/library/material-fab-bethany-fong))
-
-## 6. Sound and haptics
-
-- Give animated collisions imaginary weight and texture through matching haptic primitives (the haptic mapping itself is in `SKILL.md` §5). ([src](https://design.google/library/ux-sound-haptic-material-design))
-- Make sound cues learnable (shared motif, distinct meanings) and use progressive cues for accessibility. ([src](https://design.google/library/ux-sound-haptic-material-design))
-
-## 7. Award-winner patterns worth copying
-
-- Typography-forward content apps: a mono accent font plus user-adjustable type size keeps focus on the task, and the type scale holds up across many languages (one winner shipped 19). ([src](https://design.google/library/material-design-awards-2019))
-- Playful colours are fine when every pairing meets contrast; choreograph entry, raise the active carousel item in elevation and make state changes clear. ([src](https://design.google/library/material-design-awards-2019))
-- Teaching apps: step-by-step tracing with small animations and haptics that confirm correct technique. ([src](https://design.google/library/material-design-awards-2019))
-- Subtle read-state colour shifts, shared artwork transitions and phone-list to tablet-grid reflow. ([src](https://design.google/library/material-design-awards-2015))
-- Subtle brand infusion (a gradient on the primary action) beats tinting everything. ([src](https://design.google/library/material-design-awards-2016))
-- Neon brand palettes need algorithmic contrast checks across every tone. ([src](https://design.google/library/material-design-awards-2018))
+- **Expressive = function:** colour, shape, size, motion and containment highlight key actions and group items. Evidence for one dominant CTA: a bigger coloured Send above the keyboard was up to 4x faster. Larger buttons and high-contrast containment narrow age/motor/vision gaps: exceed target-size and contrast minimums.
+- Don't break basic patterns (unstructured image grids for lists, unlabeled icon-only actions). Offer basic and expressive variants per context; calm suits banking-type apps. Prefer wavy/determinate progress (waits feel shorter). Test emotional attributes (playful, friendly, modern) alongside usability.
+- **Theming, not forking:** theme colour, type and shape once each; product systems specialise a shared parent. Keep accessibility/contrast fixed, let colour/shape/type flex. Let users choose dynamic colour, contrast level, theme (HCT keeps it accessible). Brand: muted steps on supporting containers, vivid accent only on FAB/primary CTA, logos off controls.
+- **Dark theme:** seed-tinted surfaces (not black) so photos pop; elevation by lighter container tones, fewer layers in glanceable contexts; desaturate brand colours; no pure white small text; optional true-black OLED mode behind a setting.
+- **Components:** one FAB per screen on a surface seam at the top of the elevation stack; bottom sheets get rounded top corners + drag handle; nav bar 3–5 destinations with icon + label, active item via several cues (outline-to-filled icon, larger label, colour); lists use spacing/grouped containers, grids or list-detail when expanded; embed data in controls; polish frequent tasks most.
+- **Motion:** justify each animation (orientation, feedback, comprehension) and involve engineers early; animate key numbers/graphs; colour full surfaces for state; skeleton first; showiest transitions for core actions; components lift and settle in z on touch.
+- **Sound/haptics:** give collisions weight via matching haptic primitives (mapping in `SKILL.md` §3); learnable sound motifs; progressive cues for accessibility.
+- **Award patterns:** mono accent + user-adjustable type size (scale held across 19 languages); playful colours only when every pairing passes contrast; raise the active carousel item; step-by-step tracing with haptic confirmation; subtle read-state shifts, shared artwork transitions, phone list -> tablet grid; subtle brand gradient on the primary action beats tinting everything.
