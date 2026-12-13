@@ -158,7 +158,7 @@ function jevLog(res) {
 
 // One line per Gemini Decisions call in ~/.config/google/decisions-usage.log.
 function geminiLog(res) {
-  const tok = /"inputTokenCount"\s*:\s*(\d+)/.exec(res)?.[1] || "?";
+  const tok = /"(?:total_input_tokens|inputTokenCount)"\s*:\s*(\d+)/.exec(res)?.[1] || "?";
   const f = path.join(HOME, ".config", "google", "decisions-usage.log");
   const t = new Date().toISOString().replace("T", " ").slice(0, 19);
   try {

@@ -146,7 +146,8 @@ _gemini_post() {
 
 _gemini_log() {
   local t
-  t=$(printf '%s' "$1" | sed -n 's/.*"inputTokenCount"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+  t=$(printf '%s' "$1" | sed -n 's/.*"total_input_tokens"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+  [ -z "$t" ] && t=$(printf '%s' "$1" | sed -n 's/.*"inputTokenCount"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
   mkdir -p "${HOME}/.config/google" 2>/dev/null \
     && printf '%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${t:-?}" "${LOCAL_MODEL_CALLER:-hook}" \
       >>"${HOME}/.config/google/decisions-usage.log" 2>/dev/null
