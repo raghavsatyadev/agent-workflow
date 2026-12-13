@@ -69,6 +69,11 @@ for d in "$REPO"/skills/global/*/; do
   done
 done
 link_dir "$REPO/third-party/prompt-cache-control" "$HOME/.claude/skills/prompt-cache-control"
+if [ -f "$HOME/.cua-driver/skills/cua-driver/SKILL.md" ]; then
+  for t in "${skill_roots[@]}"; do
+    link_dir "$HOME/.cua-driver/skills/cua-driver" "$t/cua-driver"
+  done
+fi
 
 # Prune dead links (including legacy ~/.gemini/antigravity/skills) and move stale per-project copies out of global Antigravity skills.
 for t in "${skill_roots[@]}" "$HOME/.gemini/antigravity/skills"; do
