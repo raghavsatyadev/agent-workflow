@@ -15,17 +15,17 @@ Pick the template by who reads the repo first:
 1. **Centered Hero:** App icon (`width="96"` or `"112"`, optional) + `# AppName` + **1-sentence plain-English pitch** (what job it does + key constraint like offline/local) + 3-4 flat-square badges max (Release, Platforms, License; no teal `#0f766e` + neon-purple `#7c3aed` cliché pair, use botanical green `#1b6b46`, royal indigo `#3b4cca`, warm amber `#d97706`) + direct `Download` link.
 2. **Uniform Screenshot Strip:** Right below the hero so visitors see the real UI within 3 seconds.
 3. **What It Does:** Short, concrete facts (formats supported, how it works, honest non-goals). No emoji-stuffed marketing cards (`✨`, `🚀`, `🧠`, `⚡`) and no adjective fluff.
-4. **Install / How to Use:** Plain numbered steps telling non-developers **which exact file to download** (e.g. *"`arm64-v8a.apk` for almost all modern phones"*, *"`Windows .msi`"*). Explain any technical step (like USB/Wireless debugging) in simple everyday words.
+4. **Install / How to Use:** Plain numbered steps telling non-developers **which exact file to download** (e.g. *"`arm64-v8a.apk` for almost all modern phones"*, *"`Windows .msi`"*). Explain any technical step (like USB/Wireless debugging) in simple everyday words. If the app also has a desktop server, companion setup, local Ollama/MCP wiring, or browser extension, include a copy-pasteable **Install with an AI agent** `text` prompt right in `## Install`.
 5. **Privacy & Permissions (when relevant):** One blunt sentence on network/telemetry, plus 1 plain line per permission (*"Accessibility: reads the text box you tap so it can suggest fixes"*).
-6. **For Developers (`<details>`):** Collapse Gradle/build commands, module layout, and `docs/agent-settings.md` inside `<details><summary>Build from source &amp; developer notes</summary>` near the bottom so normal users aren't hit with shell commands.
+6. **For Developers (`<details>`):** Collapse build-from-source commands, module layout, and `docs/agent-settings.md` inside `<details><summary>Build from source &amp; developer notes</summary>` near the bottom so normal users aren't hit with shell commands. Keep only the single-shot build command (no test/CI/lint commands in the copy box).
 7. **Credits, Support & License.**
 
-### B. Developer Tool / CLI / Plugin / Library
+### B. Developer Tool / CLI / Server / Plugin / Library
 1. **Title + 1-sentence pitch** + 2-3 badges (Marketplace/Release, Platforms, License).
-2. **Screenshot / Demo or 5-line Quick Install** right at the top.
-3. **Commands / What's Included** (scannable table or tight list).
-4. **Setup & Usage** -> **Development** -> **Credits, Support & License**.
-5. **Agent install prompt (setup/tooling repos with install scripts):** Put a copy-pasteable prompt in a fenced `text` block right in `## Install`, above the manual commands. It tells the user's agent to run a local security review of the repo first and to get the user's approval before running any installer script.
+2. **Screenshot / Demo or Install** right at the top.
+3. **Install with an AI agent (recommended):** Put a copy-pasteable prompt in a fenced `text` block right in `## Install`, above the manual install block. It tells the user's agent to clone and run a local security review of the repo first, report what it will change, and get the user's explicit approval before running any script, installer, or build command.
+4. **Manual install (single-shot command box):** Do not include unnecessary commands (CLI helper cheat sheets, test/lint scripts, or repeated variants) in the README. When manual CLI steps are still needed, combine them into **one** single-shot copyable command block (`&&` in bash, `;` in PowerShell) that runs end-to-end when copied. Mention optional flags or teardown commands in plain prose or collapsed `<details>`, never as extra lines inside the copy box.
+5. **What's Included / Usage** -> **Credits, Support & License**.
 
 ---
 

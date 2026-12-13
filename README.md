@@ -65,15 +65,11 @@ Help me install agent-workflow on this machine: https://github.com/raghavsatyade
 ### Manual install
 
 ```bash
-git clone https://github.com/raghavsatyadev/agent-workflow.git
-cd agent-workflow
-bash install.sh             # full setup (macOS, Linux, Windows Git Bash); safe to re-run after every pull
-bash install.sh --no-tools  # skill/plugin links and config only
-bash install.sh --config    # also replace differing global CLAUDE.md / GEMINI.md (keeps backup)
+git clone https://github.com/raghavsatyadev/agent-workflow.git && cd agent-workflow && bash install.sh
 ```
 
-- **macOS & Linux:** works with stock macOS `/bin/bash` (3.2) and standard Linux `bash` plus Node.js 18+.
-- **Windows:** turn on **Developer Mode** (`ms-settings:developers`) and run from Git Bash (`"C:/Program Files/Git/bin/bash.exe" install.sh`), not WSL `bash`. That creates native file and folder symlinks without copies or admin prompts.
+- **macOS & Linux:** works with stock macOS `/bin/bash` (3.2) and standard Linux `bash` plus Node.js 18+. Safe to re-run `bash install.sh` after every pull (pass `--no-tools` for links and config only, or `--config` to replace differing global `CLAUDE.md` / `GEMINI.md` while keeping a backup).
+- **Windows:** turn on **Developer Mode** (`ms-settings:developers`) and run the command above in Git Bash (`"C:/Program Files/Git/bin/bash.exe"`), not WSL `bash`. That creates native file and folder symlinks without copies or admin prompts.
 - Restart Claude Code, Antigravity, and T3 Code afterwards.
 
 ## Settings Console
