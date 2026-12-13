@@ -24,7 +24,7 @@ Pick the template by who reads the repo first:
 1. **Title + 1-sentence pitch** + 2-3 badges (Marketplace/Release, Platforms, License).
 2. **Screenshot / Demo or Install** right at the top.
 3. **Install with an AI agent (recommended):** Put a copy-pasteable prompt in a fenced `text` block right in `## Install`, above the manual install block. It tells the user's agent to clone and run a local security review of the repo first, report what it will change, and get the user's explicit approval before running any script, installer, or build command.
-4. **Manual install (single-shot command box):** Do not include unnecessary commands (CLI helper cheat sheets, test/lint scripts, or repeated variants) in the README. When manual CLI steps are still needed, combine them into **one** single-shot copyable command block (`&&` in bash, `;` in PowerShell) that runs end-to-end when copied. Mention optional flags or teardown commands in plain prose or collapsed `<details>`, never as extra lines inside the copy box.
+4. **Manual install (multiline single-shot command box):** Do not include unnecessary commands (CLI helper cheat sheets, test/lint scripts, or repeated variants) in the README. When manual CLI steps are still needed, combine them into **one** readable multiline copyable command block (one command per line, not cramped onto a single `;` / `&&` line) that runs end-to-end when copied. Mention optional flags or teardown commands in plain prose or collapsed `<details>`, never as extra conflicting lines inside the copy box.
 5. **What's Included / Usage** -> **Credits, Support & License**.
 
 ---
