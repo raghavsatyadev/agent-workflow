@@ -17,7 +17,7 @@ Each app/UI project keeps `<ArchiveRoot>\<Project>\` (resolve `<ArchiveRoot>` fr
 │   ├── 1024.png                   # 1024x1024 WITH background
 │   ├── 1024_no_background.png     # 1024x1024 transparent
 │   ├── ic_launcher-playstore.png  # 512x512 store icon (with background)
-│   └── Feature Graphic.png        # 1024x500 store banner
+│   └── Feature_Graphic.png        # 1024x500 store banner
 ├── Screenshots/Dark/ and Light/
 ├── Videos/                        # demo-dark.mp4, demo-light.mp4, desktop/phone variants
 └── Keystore/                      # <release-keystore>.jks (or root <release-keystore>.jks if already there)
