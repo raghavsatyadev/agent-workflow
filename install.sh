@@ -66,14 +66,6 @@ HAS_CUA=0
 for d in "$REPO"/skills/global/*/; do
   [ -f "$d/SKILL.md" ] || continue
   s="$(basename "$d")"
-  # computer-control is only an alias for cua-driver: skip it when the real skill is installed,
-  # so agents don't load two near-identical descriptions every turn.
-  if [ "$s" = computer-control ] && [ "$HAS_CUA" = 1 ]; then
-    for t in "${skill_roots[@]}"; do
-      if [ -L "$t/computer-control" ]; then unlink_entry "$t/computer-control"; fi
-    done
-    continue
-  fi
   count=$((count + 1))
   for t in "${skill_roots[@]}"; do
     link_dir "${d%/}" "$t/$s"
