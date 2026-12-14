@@ -7,7 +7,7 @@ description: "Compose/CMP Material 3 Expressive: MaterialExpressiveTheme, Materi
 
 Pair with global `material3-expressive` (M3E shape/motion/components) and `ui-design-taste` (brief, OKLCH, type axes, layout, critique): they say *what*, this says *which Compose API* plus Android pitfalls. Snippets and API tables: [references/compose-implementation.md](references/compose-implementation.md). Splash: [references/splash-avd.md](references/splash-avd.md).
 
-Reference helpers (`AppMotion`, `animationsEnabled()`, `StaggeredEntrance`, `DriftingShape`, `sharedContainer`, `liquidRipple`, `ThemeReveal`, `CelebrationOverlay`): [SimpleCricketUmpireScorer](https://github.com/raghavsatyadev/SimpleCricketUmpireScorer/tree/migration-cmp) `composeApp/.../support/theme/` + `support/components/`. App tokens: `.agents/rules/project.md`.
+Shared helpers (`AppMotion`, `animationsEnabled()`, `StaggeredEntrance`, `DriftingShape`, `sharedContainer`, `liquidRipple`, `ThemeReveal`, `ExpressiveThemeToggleButton`, `ExpressiveThemeSwitchRow`, `CelebrationOverlay`, `withContrastFloor`, `flexFontFamily`): consume from [AppKit](https://github.com/raghavsatyadev/AppKit) (`com.github.raghavsatyadev.AppKit:<module>`) instead of copying per app. App tokens: `.agents/rules/project.md`.
 
 ## 1. Theme (`commonMain`)
 - `AppTheme` (`.../support/theme/Theme.kt`) wraps `MaterialExpressiveTheme(colorScheme, typography, shapes, motionScheme = MotionScheme.expressive())` with `@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)`; platform source sets only supply dynamic colour / system bars.
@@ -19,7 +19,7 @@ Reference helpers (`AppMotion`, `animationsEnabled()`, `StaggeredEntrance`, `Dri
 - Semantic families in typed `ExtendedColors` (`LocalExtendedColors`); screens read `MaterialTheme.colorScheme` + `ExtendedColors` only, never `Color(0x…)`. Harmonise error/success/warning toward the seed (MaterialKolor or HCT blend).
 
 ## 2. Typography
-- Bundle `gflex_variable.ttf` in `commonMain/composeResources/font/` (never `FontFamily.Default`, static `Montserrat`/`Poppins`). `FontVariation.Settings(weight, width, opticalSizing, grade, Setting("ROND", …))`, never `scaleX`.
+- Use `AppKit` `:theme-ui` (`flexFontFamily` / `expressiveTypography`, which ships `gflex_variable.ttf` once in shared compose resources — never duplicate the 4 MB TTF per repo, never `FontFamily.Default`, static `Montserrat`/`Poppins`). `FontVariation.Settings(weight, width, opticalSizing, grade, Setting("ROND", …))`, never `scaleX`.
 - Dark: `FontVariation.grade(if (isDark) -25 else 0)` on body/label. `TextStyle(fontFeatureSettings = "tnum")` on `display*`, `headline*`, `titleLarge`, `labelLarge` + `MonoNumerals` (`Google Sans Code` / `Geist Mono`).
 
 ## 3. Shapes, Components & Layout Traps

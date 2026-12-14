@@ -9,6 +9,7 @@ The new theme appears inside a soft-edged circle growing from the centre of the 
 
 ## Spec (all platforms)
 
+- **Dark / Light only (no "Follow System"):** Offer Light and Dark explicitly (default `DARK` on first launch; coerce any legacy stored `"SYSTEM"` / `"follow_system"` / `"auto"` value safely to `DARK` on read). Do not attach live `prefers-color-scheme` JS listeners or `isSystemInDarkTheme()` defaults.
 - **Edge:** `36px` (Web) / `36dp` (Compose) blurred radial seam; never a sharp `clip-path` / `clipPath`.
 - **Radius `R`:** `hypot(max(cx, width - cx), max(cy, height - cy)) + feather` (band clears the farthest corner).
 - **Curve (`1000 ms`, fractions of `R`):**
@@ -29,7 +30,7 @@ The new theme appears inside a soft-edged circle growing from the centre of the 
 
 ## Compose (Android / Desktop / CMP)
 
-- One reusable `ThemeReveal.kt`: `ThemeRevealHost(themeKey)` at app root (inside the theme), `LocalThemeReveal`, `rememberThemeRevealTrigger()` on each theme button.
+- **Use `AppKit` (`com.github.raghavsatyadev.AppKit`)** instead of copying `ThemeReveal.kt` per repo: `:theme-reveal` (pure `compose.foundation`/`compose.ui`, zero Material3 — works on Wear OS too) provides `AppThemeMode`, `ThemeRevealHost(themeKey)`, `LocalThemeReveal`, `rememberThemeRevealTrigger()`, and `SystemBarsFollow`; `:theme-ui` adds `ExpressiveThemeToggleButton` (home top-right) and `ExpressiveThemeSwitchRow` (Settings), both wired to circular reveal from the control's window centre.
 - **Record on demand only:** `layer.record { drawContent() }` only when capturing a switch, never every frame (freezes Compose Desktop redraws/tickers).
 - Capture `layer.toImageBitmap()`, switch theme, wait `snapshotFlow { themeKey() }.first { it != before }` (1 s timeout), animate `progress` `0f → 1f` with `keyframes { durationMillis = 1000; 0.10f at 300 using EaseOutSine; 0.08f at 550 using EaseInOutSine; 1f at 1000 using EaseInOutSine }`.
 - Draw the old-theme bitmap in `withSaveLayer`, punch the circle with `Brush.radialGradient(..., blendMode = BlendMode.DstOut)`: `r <= featherPx` → centre alpha `r / featherPx` (no initial pop); `r > featherPx` → solid black to `(r - featherPx) / r`, transparent at `1f`.
