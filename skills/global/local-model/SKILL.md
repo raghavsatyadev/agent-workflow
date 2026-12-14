@@ -5,9 +5,9 @@ description: "Ask a local model instead of reading long output or guessing files
 
 # Local model: cheap verdicts instead of long reads
 
-Shell commands in `~/.local-model/` (run with bash; same in Claude Code, Antigravity, Gemini CLI).
+Shell commands in `~/.local-model/` (run with bash; same across Claude Code, Antigravity, `agy` CLI, and T3 Code).
 
-- **Start:** the `agent-workflow` plugin runs `lm-on` at `SessionStart` (Claude Code, Antigravity, T3 Antigravity). Without hooks (plain Gemini CLI) run `bash ~/.local-model/lm-on` first; it returns at once and warms Ollama + the `jgl` proxy in the background.
+- **Start:** the `agent-workflow` plugin runs `lm-on` at `SessionStart` (Claude Code, Antigravity, `agy` CLI, T3 Code). Without hooks, run `bash ~/.local-model/lm-on` first; it returns at once and warms Ollama + the `jgl` proxy in the background.
 - **Stop / global toggle:** `lm-off --own` frees this session's VRAM (Claude Code runs it at `SessionEnd`; Ollama `keep_alive` unloads after 10m idle). `lm-off --disable` turns off `lm-on` and every local-model hook in all sessions and repos (writes `~/.local-model/disabled`, unloads `nimble`); `--disable-all` also unloads every Ollama model. `lm-on --enable` re-enables and warms up; `lm-on --status` prints state.
 
 ## When

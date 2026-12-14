@@ -9,7 +9,7 @@ Three strict phases: **build everything** → **install everywhere** → **verif
 
 ## Scope
 
-- Target apps: those the user names (or the current repo); for "all", the target project(s) the workspace lists as buildable.
+- Target apps: those the user names (or the current repo); for "all" or multi-project runs, read `Important Projects.txt` in the workspace root (walk up to the parent workspace folder if running inside a sub-repo) and target only the buildable apps listed there.
 - Read workspace and project `AGENTS.md` / `agent-kit.env` for device serials and rules (wireless mDNS, MIUI/HyperOS, secure lock screens), paths to `miui-install.sh` and `release-smoke.sh` (under `agent-workflow/skills/android/android-device-test/scripts/` or `.agents/skills/android-device-test/scripts/`), and any release export folder.
 
 ## Phase 1: build all artifacts (no installs yet)

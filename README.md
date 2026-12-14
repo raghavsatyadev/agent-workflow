@@ -39,9 +39,10 @@ Help me install agent-workflow on this machine: https://github.com/raghavsatyade
 
 5. Verify the installation across every coding agent installed on this machine:
    - Global skills and rules: check that symlinks in ~/.agents/skills, ~/.claude/skills
-     (used by Claude Code and T3 Code Claude), ~/.gemini/skills, ~/.gemini/config/skills
-     (Antigravity), and any T3 Code Antigravity providers/antigravity/*/config/skills folders
-     point into the clone, along with ~/.claude/CLAUDE.md imports and ~/.gemini/GEMINI.md.
+     (used by Claude Code and T3 Code Claude), ~/.gemini/antigravity-cli/skills (agy CLI),
+     ~/.gemini/config/skills (Antigravity), ~/.gemini/skills, and any T3 Code Antigravity
+     providers/antigravity/*/{config,antigravity-cli}/skills folders point into the clone,
+     along with ~/.claude/CLAUDE.md imports and ~/.gemini/GEMINI.md.
    - Unified plugin and hooks: check that agent-workflow@agent-workflow is enabled in
      ~/.claude/settings.json with shims in ~/.plan-keeper, ~/.local-model, and
      ~/.agent-workflow (for Claude Code and T3 Code Claude), and that plugins/agent-workflow
@@ -49,10 +50,10 @@ Help me install agent-workflow on this machine: https://github.com/raghavsatyade
      providers/antigravity/*/config/plugins/agent-workflow folders. Smoke-test the
      SessionStart hooks (plan-hook.sh, agy-plan-hook.mjs, agy-local-model-hook.mjs,
      start-services.mjs) to confirm they exit cleanly on this OS.
-   - Tell me to restart Claude Code, Antigravity, and T3 Code so they load the changes.
+   - Tell me to restart Claude Code, Antigravity / agy CLI, and T3 Code so they load the changes.
    - Offer to open the settings console with: node ~/.agent-workflow/server.mjs --open
-     Before opening it, tell me that it binds to 0.0.0.0:47831 (reachable from devices on my
-     local network, restricted to loopback and private LAN addresses).
+     Before opening it, tell me that it binds to 127.0.0.1:47831 by default (loopback-only;
+     pass --lan to expose it on the local network behind a session token).
 
 6. If you find any bugs, OS/shell compatibility gaps, or setup issues on my platform during
    review, installation, or verification: explain the issue (and your proposed fix) to me and
@@ -97,7 +98,7 @@ Run `node ~/.agent-workflow/server.mjs --open` to configure interactive Plan, Im
 
 | Folder | What is inside | Where it links |
 | --- | --- | --- |
-| [`skills/`](skills/README.md) | `global/` (`ats`, `build-install`, `circular-theme-reveal`, `computer-control` (cua-driver alias), `cross-delegate`, `gdrive-project-assets`, `headless-emulator`, `local-model`, `material3-expressive`, `readme-craft`, `ui-design-taste`, `web-review`, `web-visual-qa`) and `android/` (Android and Compose Multiplatform project kit, incl. `material3-expressive-android`) | `global/` links into `~/.agents/skills`, `~/.claude/skills` (Claude Code and T3 Code Claude), `~/.gemini/skills`, `~/.gemini/config/skills`, and T3 Code Antigravity `config/skills` dirs. `android/` links per project via `scripts/link-project.sh --profile android` |
+| [`skills/`](skills/README.md) | `global/` (`ats`, `build-install`, `circular-theme-reveal`, `computer-control` (cua-driver alias), `cross-delegate`, `gdrive-project-assets`, `headless-emulator`, `local-model`, `material3-expressive`, `readme-craft`, `ui-design-taste`, `web-review`, `web-visual-qa`) and `android/` (Android and Compose Multiplatform project kit, incl. `material3-expressive-android`) | `global/` links into `~/.agents/skills`, `~/.claude/skills` (Claude Code and T3 Code Claude), `~/.gemini/antigravity-cli/skills` (`agy` CLI), `~/.gemini/config/skills` (Antigravity), `~/.gemini/skills`, and T3 Code Antigravity skill dirs. `android/` links per project via `scripts/link-project.sh --profile android` |
 | [`rules/`](rules/README.md) | Shared Android and Compose Multiplatform rules (`build-and-format`, `branch-pr-policy`, `android-ui-automation`, `artemis-mobile-testing`, `parallel-agents`, `android-cli-skills`) | Linked per project alongside `skills/android`; non-Android projects get only `branch-pr-policy` and `parallel-agents` |
 | [`plugins/`](plugins/README.md) | Unified [`agent-workflow`](plugins/agent-workflow/) plugin combining Cross-Delegate, Plan-Keeper, local-model hooks, and `SessionStart` service auto-start (`start-services.mjs`) | Claude Code local marketplace `agent-workflow@agent-workflow` (Claude Code and T3 Code Claude) and symlinks in `~/.gemini/config/plugins/agent-workflow` plus T3 Code Antigravity `config/plugins/agent-workflow` |
 | [`config/`](config/README.md) | Shared `global-rules.md`, Claude settings, global git ignore | `~/.gemini/GEMINI.md`, `~/.claude/CLAUDE.md`, `~/.claude/settings.json`, git `core.excludesFile` |

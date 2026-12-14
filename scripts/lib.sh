@@ -57,9 +57,9 @@ process.stdout.write(r || ".");
   realpath --relative-to="$1" "$2"
 }
 
-# Discover T3 Code Antigravity provider config dirs across Windows, macOS, and Linux.
-t3_antigravity_configs() {
-  local base cfg
+# Enumerate T3 Code userdata bases across Windows, macOS, and Linux.
+t3_userdata_bases() {
+  local base
   for base in \
     "$HOME/.t3/userdata" \
     "$HOME/.t3" \
@@ -77,11 +77,49 @@ t3_antigravity_configs() {
     "${XDG_DATA_HOME:-$HOME/.local/share}/t3-code" \
     "${APPDATA:-}/T3 Code/userdata" \
     "${LOCALAPPDATA:-}/T3 Code/userdata"; do
-    [ -n "$base" ] && [ -d "$base/providers/antigravity" ] || continue
-    for cfg in "$base"/providers/antigravity/*/config; do
-      [ -d "$cfg" ] && printf '%s\n' "$cfg"
-    done
+    [ -n "$base" ] && [ -d "$base/providers" ] && printf '%s\n' "$base"
   done
+}
+
+# Discover T3 Code Antigravity provider instance homes (each contains config/, antigravity-cli/, GEMINI.md).
+t3_antigravity_homes() {
+  local base inst
+  while IFS= read -r base; do
+    [ -d "$base/providers/antigravity" ] || continue
+    for inst in "$base"/providers/antigravity/*; do
+      [ -d "$inst" ] && printf '%s\n' "$inst"
+    done
+  done <<EOF
+$(t3_userdata_bases)
+EOF
+}
+
+# Discover T3 Code Antigravity provider config dirs across Windows, macOS, and Linux.
+t3_antigravity_configs() {
+  local inst
+  while IFS= read -r inst; do
+    [ -d "$inst/config" ] && printf '%s\n' "$inst/config"
+  done <<EOF
+$(t3_antigravity_homes)
+EOF
+}
+
+# Discover isolated T3 Code Claude provider homes if present (by default T3 Claude shares ~/.claude).
+t3_claude_homes() {
+  local base dir inst
+  while IFS= read -r base; do
+    for dir in "$base"/providers/claude "$base"/providers/claudeAgent; do
+      [ -d "$dir" ] || continue
+      for inst in "$dir"/*; do
+        [ -d "$inst" ] || continue
+        if [ -d "$inst/.claude" ]; then printf '%s\n' "$inst/.claude"
+        elif [ -d "$inst/skills" ] || [ -f "$inst/settings.json" ]; then printf '%s\n' "$inst"
+        fi
+      done
+    done
+  done <<EOF
+$(t3_userdata_bases)
+EOF
 }
 
 # aw_worktree_guard <repo>: refuse to write global links from a linked git worktree of agent-workflow

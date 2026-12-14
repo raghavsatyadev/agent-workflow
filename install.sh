@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Installs agent-workflow on this PC for both Claude Code and Gemini / Antigravity.
+# Installs agent-workflow on this PC for Claude Code, Antigravity (IDE & agy CLI), and T3 Code (Claude & Antigravity).
 # Safe to re-run after every pull. Main copy stays in this repo; everything else is symlinked.
 #
-#   skills/global/*                 symlinked into ~/.agents/skills, ~/.claude/skills (non-plugin),
-#                                   ~/.gemini/skills (Gemini CLI), ~/.gemini/config/skills (Antigravity),
-#                                   and T3 Code Antigravity provider dirs
-#                                   (~/.t3/userdata/providers/antigravity/*/config/skills) when present
-#   third-party/prompt-cache-control symlinked into ~/.claude/skills (Claude Code mod)
+#   skills/global/*                 symlinked into ~/.agents/skills, ~/.claude/skills (Claude Code & T3 Claude),
+#                                   ~/.gemini/antigravity-cli/skills (agy CLI), ~/.gemini/config/skills (Antigravity),
+#                                   ~/.gemini/skills, and T3 Code provider skill dirs when present
+#   third-party/prompt-cache-control symlinked into ~/.claude/skills (Claude Code & T3 Claude mod)
 #   skills/global/*/install.sh      tool shims in ~/.local-model, ~/.headless-emu, ~/.agent-workflow
-#   plugins/agent-workflow          unified Claude Code plugin "agent-workflow@agent-workflow" + Antigravity symlinks
-#                                   ~/.gemini/config/plugins/agent-workflow and T3 Code Antigravity provider dirs
+#   plugins/agent-workflow          unified Claude Code plugin "agent-workflow@agent-workflow" (Claude Code & T3 Claude)
+#                                   + Antigravity symlinks in ~/.gemini/config/plugins/agent-workflow and T3 Code
 #                                   (~/.t3/userdata/providers/antigravity/*/config/plugins/agent-workflow) when present
-#   config/global-rules.md          symlinked to ~/.gemini/GEMINI.md; @imported by ~/.claude/CLAUDE.md (+ config/claude/CLAUDE.md)
+#   config/global-rules.md          symlinked to ~/.gemini/GEMINI.md (+ synced to T3 Antigravity GEMINI.md);
+#                                   @imported by ~/.claude/CLAUDE.md (+ config/claude/CLAUDE.md)
 #   config/claude/settings.base.json merged into ~/.claude/settings.json (your values win)
 #   config/git/ignore               git core.excludesFile (plans, hook state)
 #
@@ -39,26 +39,38 @@ BACKUP="$HOME/.agents/backup-$(date +%Y-%m-%d)"
 export REPO BACKUP FORCE_CONFIG
 
 echo "Skills"
+add_unique_root() {
+  local cand="$1" cand_c r r_c
+  [ -n "$cand" ] || return 0
+  cand_c="$(canon_path "$cand" 2>/dev/null || true)"
+  [ -n "$cand_c" ] || return 0
+  for r in "${skill_roots[@]}"; do
+    r_c="$(canon_path "$r" 2>/dev/null || true)"
+    [ -n "$r_c" ] && [ "$cand_c" = "$r_c" ] && return 0
+  done
+  skill_roots+=("$cand")
+}
+
 skill_roots=(
   "$HOME/.agents/skills"
   "$HOME/.claude/skills"
-  "$HOME/.gemini/skills"
+  "$HOME/.gemini/antigravity-cli/skills"
   "$HOME/.gemini/config/skills"
+  "$HOME/.gemini/skills"
 )
-# T3 Code Antigravity provider homes (Windows/macOS/Linux): add each config/skills dir unless it resolves to an existing root.
-while IFS= read -r t3_cfg; do
-  [ -n "$t3_cfg" ] || continue
-  t3="$t3_cfg/skills"
-  t3_c="$(canon_path "$t3" 2>/dev/null || true)"
-  [ -n "$t3_c" ] || continue
-  dup=0
-  for r in "${skill_roots[@]}"; do
-    r_c="$(canon_path "$r" 2>/dev/null || true)"
-    [ -n "$r_c" ] && [ "$t3_c" = "$r_c" ] && dup=1
-  done
-  [ "$dup" = 1 ] || skill_roots+=("$t3")
+# T3 Code Antigravity (config/skills + antigravity-cli/skills) & isolated T3 Claude provider homes:
+while IFS= read -r t3_ag; do
+  [ -n "$t3_ag" ] || continue
+  [ -d "$t3_ag/config" ] && add_unique_root "$t3_ag/config/skills"
+  [ -d "$t3_ag/antigravity-cli" ] && add_unique_root "$t3_ag/antigravity-cli/skills"
 done <<EOF
-$(t3_antigravity_configs)
+$(t3_antigravity_homes)
+EOF
+while IFS= read -r t3_cl; do
+  [ -n "$t3_cl" ] || continue
+  add_unique_root "$t3_cl/skills"
+done <<EOF
+$(t3_claude_homes)
 EOF
 count=0
 HAS_CUA=0
@@ -83,12 +95,27 @@ for t in "${skill_roots[@]}" "$HOME/.gemini/antigravity/skills"; do
   prune_dead_links "$t"
 done
 for project_only in cmp-best-practices material3-expressive-android; do
-  stale="$HOME/.gemini/config/skills/$project_only"
-  if [ -d "$stale" ] && [ ! -L "$stale" ]; then
-    backup_entry "$stale" "gemini-config-skills"
-    echo "  moved stale global copy $project_only to backup (belongs per project)"
-  fi
+  for gdir in "$HOME/.gemini/config/skills" "$HOME/.gemini/antigravity-cli/skills"; do
+    stale="$gdir/$project_only"
+    if [ -d "$stale" ] && [ ! -L "$stale" ]; then
+      backup_entry "$stale" "gemini-skills"
+      echo "  moved stale global copy $project_only to backup (belongs per project)"
+    fi
+  done
 done
+# Move duplicate real copies of on-demand Android CLI skills out of global agy CLI skills when archived in ~/.android-skills-ondemand.
+if [ -d "$HOME/.android-skills-ondemand" ] && [ -d "$HOME/.gemini/antigravity-cli/skills" ]; then
+  for od_skill in "$HOME/.android-skills-ondemand"/*/; do
+    [ -d "$od_skill" ] || continue
+    od_name="$(basename "$od_skill")"
+    [ "$od_name" = "android-cli" ] && continue
+    stale="$HOME/.gemini/antigravity-cli/skills/$od_name"
+    if [ -d "$stale" ] && [ ! -L "$stale" ]; then
+      backup_entry "$stale" "agy-cli-ondemand-android-skills"
+      echo "  moved duplicate global agy CLI Android skill $od_name to backup (lives in ~/.android-skills-ondemand)"
+    fi
+  done
+fi
 # Skill sanity check (warnings only): BOM, long frontmatter description, oversized SKILL.md.
 while IFS= read -r sk; do
   [ -n "$sk" ] || continue
@@ -101,7 +128,7 @@ while IFS= read -r sk; do
 done <<EOF
 $(find "$REPO/skills" "$REPO/plugins" -name SKILL.md -type f 2>/dev/null)
 EOF
-echo "  linked $count global skills across Claude, Antigravity, Gemini CLI, T3 Antigravity, and ~/.agents"
+echo "  linked $count global skills across Claude Code, T3 Claude, Antigravity, agy CLI, T3 Antigravity, and ~/.agents"
 
 if [ "$TOOLS" = 1 ]; then
   echo "Tools"
@@ -112,7 +139,36 @@ fi
 echo "Config"
 merge_settings "$REPO/config/claude/settings.base.json" "$HOME/.claude/settings.json" && echo "  merged ~/.claude/settings.json"
 import_md_list "$HOME/.claude/CLAUDE.md" "$(fwdpath "$REPO/config/global-rules.md")" "$(fwdpath "$REPO/config/claude/CLAUDE.md")"
+while IFS= read -r t3_cl; do
+  [ -n "$t3_cl" ] || continue
+  [ "$(canon_path "$t3_cl" 2>/dev/null || true)" = "$(canon_path "$HOME/.claude" 2>/dev/null || true)" ] && continue
+  merge_settings "$REPO/config/claude/settings.base.json" "$t3_cl/settings.json"
+  import_md_list "$t3_cl/CLAUDE.md" "$(fwdpath "$REPO/config/global-rules.md")" "$(fwdpath "$REPO/config/claude/CLAUDE.md")"
+  link_dir "$REPO/third-party/prompt-cache-control" "$t3_cl/skills/prompt-cache-control"
+done <<EOF
+$(t3_claude_homes)
+EOF
 link_file "$REPO/config/global-rules.md" "$HOME/.gemini/GEMINI.md"
+# Sync global-rules.md into T3 Code Antigravity provider copies (GEMINI.md + .t3-rule-copies.json) so active T3 threads get UTF-8 clean rules immediately.
+while IFS= read -r t3_ag; do
+  [ -n "$t3_ag" ] || continue
+  if [ -f "$t3_ag/GEMINI.md" ] && [ ! -L "$t3_ag/GEMINI.md" ]; then
+    cp "$REPO/config/global-rules.md" "$t3_ag/GEMINI.md"
+  fi
+  if [ -f "$t3_ag/.t3-rule-copies.json" ] && command -v node >/dev/null 2>&1; then
+    node -e '
+      const fs = require("fs");
+      const [rcPath, rulesPath] = process.argv.slice(1);
+      const rc = JSON.parse(fs.readFileSync(rcPath, "utf8"));
+      rc["GEMINI.md"] = fs.readFileSync(rulesPath, "utf8");
+      const tmp = rcPath + ".tmp-" + process.pid;
+      fs.writeFileSync(tmp, JSON.stringify(rc), "utf8");
+      fs.renameSync(tmp, rcPath);
+    ' "$(fwdpath "$t3_ag/.t3-rule-copies.json")" "$(fwdpath "$REPO/config/global-rules.md")" 2>/dev/null || true
+  fi
+done <<EOF
+$(t3_antigravity_homes)
+EOF
 # Clean obsolete ~/.gemini/rules junction if it pointed to deleted config/gemini/rules
 if [ -L "$HOME/.gemini/rules" ] && [ ! -e "$HOME/.gemini/rules" ]; then
   unlink_entry "$HOME/.gemini/rules"
@@ -154,4 +210,4 @@ if [ "${AW_NO_CLI:-0}" != 1 ] && command -v claude >/dev/null 2>&1; then
   done
 fi
 [ "${MOVED:-0}" = 1 ] && echo "Moved replaced files/folders to $BACKUP"
-echo "Done. Restart Claude Code and Antigravity so they load the changes."
+echo "Done. Restart Claude Code, Antigravity / agy CLI, and T3 Code so they load the changes."

@@ -2,7 +2,7 @@
 
 Shell tools and hooks that answer with a local model so agents skip long reads. `SKILL.md` is what agents load; this file is for humans.
 
-- **Skill:** `install.sh` symlinks `SKILL.md` into `~/.agents/skills`, `~/.gemini/skills` and `~/.gemini/config/skills`; Claude Code loads it through the plugin.
+- **Skill:** `install.sh` symlinks `SKILL.md` into `~/.agents/skills`, `~/.claude/skills` (Claude Code & T3 Code Claude), `~/.gemini/antigravity-cli/skills` (`agy` CLI), `~/.gemini/config/skills` (Antigravity), `~/.gemini/skills`, and T3 Code Antigravity skill dirs.
 - **Hooks:** wired by the unified `plugins/agent-workflow` plugin (`hooks/hooks.json` for Claude Code, root `hooks.json` + `agy-hook.mjs` for Antigravity, same logic and state). `/tool-savings` mod: `plugins/agent-workflow/hooks/register.js`. `install.sh` links the plugin into `~/.gemini/config/plugins/` and `~/.t3/userdata/providers/antigravity/*/config/plugins/`. After changing `SKILL.md`, `hooks/hooks.json` or `hooks/register.js`, bump `version` in both `plugins/agent-workflow/.claude-plugin/` files and re-run `install.sh`.
 - **Shims:** `install.sh` writes one-line shims in `~/.local-model/`, so script edits apply at once.
 

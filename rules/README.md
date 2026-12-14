@@ -7,7 +7,7 @@ This folder holds rules linked per project.
 
 Linked, together with [`skills/android`](../skills/README.md#android), into each Android / Compose
 Multiplatform project's `.agents/` as relative, gitignored symlinks (read natively by Antigravity,
-and indexed from `AGENTS.md` for Claude Code and Gemini CLI):
+`agy` CLI, and T3 Code Antigravity, and indexed from `AGENTS.md` for Claude Code and T3 Code Claude):
 
 ```bash
 bash scripts/link-project.sh ../MyApp               # link (profile auto) + managed .gitignore block

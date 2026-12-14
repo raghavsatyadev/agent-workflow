@@ -2,7 +2,7 @@
 
 | Group | Who gets it | How |
 | --- | --- | --- |
-| [`global/`](#global) | Every agent on this machine, in every project | `install.sh` symlinks each folder into `~/.agents/skills`, `~/.claude/skills`, `~/.gemini/skills`, `~/.gemini/config/skills`, and T3 Code Antigravity `providers/antigravity/*/config/skills` |
+| [`global/`](#global) | Every agent on this machine, in every project | `install.sh` symlinks each folder into `~/.agents/skills`, `~/.claude/skills` (Claude Code & T3 Code Claude), `~/.gemini/antigravity-cli/skills` (`agy` CLI), `~/.gemini/config/skills` (Antigravity), `~/.gemini/skills`, and T3 Code Antigravity `providers/antigravity/*/{config,antigravity-cli}/skills` |
 | [`android/`](#android) | Android / Compose Multiplatform projects only | [`scripts/link-project.sh --profile android`](../scripts/link-project.sh) symlinks them per project; `--profile non-android` keeps (and removes) them out of other repos (see [rules/README.md](../rules/README.md)) |
 
 Each skill is a folder with a `SKILL.md`. Skills are symlinks, so an edit here is live everywhere at once.
