@@ -88,7 +88,7 @@ export const enabled = ({ cloud = false } = {}) =>
 
 // Where to send a call, in order. jev: the caller allows Jev; cloud (or jev): it allows Gemini.
 // Inputs larger than GEMINI_OVERFLOW_BYTES (default LOCAL_MODEL_MAX_BYTES = 16 KB) automatically
-// route to Google Gemini Decisions (gemini-decision-1, up to ~800 KB / 262K tokens) when a local
+// route to Google Gemini Decisions (gemini-decision-2, up to ~800 KB / 262K tokens) when a local
 // key exists, falling back to local Nimble (tail-truncated) if Gemini is unavailable.
 export function targets({ jev = false, cloud = false, bytes = 0 } = {}) {
   if (disabled()) return [];
@@ -98,7 +98,7 @@ export function targets({ jev = false, cloud = false, bytes = 0 } = {}) {
     ? {
         name: "gemini",
         url: (env.GEMINI_DECISIONS_URL || "https://generativelanguage.googleapis.com/v1beta/decisions").replace(/\/$/, ""),
-        model: env.GEMINI_DECISIONS_MODEL || "gemini-decision-1",
+        model: env.GEMINI_DECISIONS_MODEL || "gemini-decision-2",
         key: gKey,
         budget: Number(env.GEMINI_DECISIONS_MAX_BYTES || 800000),
       }
