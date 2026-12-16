@@ -1,0 +1,75 @@
+# Static verification journeys for agent-workflow (no device, no Gradle, no Ollama, read-only).
+# Commands run with cwd = repo root. `bash ...` runs under Git Bash; others run under cmd.exe.
+# File lists come from `git ls-files --cached --others --exclude-standard` so ignored files are skipped.
+
+- id: agent_workflow_static_bash_syntax
+  project_id: agent-workflow
+  name: "Static — bash -n on every tracked/untracked .sh script"
+  journey: static
+  driver: static_cmd
+  tier: smoke
+  target_surface: host
+  timeout_sec: 120
+  component_tags: ["agent-workflow", "scripts", "shell"]
+  command: "bash -c \"git ls-files -z --cached --others --exclude-standard -- '*.sh' | xargs -0 -r -n1 bash -n\""
+  visual_expectations: []
+
+- id: agent_workflow_static_node_syntax
+  project_id: agent-workflow
+  name: "Static — node --check on every .mjs/.js tool and hook"
+  journey: static
+  driver: static_cmd
+  tier: smoke
+  target_surface: host
+  timeout_sec: 120
+  component_tags: ["agent-workflow", "node", "cross-delegate", "local-model", "plugin"]
+  command: "bash -c \"git ls-files -z --cached --others --exclude-standard -- '*.mjs' '*.js' | xargs -0 -r -n1 node --check\""
+  visual_expectations: []
+
+- id: agent_workflow_static_json_valid
+  project_id: agent-workflow
+  name: "Static — every JSON config, defaults and plugin manifest parses"
+  journey: static
+  driver: static_cmd
+  tier: smoke
+  target_surface: host
+  timeout_sec: 120
+  component_tags: ["agent-workflow", "config", "plugin", "hooks"]
+  command: "bash -c \"git ls-files -z --cached --others --exclude-standard -- '*.json' | xargs -0 -r -n1 python -m json.tool > /dev/null\""
+  visual_expectations: []
+
+- id: agent_workflow_static_skill_frontmatter
+  project_id: agent-workflow
+  name: "Static — every SKILL.md has valid frontmatter with name and description"
+  journey: static
+  driver: static_cmd
+  tier: smoke
+  target_surface: host
+  timeout_sec: 120
+  component_tags: ["agent-workflow", "skills"]
+  command: "python .testbench/checks/skill_frontmatter.py"
+  visual_expectations: []
+
+- id: agent_workflow_static_link_project_help
+  project_id: agent-workflow
+  name: "Static — link-project.sh --help (read-only CLI surface check)"
+  journey: static
+  driver: static_cmd
+  tier: smoke
+  target_surface: host
+  timeout_sec: 60
+  component_tags: ["agent-workflow", "scripts", "android-kit"]
+  command: "bash scripts/link-project.sh --help"
+  visual_expectations: []
+
+- id: agent_workflow_static_local_model_node_tests
+  project_id: agent-workflow
+  name: "Static — local-model tool-guard and session-size node tests"
+  journey: static
+  driver: static_cmd
+  tier: nightly
+  target_surface: host
+  timeout_sec: 180
+  component_tags: ["agent-workflow", "local-model", "node"]
+  command: "node --test skills/global/local-model/test/tool-guard.test.mjs skills/global/local-model/test/session-size.test.mjs"
+  visual_expectations: []
