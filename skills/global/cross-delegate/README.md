@@ -12,4 +12,4 @@ Planner → Implementer → Reviewer orchestration for T3 Code across official p
 - Antigravity 2.0: plugin sidecar `plugins/agent-workflow/sidecars/agent-workflow-console/sidecar.json` serves the same UI.
 - Claude Code: `/agent-workflow-settings`.
 
-Binds `0.0.0.0` by default (override with `CROSS_DELEGATE_HOST`) so phones on the same Wi-Fi can open the printed LAN URLs; non-loopback/non-RFC1918 peers or public Host headers get 403. Phone layout (<=768px) is in `ui-mobile.css`, desktop in `ui.css`.
+Listens on `127.0.0.1` by default. Pass `--lan` (or set `CROSS_DELEGATE_HOST`) so phones on the same Wi-Fi can open the printed LAN URLs, which carry a session token (`CROSS_DELEGATE_TOKEN` fixes its value); non-loopback/non-RFC1918 peers or public Host headers get 403. Phone layout (<=768px) is in `ui-mobile.css`, desktop in `ui.css`.
