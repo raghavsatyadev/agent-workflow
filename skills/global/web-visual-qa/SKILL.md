@@ -72,7 +72,8 @@ Real input (Playwright `page.keyboard`/`touchscreen`, or the device):
 - Zero console errors, page errors, failed requests (`4xx`/`5xx`, mixed content); log `page.on('console'|'pageerror'|'requestfailed'|'response')`.
 - Every `<img>` `naturalWidth > 0` (lazy ones after scrolling); no broken `poster`, `srcset`, favicon,
   OG image. With `objectFit === 'fill'`: `Math.abs((naturalWidth / naturalHeight) / (r.width / r.height) - 1) <= 0.05`.
-- Modals, palettes, shortcuts (`Ctrl+K`/`Cmd+K`, `Esc`, arrows) open, trap focus, close, return focus.
+- Modals, lightboxes, palettes, shortcuts (`Ctrl+K`/`Cmd+K`, `Esc`, arrows) open, trap focus, close, return focus; on mobile, verify browser/hardware Back (`popstate`) closes full-screen lightboxes and modals without leaving the page.
+- **Playwright video recording on Windows:** launch with `--force-device-scale-factor=1`, `--window-size=W,H`, `device_scale_factor=1`, and even dimensions (`412x916`, not `915`); inspect exact frame `0.0s` for `#808080` grey-canvas padding and trim/normalize to BT.709 H.264 `yuv420p` (`+faststart`).
 - Tabs/filters change content and URL/state; carousels take swipe **and** arrows; skip link works;
   `Tab` order logical, focus never under a sticky bar.
 - Theme persists across reload, follows system on first load, no flash; after a manual toggle

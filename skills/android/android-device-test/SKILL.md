@@ -64,6 +64,7 @@ Must-knows:
   in a loop (MIUI locks out USB installs).
 - After dependency/plugin changes smoke-test **both** `DevDebug` and `ProdRelease`; apps with a
   desktop companion / local server keep that app running during the smoke so the live path is exercised.
+- **MIUI `scrcpy` MP4 colorspace:** MIUI MediaCodec can tag recordings as `ycgco`, breaking `ffmpeg` frame extraction; pass `-vf setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709` and normalize to `yuv420p` (`+faststart`) for HTML5 playback and keyframe audits.
 - PowerShell corrupts binary redirection (`adb exec-out screencap -p > f.png`): use
   `screencap -p /sdcard/s.png` + `adb pull`.
 
