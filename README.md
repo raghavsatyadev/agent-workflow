@@ -80,6 +80,10 @@ bash install.sh
 Run `node ~/.agent-workflow/server.mjs --open` to configure interactive Plan, Implement, and Review pipelines, quota guardrails, local Ollama models, and savings analytics. The server listens on `127.0.0.1:47831`, so only this computer can reach it. To open it from a phone on your Wi-Fi, add `--lan` and use the printed URL, which carries a session token. Only local network clients are accepted.
 
 <p align="center">
+  <img src="docs/media/demo.gif" width="96%" alt="Agent Workflow Settings Console walkthrough across Pipelines, Settings, and Savings and Limits tabs" />
+</p>
+
+<p align="center">
   <strong>Pipelines: multi-provider Plan, Implement, and Review routing with per-tier models</strong><br />
   <img src="docs/screenshots/console-pipelines.png" width="96%" alt="Agent Workflow Pipelines tab showing Antigravity to Claude CLI routing across Plan, Implement, and Review stages" />
 </p>
