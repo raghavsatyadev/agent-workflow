@@ -5,7 +5,7 @@
 # (95%), each working session is told once to write its handoff to PLAN.md and wind down cleanly.
 # Quota comes from ~/.claude/quota.env (written by quota-statusline.sh or quota-statusline.ps1) and from
 # T3 Code's local cache ~/.t3/caches/claudeAgent.json (passive file read; no network, no credentials).
-# The fresher source wins; the 5-hour and weekly windows are both checked and the tighter one is used.
+# The fresher source wins; only the 5-hour window is checked (weekly limits are ignored).
 # In desktop sessions (no status line) one working session at a time is asked, at most every 10 minutes,
 # to call the app's get_usage tool and save the result with: quota-hook.sh save <percentUsed> <resetsAt>.
 # Needs bash + sed/grep.
@@ -97,7 +97,7 @@ json_true() { printf '%s' "$INPUT" | grep -Eq "\"$1\"[[:space:]]*:[[:space:]]*tr
 json_str() { printf '%s' "$INPUT" | sed -nE 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -n 1; }
 esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
-# Prints "checkedAt|fiveHourUsed|fiveHourResets|weeklyUsed|weeklyResets" (epoch seconds, % rounded up) from the T3 cache.
+# Prints "checkedAt|fiveHourUsed|fiveHourResets" (epoch seconds, % rounded up) from the T3 cache.
 t3_read() { local p="$T3CACHE"
   command -v cygpath >/dev/null 2>&1 && p="$(cygpath -w "$p")"   # Windows node.exe cannot read Git Bash /c/... paths
   node -e '
@@ -105,22 +105,21 @@ try {
   const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), u = j.usageLimits || {};
   const t = Math.floor(Date.parse(u.checkedAt || j.checkedAt || "") / 1000);
   if (!(t > 0) || !Array.isArray(u.windows)) process.exit(0);
-  const f = (id, kind) => { const w = u.windows.find((x) => x && (x.id === id || x.kind === kind) && typeof x.usedPercent === "number");
-    return w ? [Math.ceil(w.usedPercent), Math.floor(Date.parse(w.resetsAt) / 1000) || ""] : ["", ""]; };
-  const a = f("five_hour", "session"), b = f("seven_day", "weekly");
-  console.log([t, a[0], a[1], b[0], b[1]].join("|"));
+  const w = u.windows.find((x) => x && (x.id === "five_hour" || x.kind === "session") && typeof x.usedPercent === "number");
+  const a = w ? [Math.ceil(w.usedPercent), Math.floor(Date.parse(w.resetsAt) / 1000) || ""] : ["", ""];
+  console.log([t, a[0], a[1]].join("|"));
 } catch {}' "$p" 2>/dev/null; }
 
-# Loads both sources into P5/R5 (5-hour used %, reset epoch), PW/RW (weekly) and UPD (epoch of the reading); fresher source wins.
-load() { QUOTA_PCT=""; QUOTA_RESETS=""; QUOTA_UPDATED=0; QUOTA_WEEK_PCT=""; QUOTA_WEEK_RESETS=""
+# Loads both sources into P5/R5 (5-hour used %, reset epoch) and UPD (epoch of the reading); fresher source wins.
+load() { QUOTA_PCT=""; QUOTA_RESETS=""; QUOTA_UPDATED=0
   [ -f "$CACHE" ] && eval "$(tr -d '\r' < "$CACHE" | grep -E '^QUOTA_[A-Z_]*=[0-9A-Za-z_.:+-]*$')"
-  P5="${QUOTA_PCT%%.*}"; R5="${QUOTA_RESETS%%.*}"; PW="${QUOTA_WEEK_PCT%%.*}"; RW="${QUOTA_WEEK_RESETS%%.*}"; UPD="${QUOTA_UPDATED:-0}"
+  P5="${QUOTA_PCT%%.*}"; R5="${QUOTA_RESETS%%.*}"; UPD="${QUOTA_UPDATED:-0}"
   UPD="${UPD%$'\r'}"; case "$UPD" in ''|*[!0-9]*) UPD=0 ;; esac
   if [ -f "$T3CACHE" ] && command -v node >/dev/null 2>&1; then
-    IFS='|' read -r T3U T3P5 T3R5 T3PW T3RW <<EOF
+    IFS='|' read -r T3U T3P5 T3R5 <<EOF
 $(t3_read)
 EOF
-    case "$T3U" in ''|*[!0-9]*) ;; *) [ "$T3U" -gt "${UPD:-0}" ] && { UPD="$T3U"; P5="$T3P5"; R5="$T3R5"; PW="$T3PW"; RW="$T3RW"; } ;; esac
+    case "$T3U" in ''|*[!0-9]*) ;; *) [ "$T3U" -gt "${UPD:-0}" ] && { UPD="$T3U"; P5="$T3P5"; R5="$T3R5"; } ;; esac
   fi
 }
 
@@ -160,16 +159,15 @@ ask() {
 load
 WIN_ID=""; WIN_LABEL=""; WIN_PCT=0; WIN_RESETS=0
 case "$UPD" in ''|*[!0-9]*) UPD=0 ;; esac
-if [ $((NOW - UPD)) -lt $STALE ]; then consider 5h 5-hour "$P5" "$R5"; consider 7d weekly "$PW" "$RW"; fi
-[ -n "$WIN_ID" ] || { ask; exit 0; }                              # missing, stale or every window reset
+if [ $((NOW - UPD)) -lt $STALE ]; then consider 5h 5-hour "$P5" "$R5"; fi
+[ -n "$WIN_ID" ] || { ask; exit 0; }                              # missing, stale or 5-hour window reset
 TIER=0; [ "$WIN_PCT" -ge "$AT1" ] && TIER=1; [ "$WIN_PCT" -ge "$AT2" ] && TIER=2
 [ "$TIER" = 0 ] && exit 0
 
 SID="$(json_str session_id)"; SID="${SID:-nosession}"
 mkdir -p "$STATE" 2>/dev/null
-KEY="$STATE/$SID-$WIN_ID-$WIN_RESETS"                            # 5-hour and weekly tracked apart; markers reset with the window
-FMT=%H:%M; [ "$WIN_ID" = 7d ] && FMT="%a %H:%M"
-WHEN="$(date -d "@$WIN_RESETS" +"$FMT" 2>/dev/null || date -r "$WIN_RESETS" +"$FMT" 2>/dev/null)"
+KEY="$STATE/$SID-$WIN_ID-$WIN_RESETS"                            # markers reset with each 5-hour window
+WHEN="$(date -d "@$WIN_RESETS" +%H:%M 2>/dev/null || date -r "$WIN_RESETS" +%H:%M 2>/dev/null)"
 
 if [ -f "$KEY-$TIER" ]; then
   # Already told. Backstop: if a session keeps working long after the final notice, end its turn once.

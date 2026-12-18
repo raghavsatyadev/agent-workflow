@@ -168,21 +168,21 @@ function findT3CacheFile(fileName) {
 function agyQuotaWindows(now) {
   const home = os.homedir();
   const cachePath = findT3CacheFile("antigravity.json");
-  const kind = (w) => {
+  const is5h = (w) => {
     const t = `${w.id || ""} ${w.label || ""}`;
-    return w.kind === "session" || /5-?h|five_hour/i.test(t) ? { id: "5h", label: "5-hour" }
-      : w.kind === "weekly" || /week|seven_day/i.test(t) ? { id: "7d", label: "weekly" }
-      : { id: String(w.id || "window"), label: String(w.label || "window") };
+    if (w.kind === "weekly" || /week|seven_day/i.test(t)) return false;
+    return w.kind === "session" || /5-?h|five_hour/i.test(t);
   };
   const sources = [];
   const t3 = readJson(cachePath);
   let all = (t3?.usageLimits?.windows || []).filter((w) => w && typeof w.usedPercent === "number" && Number.isFinite(w.usedPercent));
   const gemini = all.filter((w) => /^gemini-/i.test(w.id || "") || /gemini/i.test(w.label || ""));
   if (gemini.length) all = gemini;
-  if (all.length) {
+  const sessionWins = all.filter(is5h);
+  if (sessionWins.length) {
     let at = Date.parse(t3.usageLimits.checkedAt || t3.checkedAt || "");
     if (!Number.isFinite(at)) { try { at = fs.statSync(cachePath).mtimeMs; } catch { at = 0; } }
-    sources.push({ at, wins: all.map((w) => ({ ...kind(w), used: Math.ceil(w.usedPercent), resets: Date.parse(w.resetsAt || "") })) });
+    sources.push({ at, wins: sessionWins.map((w) => ({ id: "5h", label: "5-hour", used: Math.ceil(w.usedPercent), resets: Date.parse(w.resetsAt || "") })) });
   }
   const sv = readJson(path.join(home, ".agents", "cross-delegate-quota.json"))?.antigravity;
   const svAt = Number(sv?.fetchedAt || sv?.updatedAt || 0);
@@ -192,10 +192,10 @@ function agyQuotaWindows(now) {
       : typeof sv.remainingPct === "number" && Number.isFinite(sv.remainingPct)
         ? [{ id: "5h", label: "5-hour", remainingPct: sv.remainingPct, resetsAt: sv.resetsAt || null }] : [];
     const wins = svBuckets
-      .filter((b) => b && typeof b.remainingPct === "number" && Number.isFinite(b.remainingPct))
+      .filter((b) => b && typeof b.remainingPct === "number" && Number.isFinite(b.remainingPct) && is5h(b))
       .map((b) => {
         const parsed = b.resetsAt ? Date.parse(b.resetsAt) : null;
-        return { ...kind({ id: b.id, label: b.label }), used: Math.ceil(100 - b.remainingPct), resets: b.resetsAt ? parsed : null };
+        return { id: "5h", label: "5-hour", used: Math.ceil(100 - b.remainingPct), resets: b.resetsAt ? parsed : null };
       })
       .filter((w) => w.resets === null || (Number.isFinite(w.resets) && w.resets > now));
     if (wins.length) sources.push({ at: svAt, wins });
@@ -235,7 +235,7 @@ function checkAgyQuotaHandoff(hookName, input, planPath, histPath, decPath) {
   const touch = (name) => { try { fs.mkdirSync(markerDir, { recursive: true }); fs.writeFileSync(marker(name), "0\n"); } catch {} };
   const dflt = { hour: "2-digit", minute: "2-digit" };
   const when = Number.isFinite(win.resets)
-    ? new Date(win.resets).toLocaleString("en-GB", win.id === "7d" ? { weekday: "short", ...dflt } : dflt)
+    ? new Date(win.resets).toLocaleString("en-GB", dflt)
     : "next reset";
   const head = `[quota-handoff] Antigravity (Gemini) usage is at ${win.used}% of the ${win.label} limit (resets ${when})`;
   if (hookName === "pre-invocation") {

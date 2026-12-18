@@ -106,22 +106,20 @@ function Get-T3Window($u, $id, $kind) {
 $q = Read-Quota
 $upd = if ($q['QUOTA_UPDATED'] -match '^[0-9]+$') { [long]$q['QUOTA_UPDATED'] } else { 0 }
 $wins = @(
-  @{ id = '5h'; label = '5-hour'; pct = $q['QUOTA_PCT']; resets = $q['QUOTA_RESETS'] },
-  @{ id = '7d'; label = 'weekly'; pct = $q['QUOTA_WEEK_PCT']; resets = $q['QUOTA_WEEK_RESETS'] })
+  @{ id = '5h'; label = '5-hour'; pct = $q['QUOTA_PCT']; resets = $q['QUOTA_RESETS'] })
 if (Test-Path $t3Cache) {                                           # fresher of quota.env and the T3 cache wins
   try {
     $j = Get-Content -Raw -Encoding UTF8 $t3Cache | ConvertFrom-Json
     $t3u = To-UnixSec $(if ($j.usageLimits.checkedAt) { $j.usageLimits.checkedAt } else { $j.checkedAt })
     if ($t3u -gt $upd -and $j.usageLimits.windows) {
       $upd = $t3u
-      $f = Get-T3Window $j.usageLimits 'five_hour' 'session'; $w = Get-T3Window $j.usageLimits 'seven_day' 'weekly'
+      $f = Get-T3Window $j.usageLimits 'five_hour' 'session'
       $wins = @(
-        @{ id = '5h'; label = '5-hour'; pct = $(if ($f) { $f.pct }); resets = $(if ($f) { $f.resets }) },
-        @{ id = '7d'; label = 'weekly'; pct = $(if ($w) { $w.pct }); resets = $(if ($w) { $w.resets }) })
+        @{ id = '5h'; label = '5-hour'; pct = $(if ($f) { $f.pct }); resets = $(if ($f) { $f.resets }) })
     }
   } catch {}
 }
-# Tightest non-expired window across 5-hour and weekly.
+# Active 5-hour window only (weekly limits are ignored).
 $winId = $null; $winLabel = ''; $pct = 0; $resets = 0
 if (($now - $upd) -lt $stale) {
   foreach ($c in $wins) {
@@ -131,14 +129,14 @@ if (($now - $upd) -lt $stale) {
     if ($null -eq $winId -or $cp -gt $pct) { $winId = $c.id; $winLabel = $c.label; $pct = $cp; $resets = $cr }
   }
 }
-if ($null -eq $winId) { Request-Usage; exit 0 }                    # missing, stale or every window reset
+if ($null -eq $winId) { Request-Usage; exit 0 }                    # missing, stale or 5-hour window reset
 $tier = 0; if ($pct -ge $at1) { $tier = 1 }; if ($pct -ge $at2) { $tier = 2 }
 if ($tier -eq 0) { exit 0 }
 
 $sid = if ($in -and $in.session_id) { $in.session_id } else { 'nosession' }
 New-Item -ItemType Directory -Force $state | Out-Null
 $key = "$state/$sid-$winId-$resets"
-$when = [DateTimeOffset]::FromUnixTimeSeconds($resets).ToLocalTime().ToString($(if ($winId -eq '7d') { 'ddd HH:mm' } else { 'HH:mm' }))
+$when = [DateTimeOffset]::FromUnixTimeSeconds($resets).ToLocalTime().ToString('HH:mm')
 
 if (Test-Path "$key-$tier") {
   if ($tier -ne 2 -or $Hook -ne 'post' -or $backstop -le 0 -or (Test-Path "$key-stopped")) { exit 0 }

@@ -2,7 +2,7 @@
 
 The repo ships one unified plugin in [`agent-workflow/`](agent-workflow/) combining:
 - **Cross-Delegate:** Multi-provider Plan, Implement, and Review orchestration plus the local Material 3 Expressive settings and savings console (`~/.agent-workflow/server.mjs`).
-- **Plan-Keeper:** Shared `.agents/PLAN.md`, `.agents/DECISIONS.md`, and `.agents/HISTORY.md` hooks plus 5-hour and weekly quota handoff (`scripts/`).
+- **Plan-Keeper:** Shared `.agents/PLAN.md`, `.agents/DECISIONS.md`, and `.agents/HISTORY.md` hooks plus 5-hour quota handoff (`scripts/`).
 - **Token-Saver:** Local Ollama output compression (`lm-gate`), tool guard, search steering, session-size warnings, and `/tool-savings` (`hooks/register.js`).
 - **Service Auto-Start (`scripts/start-services.mjs`):** On `SessionStart`, reads `START_SERVICES` from `<project>/agent-kit.env` (or auto-detects `androidworld` for Android projects) and launches headless `AndroidWorld --mcp` and/or Google Chrome's main profile (for `cua-driver`) in the background when not already running on Windows, macOS, or Linux.
 

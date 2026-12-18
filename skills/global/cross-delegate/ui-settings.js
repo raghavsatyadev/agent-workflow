@@ -136,7 +136,7 @@ export function renderGlobalSettings(container, { state, catalog, configPath, on
       }),
       createControlRow({
         label: "Warn & handoff below",
-        tip: "Remaining 5-hour or weekly quota that triggers a low-quota warning and tells plan-keeper to write a handoff to PLAN.md.",
+        tip: "Remaining 5-hour quota that triggers a low-quota warning and tells plan-keeper to write a handoff to PLAN.md.",
         controlEl: createM3Select({
           ariaLabel: "Warn and handoff below remaining percentage",
           items: [5, 10, 15, 20].map((v) => ({ value: String(v), label: `${v}% left` })),

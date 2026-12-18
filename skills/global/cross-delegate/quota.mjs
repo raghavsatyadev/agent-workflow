@@ -453,7 +453,17 @@ export async function checkRoute(leadProvider, targetProvider, targetModel = "")
   const lead = snap.providers[leadProvider] || { provider: leadProvider, remainingPct: null, planType: "unknown" };
   const target = snap.providers[targetProvider] || { provider: targetProvider, remainingPct: null, planType: "unknown" };
 
-  const isLow = (p) => p.planType === "windowed" && typeof p.remainingPct === "number" && p.remainingPct <= threshold;
+  const sessionRemaining = (p) => {
+    if (Array.isArray(p.buckets) && p.buckets.length) {
+      const b5h = p.buckets.find((b) => b.order === 0 || /5-?h|five_hour|session/i.test(`${b.id || ""} ${b.label || ""}`));
+      return b5h && typeof b5h.remainingPct === "number" ? b5h.remainingPct : null;
+    }
+    return typeof p.remainingPct === "number" ? p.remainingPct : null;
+  };
+  const isLow = (p) => {
+    const rem = sessionRemaining(p);
+    return p.planType === "windowed" && typeof rem === "number" && rem <= threshold;
+  };
   const leadLow = isLow(lead);
   const targetLow = isLow(target);
 
