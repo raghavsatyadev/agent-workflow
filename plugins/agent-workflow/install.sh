@@ -7,7 +7,7 @@ repo="$(cd "$here/../.." && pwd)"
 pk="$here/scripts"
 bin="$HOME/.plan-keeper"
 . "$repo/scripts/shim.sh"
-shim "$bin" "$pk/plan-hook.sh" "$pk/quota-hook.sh" "$pk/quota-statusline.sh" "$pk/agy-plan-hook.mjs" "$pk/agy-local-model-hook.mjs" "$pk/agy-console-sidecar.mjs" "$pk/start-services.mjs" "$pk/response-format-hook.mjs"
+shim "$bin" "$pk/plan-hook.sh" "$pk/quota-hook.sh" "$pk/quota-statusline.sh" "$pk/agy-plan-hook.mjs" "$pk/agy-local-model-hook.mjs" "$pk/agy-console-sidecar.mjs" "$pk/start-services.mjs" "$pk/androidworld-guard.mjs" "$pk/response-format-hook.mjs"
 
 # Migrate legacy statusLine path, convert Windows-only statusLine/hooks on macOS/Linux, and prune removed plugin entries.
 node - "$HOME/.claude/settings.json" <<'JS'

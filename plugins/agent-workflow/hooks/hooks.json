@@ -42,6 +42,16 @@
         ]
       },
       {
+        "matcher": "mcp__androidworld__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$HOME/.plan-keeper/androidworld-guard.mjs\" claude",
+            "timeout": 15
+          }
+        ]
+      },
+      {
         "matcher": "Bash|Read|Grep",
         "hooks": [
           {

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Project-scoped service starter for Claude Code and Antigravity SessionStart hooks.
 // Reads START_SERVICES from <project>/agent-kit.env (or auto-detects AndroidWorld for Android
-// projects) and launches missing background services without blocking the session:
+// projects or whenever the androidworld MCP server is configured on this machine) and launches
+// missing background services without blocking the session:
 //   - androidworld: headless AndroidWorld MCP server (`--mcp`) when not already listening
 //   - chrome: user's main Google Chrome profile (for CUA driver) when Chrome is not running
 // Global Ollama / local-model startup is handled separately by lm-on / agy-hook.mjs.
@@ -215,19 +216,67 @@ function findAndroidWorldBin() {
   return "";
 }
 
-async function ensureAndroidWorld() {
+function readAndroidWorldState() {
   let port = 53061;
+  let mcpAccess = "FullControl";
   try {
     const statePath = path.join(os.homedir(), ".androidworld", "state.json");
     if (fs.existsSync(statePath)) {
       const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
       if (Number.isInteger(state?.mcpPort) && state.mcpPort > 0) port = state.mcpPort;
+      if (state?.mcpAccess) mcpAccess = String(state.mcpAccess);
     }
   } catch {}
+  return { port, mcpAccess };
+}
+
+function isAndroidWorldConfigured(workCwd) {
+  const home = os.homedir();
+  const files = [
+    path.join(home, ".gemini", "config", "mcp_config.json"),
+    path.join(home, ".gemini", "antigravity", "mcp_config.json"),
+    path.join(home, ".claude.json"),
+    ...(workCwd ? [path.join(workCwd, ".mcp.json")] : []),
+  ];
+  for (const f of files) {
+    try {
+      if (/"androidworld"\s*:/i.test(fs.readFileSync(f, "utf8"))) return true;
+    } catch {}
+  }
+  try {
+    const root = path.join(home, ".t3", "userdata", "providers", "antigravity");
+    if (fs.existsSync(root)) {
+      for (const d of fs.readdirSync(root)) {
+        if (fs.existsSync(path.join(root, d, "antigravity-acp", "mcp", "androidworld"))) return true;
+        const cfg = path.join(root, d, "config", "mcp_config.json");
+        if (fs.existsSync(cfg) && /"androidworld"\s*:/i.test(fs.readFileSync(cfg, "utf8"))) return true;
+      }
+    }
+  } catch {}
+  return false;
+}
+
+async function waitForPort(port, waitMs) {
+  const deadline = Date.now() + waitMs;
+  while (Date.now() < deadline) {
+    if (await isTcpListening(port, "127.0.0.1", 250)) return true;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return await isTcpListening(port, "127.0.0.1", 250);
+}
+
+async function ensureAndroidWorld(waitMs = 0) {
+  const { port, mcpAccess } = readAndroidWorldState();
+  if (mcpAccess === "Off") return "androidworld:mcp-off";
   if (await isTcpListening(port)) return "androidworld:already-running";
   const bin = findAndroidWorldBin();
   if (!bin) return "androidworld:not-installed";
-  return spawnDetached(bin, ["--mcp"], true) ? "androidworld:started" : "androidworld:failed";
+  const started = spawnDetached(bin, ["--mcp"], true);
+  if (!started) return "androidworld:failed";
+  if (waitMs > 0) {
+    return (await waitForPort(port, waitMs)) ? "androidworld:started-ready" : "androidworld:started-waiting";
+  }
+  return "androidworld:started";
 }
 
 const LINUX_CHROME_COMM_RE = /^(chrome|google-chrome(-s(table)?)?|chromium(-browse(r)?)?)$/;
@@ -336,18 +385,23 @@ function ensureChrome() {
 
 async function main() {
   const explicitService = flagValue("--service");
+  const rawWait = flagValue("--wait");
+  const waitMs = rawWait ? Math.max(0, Number(rawWait) || 0) : mode === "agy" || mode === "claude" ? 4500 : 0;
+  const workCwd = flagValue("--project") || input.cwd || input.workspacePaths?.[0] || process.cwd();
   const services = new Set();
+  let explicitlyDisabled = false;
 
   if (explicitService) {
     for (const s of explicitService.split(/[\s,]+/).filter(Boolean)) services.add(s.toLowerCase());
   } else {
-    const workCwd = flagValue("--project") || input.cwd || input.workspacePaths?.[0] || process.cwd();
     const envPath = findKitEnv(workCwd);
     if (envPath) {
       const env = parseEnvFile(envPath);
       const raw = (env.START_SERVICES || "").trim().toLowerCase();
       if (raw) {
-        if (raw !== "none" && raw !== "off" && raw !== "false") {
+        if (raw === "none" || raw === "off" || raw === "false") {
+          explicitlyDisabled = true;
+        } else {
           for (const s of raw.split(/[\s,]+/).filter(Boolean)) services.add(s);
         }
       } else {
@@ -359,10 +413,15 @@ async function main() {
         if (isAndroid) services.add("androidworld");
       }
     }
+    // Always keep AndroidWorld running when its MCP server is configured and installed,
+    // even from multi-repo roots (e.g. CurrentProjects) or repos without agent-kit.env.
+    if (!explicitlyDisabled && !services.has("androidworld") && isAndroidWorldConfigured(workCwd) && findAndroidWorldBin()) {
+      services.add("androidworld");
+    }
   }
 
   const results = [];
-  if (services.has("androidworld")) results.push(await ensureAndroidWorld());
+  if (services.has("androidworld")) results.push(await ensureAndroidWorld(waitMs));
   if (services.has("chrome")) results.push(ensureChrome());
 
   done(results.join(" "));

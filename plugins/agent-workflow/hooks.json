@@ -36,6 +36,16 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "call_mcp_tool|mcp_androidworld_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/androidworld-guard.mjs agy",
+            "timeout": 15
+          }
+        ]
+      },
+      {
         "matcher": "run_command|read_file",
         "hooks": [
           {
