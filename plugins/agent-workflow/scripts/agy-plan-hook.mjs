@@ -34,6 +34,7 @@ function git(dir, ...args) {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 4000,
+      maxBuffer: 16 * 1024 * 1024,
     }).trim();
   } catch {
     return "";
@@ -263,7 +264,7 @@ if (hook === "session-start") {
     parts.push(`[plan-keeper] Saved plan from ${rel}/PLAN.md. Resume from 'Now' unless the user asks for something else.\n${lines}`);
     if (all.length > PLAN_LIMIT) parts.push(`[plan-keeper] PLAN.md is ${all.length} lines (limit ${PLAN_LIMIT}). Before other work, compact it in one edit per the plan-writing-rules skill: delete finished items, merge related ones, Log = last 5 lines, Notes = durable facts only.`);
     if (fs.existsSync(path.join(legacyDir, "PLAN.md"))) {
-      parts.push(`[plan-keeper] Legacy .claude/PLAN.md also exists alongside ${rel}/PLAN.md — merge any unique items into ${rel}/PLAN.md and delete .claude/PLAN.md.`);
+      parts.push(`[plan-keeper] Legacy .claude/PLAN.md also exists alongside ${rel}/PLAN.md — merge any unique items into ${rel}/PLAN.md and move .claude/PLAN.md to the Recycle Bin/trash.`);
     }
   } else {
     const legacy = ["task_plan.md", "progress.md", "findings.md", "PLAN.md", "PROGRESS.md", "TODO.md", "TASKS.md", "HANDOFF.md", ".planning", "memory/PLAN.md"];
@@ -279,8 +280,9 @@ if (hook === "session-start") {
   try {
     const h = fs.readFileSync(histPath, "utf8").replace(/\r?\n$/, "").split(/\r?\n/);
     if (h.length > HIST_MAX) {
-      const head = h.filter((l) => l.startsWith("# ")).slice(0, 1);
-      const body = h.filter((l) => !l.startsWith("# "));
+      const hasHeader = h[0]?.startsWith("# ");
+      const head = hasHeader ? [h[0]] : [];
+      const body = hasHeader ? h.slice(1) : h;
       const cut = Math.max(0, body.length - HIST_KEEP);
       if (cut > 0) {
         fs.appendFileSync(path.join(path.dirname(histPath), ".history-archive.md"), body.slice(0, cut).join("\n") + "\n");

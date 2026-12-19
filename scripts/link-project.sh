@@ -68,7 +68,7 @@ env_get() {
   [ -f "$P/agent-kit.env" ] || return 0
   local bom
   bom="$(printf '\357\273\277')"
-  LC_ALL=C sed -n "1s/^$bom//; s/^[[:space:]]*$1=//p" "$P/agent-kit.env" | tail -n 1 | tr -d "\"'\r" || true
+  LC_ALL=C sed -n "1s/^$bom//; s/^[[:space:]]*$1=//p" "$P/agent-kit.env" | tail -n 1 | sed 's/[[:space:]]*#.*$//' | tr -d "\"'\r" || true
 }
 # Does a tracked (or, outside git, shallow) Gradle file apply an Android plugin?
 has_android_gradle() {
@@ -78,7 +78,7 @@ has_android_gradle() {
       -o \( -name '*.gradle' -o -name '*.gradle.kts' -o -name '*.toml' \) -type f -print 2>/dev/null || true)"
   fi
   [ -n "$files" ] || return 1
-  [ -n "$(cd "$P" && printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 grep -lsE "$re" 2>/dev/null | head -n 1)" ]
+  [ -n "$(cd "$P" && printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 grep -lsE "$re" 2>/dev/null | head -n 1 || true)" ]
 }
 
 # Resolve the profile: --profile flag > PROJECT_PROFILE in agent-kit.env > auto-detection.

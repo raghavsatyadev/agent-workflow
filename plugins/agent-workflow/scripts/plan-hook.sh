@@ -128,7 +128,7 @@ case "$HOOK" in
       print_plan
       N="$(wc -l < "$PLAN" | tr -d ' ')"
       [ "$N" -gt "$PLAN_LIMIT" ] && echo "[plan-keeper] PLAN.md is $N lines (limit $PLAN_LIMIT). Before other work, compact it in one edit per the plan-writing-rules skill: delete finished items, merge related ones, Log = last 5 lines, Notes = durable facts only."
-      [ -f "$LEGACY_DIR/PLAN.md" ] && echo "[plan-keeper] Legacy .claude/PLAN.md also exists alongside $REL/PLAN.md — merge any unique items into $REL/PLAN.md and delete .claude/PLAN.md."
+      [ -f "$LEGACY_DIR/PLAN.md" ] && echo "[plan-keeper] Legacy .claude/PLAN.md also exists alongside $REL/PLAN.md — merge any unique items into $REL/PLAN.md and move .claude/PLAN.md to the Recycle Bin/trash."
     else
       for f in task_plan.md progress.md findings.md PLAN.md PROGRESS.md TODO.md TASKS.md HANDOFF.md .planning memory/PLAN.md "$WT"/docs/*[Pp]lan*.md; do
         f="${f#"$WT/"}"
@@ -142,10 +142,18 @@ case "$HOOK" in
     # Rotate HISTORY.md (never loaded, but sessions append to it): keep the header and the newest lines.
     # Avoid GNU-only `head -n -K`, which fails on macOS/BSD `head`.
     if [ -f "$HIST" ] && [ "$(wc -l < "$HIST" | tr -d ' ')" -gt "$HIST_MAX" ]; then
-      BODY_N="$(grep -cv '^# ' "$HIST" || true)"
-      if [ "$BODY_N" -gt "$HIST_KEEP" ]; then
-        grep -v '^# ' "$HIST" | head -n "$((BODY_N - HIST_KEEP))" >> "$(dirname "$HIST")/.history-archive.md" \
-          && { grep '^# ' "$HIST" | head -n 1; grep -v '^# ' "$HIST" | tail -n "$HIST_KEEP"; } > "$HIST.tmp" \
+      TOTAL_N="$(wc -l < "$HIST" | tr -d ' ')"
+      FIRST_LINE="$(head -n 1 "$HIST")"
+      if [ "${FIRST_LINE#\# }" != "$FIRST_LINE" ]; then
+        BODY_N="$((TOTAL_N - 1))"
+        if [ "$BODY_N" -gt "$HIST_KEEP" ]; then
+          tail -n +2 "$HIST" | head -n "$((BODY_N - HIST_KEEP))" >> "$(dirname "$HIST")/.history-archive.md" \
+            && { printf '%s\n' "$FIRST_LINE"; tail -n "$HIST_KEEP" "$HIST"; } > "$HIST.tmp" \
+            && mv -f "$HIST.tmp" "$HIST"
+        fi
+      elif [ "$TOTAL_N" -gt "$HIST_KEEP" ]; then
+        head -n "$((TOTAL_N - HIST_KEEP))" "$HIST" >> "$(dirname "$HIST")/.history-archive.md" \
+          && tail -n "$HIST_KEEP" "$HIST" > "$HIST.tmp" \
           && mv -f "$HIST.tmp" "$HIST"
       fi
     fi
@@ -253,7 +261,9 @@ $MSG"
     [ -f "$PLAN" ] || exit 0
     work_done || exit 0
     plan_touched && exit 0
-    printf '%s\n' '{"decision":"block","reason":"plan-keeper: files changed but '"$PLAN"' not updated. In ONE edit per plan-writing-rules: drop finished items (one-line Log summary, keep 5; shell-append each to '"$HIST"' unread), set Now/Next, merge duplicates. Then stop."}'
+    PLAN_ESC="$(printf '%s' "$PLAN" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+    HIST_ESC="$(printf '%s' "$HIST" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+    printf '%s\n' '{"decision":"block","reason":"plan-keeper: files changed but '"$PLAN_ESC"' not updated. In ONE edit per plan-writing-rules: drop finished items (one-line Log summary, keep 5; shell-append each to '"$HIST_ESC"' unread), set Now/Next, merge duplicates. Then stop."}'
     ;;
 esac
 exit 0
