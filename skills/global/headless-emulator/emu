@@ -55,11 +55,30 @@ case "$cmd" in
       -camera-back none -camera-front none -no-metrics \
       -cores "${EMU_CORES:-2}" -gpu "${EMU_GPU:-host}" ${EMU_ARGS:-}
     if command -v cygpath >/dev/null 2>&1; then
-      # Windows: a background job of this shell can die when the shell exits or on Ctrl+C, so
-      # node starts the emulator detached.
-      node -e 'const fs=require("fs"),{spawn}=require("child_process");const [exe,log,...a]=process.argv.slice(1);
-const o=fs.openSync(log,"w");spawn(exe,a,{detached:true,stdio:["ignore",o,o],windowsHide:true}).unref()' \
-        "$(cygpath -w "$(command -v emulator)")" "$(cygpath -w "$dir/$serial.log")" "$@"
+      # Windows: detached node spawn uses DETACHED_PROCESS (no console), which makes emulator.exe's
+      # console children (qemu-system-*-headless.exe, netsimd.exe) pop up visible Windows Terminal
+      # windows. WMI Win32_Process.Create with ShowWindow=0 gives the whole tree a hidden console
+      # and puts it outside the calling shell's Job Object so it survives shell exit / Ctrl+C.
+      node -e '
+const fs = require("fs"), { execFileSync, spawn } = require("child_process");
+const [exe, log, ...a] = process.argv.slice(1);
+const q = (s) => (/[\s"&|<>^()]/.test(s) ? `"${s.replace(/"/g, "\\\"")}"` : s);
+const cmd = `cmd.exe /d /c ""${exe}" ${a.map(q).join(" ")} > "${log}" 2>&1"`;
+const ps = "$si = New-CimInstance -ClassName Win32_ProcessStartup -Namespace root/cimv2 -Property @{ ShowWindow = [uint16]0 } -ClientOnly; " +
+  "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:EMU_WIN_CMD; ProcessStartupInformation = $si }; " +
+  "if ($r.ReturnValue -ne 0) { exit $r.ReturnValue }";
+try {
+  execFileSync("powershell.exe", ["-NoProfile", "-Command", ps], {
+    env: { ...process.env, EMU_WIN_CMD: cmd },
+    stdio: "ignore",
+    timeout: 10000,
+    windowsHide: true,
+  });
+} catch {
+  const o = fs.openSync(log, "w");
+  spawn(exe, a, { detached: true, stdio: ["ignore", o, o], windowsHide: true }).unref();
+}
+' "$(cygpath -w "$(command -v emulator)")" "$(cygpath -w "$dir/$serial.log")" "$@"
     else
       nohup emulator "$@" >"$dir/$serial.log" 2>&1 &
     fi
