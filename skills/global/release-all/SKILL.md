@@ -31,5 +31,5 @@ description: "Merge every branch and worktree into the default branch, clean up,
 
 ## Finish
 
-- Stop the emulators you started. Bot branches (e.g. baseline profiles) can reappear after a tag; leave them for the next run.
+- Stop the emulators you started. CI may commit baseline profiles to the default branch after a tag: `git pull --ff-only` before further work there. Bot branches can also reappear; leave them for the next run.
 - Report one table: project, version, smoke result, release link. Then list what was skipped and why.
