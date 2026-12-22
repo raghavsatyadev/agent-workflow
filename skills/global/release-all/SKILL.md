@@ -7,6 +7,8 @@ description: "Merge every branch and worktree into the default branch, clean up,
 
 **One project at a time**, start to finish, to keep context small: merge → bump → build and smoke → tag → next. Print only results (`rc`, `PASS`/`FAIL`, asset names), never whole logs.
 
+**Save lead tokens:** in T3 Code, give each project's checks (build, smoke, look at the screenshot) to its own cheap child through `cross-delegate` (easy tier); elsewhere use a cheap subagent. Children never commit, push or tag. Share one Gradle queue between them. The lead merges, tags and checks the release.
+
 ## Scope
 
 - Args: `[project ...]` (default: every project in the workspace registry), `--no-merge`, `--smoke-only`.
@@ -16,7 +18,7 @@ description: "Merge every branch and worktree into the default branch, clean up,
 
 ## Per project
 
-1. **Survey.** `git fetch --all --prune`; status, stashes, worktrees, local and remote branches, open PRs. Uncommitted work you didn't make: skip the project and report it; never stash, reset or commit it.
+1. **Survey.** `git fetch --all --prune`; status, stashes, worktrees, local and remote branches, open PRs. Uncommitted work you didn't make: another session is probably on it: skip the project and report it; never stash, reset or commit it.
 2. **Merge.** Fast-forward or merge each unmerged branch into the default branch; read both sides of a conflict; build after a real merge; push to `origin` only.
 3. **Clean up.** Delete a branch only after `git merge-base --is-ancestor <branch> <default>` succeeds: `git worktree remove` (a clean worktree with submodules needs `--force`), `git branch -d` (never `-D`), `git push origin --delete`. Keep archives, `upstream` branches and data branches with no common history.
 4. **Bump.** Copy the last `Bump version` commit: same file, version name +1, `versionCode` +1. Commit, **don't push yet**, so the build you test is the one you release.
