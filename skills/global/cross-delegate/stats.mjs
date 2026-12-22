@@ -8,12 +8,15 @@ const LOCAL_USAGE_LOG = path.join(os.homedir(), ".local-model", "usage.log");
 
 // Approximate blended $/1M tokens used only for relative savings estimates vs. hard frontier.
 const COST_PER_M = {
+  "claude-opus-5-6": 18.0, // assumed same as 5.5
   "claude-opus-5-5": 18.0,
+  "claude-sonnet-5-6": 4.5, // assumed same as 5.5
   "claude-sonnet-5-5": 4.5,
   "claude-haiku-5-5": 1.0,
   "claude-fable-5-2": 6.0,
   "gemini-4-neon": 10.0,
   "gemini-4-carbon": 5.0,
+  "gemini-helium": 1.5, // same list price as Hydrogen
   "gemini-4-hydrogen": 1.5,
   "gpt-5.4": 10.0,
   "gpt-5.4-mini": 1.5,

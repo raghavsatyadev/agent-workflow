@@ -34,6 +34,7 @@ export const BASE_PROVIDERS = {
     optionValues: ["low", "medium", "high", "xhigh"],
     models: [
       { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
+      { id: "gemini-helium", label: "Gemini Helium" },
       { id: "gemini-4-carbon", label: "Gemini 4 Carbon" },
       { id: "gemini-4-neon", label: "Gemini 4 Neon" }
     ]
@@ -48,7 +49,9 @@ export const BASE_PROVIDERS = {
     models: [
       { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
       { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+      { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6" },
       { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
+      { id: "claude-opus-5-6", label: "Claude Opus 5.6" },
       { id: "claude-fable-5-2", label: "Claude Fable 5.2" }
     ]
   },

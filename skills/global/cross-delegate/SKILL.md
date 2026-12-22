@@ -27,9 +27,9 @@ Plan → Implement → Review → Verify through T3 Code `delegate_task`; each c
 | Tier | When | `antigravity` lead default | `claudeAgent` lead default |
 | --- | --- | --- | --- |
 | trivial | yes/no verdict, tiny lookup, 1-line edit | `lm-ask` or own cheap subagent; never cross-delegate | same |
-| easy | clear spec, mechanical, 1–2 files | `claudeAgent` · `claude-haiku-5-5` | `antigravity` · `gemini-4-hydrogen` low |
-| medium | standard feature, multi-file | `claudeAgent` · `claude-sonnet-5-5` | `antigravity` · `gemini-4-hydrogen` high |
-| hard | architecture, tricky debugging, deep refactor | `claudeAgent` · `claude-opus-5-5` | `antigravity` · `gemini-4-neon` high |
+| easy | clear spec, mechanical, 1–2 files | `claudeAgent` · `claude-haiku-5-5` | `antigravity` · `gemini-helium` low |
+| medium | standard feature, multi-file | `claudeAgent` · `claude-sonnet-5-6` | `antigravity` · `gemini-helium` high |
+| hard | architecture, tricky debugging, deep refactor | `claudeAgent` · `claude-opus-5-6` | `antigravity` · `gemini-4-neon` high |
 
 `ollama` tiers run through the `local-model` tooling. Others: pass `{ providerInstanceId: tier.provider, model: tier.model, options: tier.options }` to `delegate_task`, checked against `orchestrator_capabilities`. The settings UI syncs the local decision model (`lm-ask`, `jgl`, `lm-rank`, `lm-diffcheck`, hooks) to `~/.local-model/{backend,model}`.
 

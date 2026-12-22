@@ -46,7 +46,7 @@ function defaultTarget(providerId) {
 
 function shortModel(modelId) {
   if (!modelId) return "Auto";
-  return modelId.replace(/^claude-/, "").replace(/^gemini-4-/, "").replace(/-5-5$/, "");
+  return modelId.replace(/^claude-/, "").replace(/^gemini-(4-)?/, "").replace(/-(\d+)-(\d+)$/, " $1.$2");
 }
 
 function renderOllamaChip() {
