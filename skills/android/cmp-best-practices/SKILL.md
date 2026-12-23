@@ -42,7 +42,9 @@ exceptions in `.agents/rules/project.md` win.
   `BackHandler`/`OnBackPressedCallback`. Android 16+ routes hardware Back (`EDGE_NONE`) through the
   predictive path as a seekable `InProgress` gesture, which skips `SharedTransitionScope` and cuts shared exits to `0 ms`: hoist `rememberSceneState`, pass ONE `backEventState` to `NavDisplay`, share one
   transform for `popTransitionSpec`/`predictivePopTransitionSpec`; Nav3 `1.3.0-alpha05+` needs
-  `SeekToTarget` on every shared key, container scenes use `hold(D)`. Full recipe + audit:
+  `SeekToTarget` on every shared key (`androidMain` only without AppKit; AppKit `>= 0.2.20` provides
+  `rememberSeekableSharedContentState` / `Modifier.sharedContainer` / `NavTransitions` / `rememberPredictiveBack`),
+  container scenes use `hold(D)`. Full recipe + audit:
   [references/nav3-predictive-back.md](references/nav3-predictive-back.md).
 - **`DevDebug` / `ProdRelease` / `GitRelease` + `[D]` suffix:**
   - Android: `flavorDimensions += "isPlayStoreVersion"`; `Prod` (`applicationId = <prodId>`, `app_name = <AppName>`, Play-clean: `NoOpAppUpdates` and `tools:node="remove"` on `REQUEST_INSTALL_PACKAGES`/`REQUEST_DELETE_PACKAGES`), `Git` (`applicationId = <prodId>`, `app_name = <AppName>`, self-updating via `GitImplementation(appkit.appkit.updater.android.installer)`), `Dev` (`"<prodId>.debug"`, `"<AppName> [D]"`, self-updating via `DevImplementation(appkit.appkit.updater.android.installer)`); disable `DevRelease`, `ProdDebug`, `GitDebug` in `androidComponents.beforeVariants`; `APP_VARIANT=DevDebug` in `agent-kit.env`.

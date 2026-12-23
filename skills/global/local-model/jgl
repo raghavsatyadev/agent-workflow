@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # jg (jevgrep) with the snippet judging done by the LOCAL model instead of jevgrep.com: starts
 # jg-local-proxy.mjs on 127.0.0.1:11435 when it is not running, then runs jg against it.
-# Nothing leaves the PC. Same arguments as jg:  jgl --files "where is X built" [paths]
+# Uses Ollama on this PC by default; falls back to Gemini Decisions when a Gemini key is set and
+# a request exceeds 16 KB or Ollama fails (set GEMINI_DECISIONS=0 to keep all requests on this PC).
+# Same arguments as jg:  jgl --files "where is X built" [paths]
 d="$(cd "$(dirname "$0")" && pwd)"
 for _p in "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
   [ -d "$_p" ] && case ":$PATH:" in *":$_p:"*) ;; *) PATH="$PATH:$_p" ;; esac
@@ -10,6 +12,16 @@ export PATH
 port="${JG_PROXY_PORT:-11435}"
 command -v jg >/dev/null 2>&1 || { echo "jgl: jg is not installed (npm install -g @remotehost/jg)" >&2; exit 2; }
 command -v rg >/dev/null 2>&1 || { echo "jgl: jg needs ripgrep (rg) on PATH" >&2; exit 2; }
+case "${LOCAL_MODEL_HOOKS:-}" in
+  1) _off=0 ;;
+  0) _off=1 ;;
+  *) _off=0; [ -f "$HOME/.local-model/disabled" ] && _off=1 ;;
+esac
+if [ "$_off" = 1 ]; then
+  [ "${LOCAL_MODEL_HOOKS:-}" = 0 ] && { echo "jgl: the local model is off here, because LOCAL_MODEL_HOOKS=0 is set. Use rg, or unset it." >&2; exit 2; }
+  echo "jgl: the local model is turned off on this PC. Use rg, or turn it on with: bash ~/.local-model/lm-on --enable" >&2
+  exit 2
+fi
 if ! curl -s -m 1 "http://127.0.0.1:$port/api/v1/me" >/dev/null 2>&1; then
   mkdir -p "$HOME/.local-model"
   # Detached through node so the proxy survives this shell exiting and Ctrl+C.

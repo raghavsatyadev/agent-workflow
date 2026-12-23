@@ -23,13 +23,44 @@ case "${1:-}" in
     fi
     exit 0 ;;
   --enable)
-    rm -f "$disable_flag" ;;
+    rm -f "$disable_flag"
+    if [ "${LOCAL_MODEL_HOOKS:-}" = "0" ]; then
+      echo "lm-on: still off here, because LOCAL_MODEL_HOOKS=0 is set. Unset it and run this again." >&2
+      exit 1
+    fi ;;
 esac
 [ "${LOCAL_MODEL_HOOKS:-}" = "0" ] && exit 0
 if [ "${LOCAL_MODEL_HOOKS:-}" != "1" ] && [ -f "$disable_flag" ]; then
+  # Say so instead of staying silent: a forgotten switch otherwise looks like broken tools.
+  _since="$(sed -n 's/^disabled \([0-9-]\{10\}\).*/ since \1/p' "$disable_flag" 2>/dev/null | head -n 1)"
+  _msg="The local model is turned off on this PC${_since}: lm-ask and jgl do not work, and its token-saving hooks are paused. Turn it on with: bash ~/.local-model/lm-on --enable"
+  _hook=""
+  [ -t 0 ] || IFS= read -r -t 2 -d '' _hook 2>/dev/null || true
+  case "$_hook" in
+    *'"compact"'*) ;;   # same session: already warned
+    *'"hook_event_name"'*)
+      printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"[local-model] %s\\nUse rg and normal reads until then; do not turn it on unless the user asks."}}\n' "$_msg" "$_msg" ;;
+    *) echo "lm-on: $_msg" ;;
+  esac
   exit 0
 fi
 mkdir -p "$HOME/.local-model"
+# Register this session so `lm-off --own` only unloads after the last active session ends.
+_lm_input=""
+if [ -z "${LM_SESSION_ID:-}" ] && [ ! -t 0 ]; then IFS= read -r -t 2 -d '' _lm_input 2>/dev/null || true; fi
+_lm_sid="${LM_SESSION_ID:-$(printf '%s' "$_lm_input" | sed -nE 's/.*"session_id"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1)}"
+_lm_sid="$(printf '%s' "$_lm_sid" | tr -cd 'A-Za-z0-9_-')"
+if [ -n "$_lm_sid" ]; then
+  _sdir="$HOME/.local-model/sessions"
+  mkdir -p "$_sdir"
+  _stmp="$_sdir/$_lm_sid.tmp.$$"
+  {
+    printf 'started=%s\n' "$(date +%s)"
+    [ -n "${LM_SESSION_PID:-}" ] && printf 'pid=%s\n' "$LM_SESSION_PID"
+    [ -n "${LM_SESSION_TTL:-}" ] && printf 'ttl=%s\n' "$LM_SESSION_TTL"
+    :
+  } >"$_stmp" 2>/dev/null && mv -f "$_stmp" "$_sdir/$_lm_sid" 2>/dev/null || rm -f "$_stmp" 2>/dev/null || true
+fi
 port="${JG_PROXY_PORT:-11435}"
 proxy() {
   if [ -f "$d/jg-local-proxy.mjs" ] && command -v node >/dev/null 2>&1 \

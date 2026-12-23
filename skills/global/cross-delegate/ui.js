@@ -1,33 +1,49 @@
 import {
-  OPTION_LABELS,
   PLAN_ITEMS,
+  apiJson,
   createInfoButton,
   createM3Select,
   createSegGroup,
   createTabGuard,
   escHtml,
-  initTheme
+  initTheme,
+  preserveFocus,
+  renderConflictBanner,
+  renderModelControls
 } from "/ui-components.js";
 import { renderAnalyticsView } from "/ui-analytics.js";
 import { renderGlobalSettings } from "/ui-settings.js";
 
-let state = null;
-let catalog = null;
-let quotaSnap = null;
+let state = null, catalog = null, quotaSnap = null, revision = null;
+let dirty = false, editSeq = 0, resetArmed = false, resetTimer = 0;
 let configPath = "~/.agents/cross-delegate.json", activeRuleIdx = 0, activeTier = "hard", activeView = "pipelines", analyticsRange = "7d";
 const $ = (id) => document.getElementById(id);
 const setStatus = (msg, kind = "") => { const el = $("status"); el.className = kind; el.textContent = msg; };
-const markDirty = () => setStatus("Unsaved changes");
+const setBanner = (msg) => { const b = $("errorBanner"); b.style.display = msg ? "block" : "none"; b.textContent = msg || ""; };
+const disarmReset = () => { resetArmed = false; clearTimeout(resetTimer); $("resetBtn").textContent = "Reset"; };
+const markDirty = () => { dirty = true; editSeq += 1; disarmReset(); setStatus("Unsaved changes"); };
+window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 const tabGuard = createTabGuard({
   channelName: "agent-workflow-console",
   onLockChange: (locked) => {
     $("tabLockBanner").classList.toggle("hidden", !locked);
     $("pipelinesPane").classList.toggle("pane-locked", locked);
     $("settingsPane").classList.toggle("pane-locked", locked);
+    $("pipelinesPane").inert = $("settingsPane").inert = locked;
     $("saveBtn").disabled = $("resetBtn").disabled = locked;
     if (locked) setStatus("Paused (another tab active)");
   },
-  onRemoteConfig: (cfg, locked) => { state = cfg; renderAll(); if (!locked) setStatus("Synced from other tab", "ok"); }
+  onRemoteConfig: (cfg, locked, remoteRev) => {
+    if (dirty && !window.confirm("Settings were saved in another tab. Discard your unsaved changes and load them?")) {
+      setStatus("Unsaved changes (newer save in other tab)");
+      return;
+    }
+    state = cfg;
+    if (remoteRev) revision = remoteRev;
+    dirty = false;
+    setBanner(""); renderAll();
+    if (!locked) setStatus("Synced from other tab", "ok");
+  }
 });
 
 function providerMeta(id) {
@@ -75,6 +91,7 @@ function renderTabs() {
     tab.type = "button";
     tab.className = "prov-tab";
     tab.dataset.tone = meta.tone || "slate";
+    tab.dataset.focusKey = `tab:${rule.leadProvider}`;
     tab.setAttribute("aria-selected", String(idx === activeRuleIdx));
 
     let badgeHtml = "";
@@ -120,77 +137,6 @@ function renderTabs() {
   }
 }
 
-function renderModelControls(cfgObj, ariaPrefix, fallbackProvider) {
-  const box = document.createElement("div");
-  box.className = "stage-fields";
-  const provId = cfgObj.provider || fallbackProvider;
-  const meta = providerMeta(provId);
-  const provItems = Object.values(catalog).map((p) => ({ value: p.id, label: p.label }));
-
-  const addField = (label, el) => {
-    const row = document.createElement("div");
-    row.className = "field-row";
-    const l = document.createElement("span");
-    l.className = "field-lbl";
-    l.textContent = label;
-    row.append(l, el);
-    box.appendChild(row);
-  };
-
-  addField("Provider", createM3Select({
-    ariaLabel: `${ariaPrefix} provider`,
-    items: provItems,
-    value: provId,
-    onChange: (newProv) => {
-      const d = defaultTarget(newProv);
-      cfgObj.provider = d.provider;
-      cfgObj.model = d.model;
-      cfgObj.options = d.options;
-      markDirty();
-      renderAll();
-    }
-  }));
-
-  const modelItems = [
-    ...meta.models.map((m) => ({ value: m.id, label: m.label })),
-    { value: "__custom__", label: "Custom model ID…" }
-  ];
-  const curModel = cfgObj.model || meta.models[0]?.id || "default";
-  if (!modelItems.some((m) => m.value === curModel)) modelItems.unshift({ value: curModel, label: curModel });
-
-  addField("Model", createM3Select({
-    ariaLabel: `${ariaPrefix} model`,
-    items: modelItems,
-    value: curModel,
-    onChange: (val) => {
-      if (val === "__custom__") {
-        const custom = window.prompt(`Custom model ID for ${meta.label}:`, curModel);
-        if (!custom || !custom.trim()) return;
-        cfgObj.model = custom.trim();
-      } else {
-        cfgObj.model = val;
-      }
-      markDirty();
-      renderAll();
-    }
-  }));
-
-  const optKey = meta.optionKey;
-  const curOpt = String(cfgObj.options?.[optKey] ?? meta.optionValues[0]);
-  addField(meta.optionLabel, createM3Select({
-    ariaLabel: `${ariaPrefix} ${meta.optionLabel}`,
-    items: meta.optionValues.map((v) => ({ value: v, label: OPTION_LABELS[v] || v })),
-    value: curOpt,
-    onChange: (val) => {
-      cfgObj.options = { [optKey]: optKey === "think" ? val === "true" : val };
-      markDirty();
-      renderAll();
-    }
-  }));
-
-  return box;
-}
-
 function renderStageCard({ num, title, cfgObj, autoDesc, fallbackProvider, extraTop = null, subLabel = null, footer = null, badge = null, dimmed = false }) {
   const card = document.createElement("div");
   card.className = "stage" + (dimmed ? " stage-dim" : "");
@@ -224,25 +170,40 @@ function renderStageCard({ num, title, cfgObj, autoDesc, fallbackProvider, extra
     note.textContent = autoDesc;
     card.appendChild(note);
   } else {
-    card.appendChild(renderModelControls(cfgObj, title, fallbackProvider));
+    card.appendChild(renderModelControls({
+      cfgObj,
+      ariaPrefix: title,
+      fallbackProvider,
+      catalog,
+      providerMeta,
+      defaultTarget,
+      onMutate: () => { markDirty(); renderAll(); }
+    }));
   }
   if (footer) card.appendChild(footer);
   return card;
 }
 
 function renderWorkspace() {
-  const ws = document.getElementById("workspace");
-  ws.innerHTML = "";
-  if (activeRuleIdx >= state.rules.length) activeRuleIdx = 0;
-  const rule = state.rules[activeRuleIdx];
-  const leadMeta = providerMeta(rule.leadProvider);
+  preserveFocus(() => {
+    const ws = document.getElementById("workspace");
+    ws.innerHTML = "";
+    if (activeRuleIdx >= state.rules.length) activeRuleIdx = 0;
+    const rule = state.rules[activeRuleIdx];
+    if (!rule) {
+      ws.dataset.tone = "slate";
+      ws.innerHTML = `<div class="ws-head"><div class="ws-title-group"><div><h2 class="ws-title">No provider rules</h2><p class="ws-sub">Click <strong>+ Add provider</strong> above to add a pipeline rule.</p></div></div></div>`;
+      return;
+    }
+    const leadMeta = providerMeta(rule.leadProvider);
   ws.dataset.tone = leadMeta.tone || "slate";
   const opp = rule.leadProvider === "claudeAgent" ? "antigravity" : "claudeAgent";
 
   // Header
   const head = document.createElement("div");
   head.className = "ws-head";
-  head.innerHTML = `<div class="ws-title-group"><div><h2 class="ws-title">Started in ${leadMeta.label}</h2><p class="ws-sub">Interactive 3-stage pipeline &amp; settings for threads opened with ${leadMeta.label}.</p></div></div>`;
+  const safeLabel = escHtml(leadMeta.label);
+  head.innerHTML = `<div class="ws-title-group"><div><h2 class="ws-title">Started in ${safeLabel}</h2><p class="ws-sub">Interactive 3-stage pipeline &amp; settings for threads opened with ${safeLabel}.</p></div></div>`;
   if (state.rules.length > 1) {
     const rm = document.createElement("button");
     rm.type = "button";
@@ -290,6 +251,7 @@ function renderWorkspace() {
     const pill = document.createElement("button");
     pill.type = "button";
     pill.className = "tier-summary" + (t === activeTier ? " active" : "");
+    pill.dataset.focusKey = `tier-pill:${t}`;
     pill.textContent = `${t[0].toUpperCase()}: ${tc.mode === "auto" ? "Auto" : shortModel(tc.model)}`;
     pill.addEventListener("click", () => { activeTier = t; renderWorkspace(); });
     tierFooter.appendChild(pill);
@@ -336,7 +298,7 @@ function renderWorkspace() {
     ? (rule.leadProvider === "ollama" ? (leadMeta.online ? "Local · Online" : "Local · Offline") : "Unlimited")
     : planType === "none" ? "No 5h cap"
     : typeof live?.remainingPct === "number" ? `${live.remainingPct}% remaining` : "No live meter";
-  b1.innerHTML = `<div class="ps-head"><span class="setting-label-wrap">${leadMeta.label} billing limit</span><span>${meterText}</span></div>`;
+  b1.innerHTML = `<div class="ps-head"><span class="setting-label-wrap">${safeLabel} billing limit</span><span>${escHtml(meterText)}</span></div>`;
   b1.querySelector(".setting-label-wrap").appendChild(createInfoButton(
     `${leadMeta.label} billing limit`,
     "Tells quota pacing how this provider bills: 5h/Rolling tracks window caps, No 5h limit skips cap warnings (API/BYOK), and Unlimited treats local GPU models as always available.",
@@ -375,124 +337,163 @@ function renderWorkspace() {
 
   ps.append(b1, b2);
   ws.appendChild(ps);
+  });
 }
 
 function renderGlobal() {
-  renderGlobalSettings(document.getElementById("globalSettings"), {
-    state,
-    catalog,
-    configPath,
-    onMutate: (refreshWorkspace) => {
-      markDirty();
-      if (refreshWorkspace) renderAll();
-      else renderGlobal();
-    }
+  preserveFocus(() => {
+    renderGlobalSettings(document.getElementById("globalSettings"), {
+      state,
+      catalog,
+      configPath,
+      onMutate: (refreshWorkspace) => {
+        markDirty();
+        if (refreshWorkspace) renderAll();
+        else renderGlobal();
+      }
+    });
   });
 }
 
 function renderAll() {
-  renderOllamaChip();
-  renderTabs();
-  renderWorkspace();
-  renderGlobal();
+  preserveFocus(() => {
+    renderOllamaChip();
+    renderTabs();
+    renderWorkspace();
+    renderGlobal();
+  });
 }
 
 async function loadAnalytics() {
-  const pane = document.getElementById("analyticsPane");
-  const res = await fetch(`/api/stats?range=${encodeURIComponent(analyticsRange)}`);
-  const data = await res.json();
-  if (!data.ok) return;
-  catalog = data.catalog;
-  quotaSnap = data.quota;
-  renderAnalyticsView(pane, {
-    stats: data.stats, quotaSnap, catalog, state, range: analyticsRange,
-    onRangeChange: (next) => { analyticsRange = next; loadAnalytics(); }
-  });
+  const pane = $("analyticsPane");
+  pane.innerHTML = `<div class="an-card"><p class="an-sub">Loading savings…</p></div>`;
+  try {
+    const data = await apiJson(`/api/stats?range=${encodeURIComponent(analyticsRange)}`);
+    catalog = data.catalog;
+    quotaSnap = data.quota;
+    renderAnalyticsView(pane, {
+      stats: data.stats, quotaSnap, catalog, state, range: analyticsRange,
+      onRangeChange: (next) => { analyticsRange = next; loadAnalytics(); }
+    });
+  } catch (err) {
+    pane.innerHTML = `<div class="an-card"><p class="an-sub">Could not load savings (${escHtml(err.message)}).</p><button type="button" class="btn sm tonal" id="retryAnalyticsBtn">Retry</button></div>`;
+    $("retryAnalyticsBtn")?.addEventListener("click", loadAnalytics);
+  }
 }
 
 function setView(view) {
   activeView = view;
-  const isPipes = view === "pipelines";
-  const isSettings = view === "settings";
-  const isAnalytics = view === "analytics";
-  document.getElementById("pipelinesPane").classList.toggle("hidden", !isPipes);
-  document.getElementById("settingsPane").classList.toggle("hidden", !isSettings);
-  document.getElementById("analyticsPane").classList.toggle("hidden", !isAnalytics);
+  const isPipes = view === "pipelines", isSettings = view === "settings", isAnalytics = view === "analytics";
+  $("pipelinesPane").classList.toggle("hidden", !isPipes);
+  $("settingsPane").classList.toggle("hidden", !isSettings);
+  $("analyticsPane").classList.toggle("hidden", !isAnalytics);
   document.querySelector(".dock").classList.toggle("hidden", isAnalytics);
-  document.getElementById("viewPipelinesBtn").setAttribute("aria-pressed", String(isPipes));
-  document.getElementById("viewSettingsBtn").setAttribute("aria-pressed", String(isSettings));
-  document.getElementById("viewAnalyticsBtn").setAttribute("aria-pressed", String(isAnalytics));
+  $("viewPipelinesBtn").setAttribute("aria-pressed", String(isPipes));
+  $("viewSettingsBtn").setAttribute("aria-pressed", String(isSettings));
+  $("viewAnalyticsBtn").setAttribute("aria-pressed", String(isAnalytics));
   if (isAnalytics) loadAnalytics();
 }
 
-document.getElementById("viewPipelinesBtn").addEventListener("click", () => setView("pipelines"));
-document.getElementById("viewSettingsBtn").addEventListener("click", () => setView("settings"));
-document.getElementById("viewAnalyticsBtn").addEventListener("click", () => setView("analytics"));
+$("viewPipelinesBtn").addEventListener("click", () => setView("pipelines"));
+$("viewSettingsBtn").addEventListener("click", () => setView("settings"));
+$("viewAnalyticsBtn").addEventListener("click", () => setView("analytics"));
 
-document.getElementById("ollamaChip").addEventListener("click", async () => {
+$("ollamaChip").addEventListener("click", async () => {
   setStatus("Refreshing…");
-  const res = await fetch("/api/refresh", { method: "POST", headers: { "Content-Type": "application/json" } });
-  const data = await res.json();
-  if (data.ok) {
+  try {
+    const data = await apiJson("/api/refresh", { method: "POST", headers: { "Content-Type": "application/json" } });
     catalog = data.catalog;
     quotaSnap = data.quota;
+    if (!dirty) {
+      const cfg = await apiJson("/api/config");
+      state = cfg.config;
+      revision = cfg.revision || revision;
+      setBanner(cfg.configError || "");
+    }
     renderAll();
     if (activeView === "analytics") loadAnalytics();
-    setStatus("Refreshed", "ok");
+    setStatus(dirty ? "Unsaved changes" : "Refreshed", dirty ? "" : "ok");
+  } catch (err) {
+    setStatus(`Refresh failed: ${err.message}`, "err");
   }
 });
 
-async function save() {
+function showConflictBanner() {
+  renderConflictBanner($("errorBanner"), {
+    onLoadLatest: () => init(false),
+    onOverwrite: async () => {
+      try {
+        const latest = await apiJson("/api/config");
+        await save(latest.revision || null);
+      } catch (err) {
+        setStatus(`Overwrite failed: ${err.message}`, "err");
+      }
+    }
+  });
+}
+
+async function save(overrideRevision = null) {
   if (!state || tabGuard.isLocked()) return;
-  const res = await fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state) });
-  const data = await res.json();
-  if (res.ok && data.ok) {
-    state = data.config;
-    renderAll();
-    setStatus("Saved & synced", "ok");
-    tabGuard.broadcastConfig(state);
-  } else {
-    setStatus(data.error || "Save failed", "err");
+  const seqBefore = editSeq;
+  try {
+    const headers = { "Content-Type": "application/json" };
+    const rev = overrideRevision || revision;
+    if (rev) headers["X-Config-Revision"] = rev;
+    const data = await apiJson("/api/config", { method: "POST", headers, body: JSON.stringify(state) });
+    revision = data.revision || revision;
+    if (editSeq === seqBefore) { state = data.config; dirty = false; renderAll(); }
+    setBanner("");
+    if (data.warnings?.length) setStatus(`Saved, but could not update ${data.warnings.join(", ")}`, "err");
+    else setStatus(dirty ? "Saved (newer unsaved edits)" : "Saved & synced", dirty ? "" : "ok");
+    tabGuard.broadcastConfig(data.config, revision);
+  } catch (err) {
+    if (err.status === 409) showConflictBanner();
+    setStatus(err.message || "Save failed", "err");
   }
 }
 
-document.getElementById("saveBtn").addEventListener("click", save);
+$("saveBtn").addEventListener("click", () => save());
 window.addEventListener("unhandledrejection", (e) => setStatus(`Request failed: ${e.reason?.message || e.reason}`, "err"));
-document.getElementById("resetBtn").addEventListener("click", async () => {
+$("resetBtn").addEventListener("click", async () => {
   if (tabGuard.isLocked()) return;
-  const res = await fetch("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" } });
-  const data = await res.json();
-  if (res.ok && data.ok) {
-    state = data.config;
-    activeRuleIdx = 0;
+  if (!resetArmed) {
+    resetArmed = true;
+    $("resetBtn").textContent = "Reset all settings?";
+    resetTimer = setTimeout(disarmReset, 5000);
+    return;
+  }
+  disarmReset();
+  try {
+    const data = await apiJson("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" } });
+    state = data.config; revision = data.revision || revision; dirty = false; activeRuleIdx = 0;
     renderAll();
-    setStatus("Reset to defaults", "ok");
-    tabGuard.broadcastConfig(state);
+    setBanner("");
+    if (data.warnings?.length) setStatus(`Reset, but could not update ${data.warnings.join(", ")}`, "err");
+    else setStatus("Reset to defaults", "ok");
+    tabGuard.broadcastConfig(state, revision);
+  } catch (err) {
+    setStatus(`Reset failed: ${err.message}`, "err");
   }
 });
-document.getElementById("takeOverBtn").addEventListener("click", async () => {
+$("takeOverBtn").addEventListener("click", async () => {
+  if (dirty && !window.confirm("You have unsaved changes here. Discard them and load the latest settings?")) return;
   tabGuard.claim();
   await init(false);
-  setStatus("Active here · synced", "ok");
 });
 window.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
 
 async function init(setupTheme = true) {
   if (setupTheme) initTheme("themeBtn");
   try {
-    const res = await fetch("/api/config");
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
+    const data = await apiJson("/api/config");
     configPath = data.configPath || configPath;
-    catalog = data.catalog;
-    quotaSnap = data.quota;
-    state = data.config;
+    catalog = data.catalog; quotaSnap = data.quota; state = data.config; revision = data.revision || null;
+    dirty = false;
     renderAll();
-    setStatus("Synced", "ok");
+    setBanner(data.configError || "");
+    setStatus(data.configError ? "Config file damaged" : "Synced", data.configError ? "err" : "ok");
   } catch (err) {
-    const b = document.getElementById("errorBanner");
-    b.style.display = "block";
-    b.textContent = `Could not load config: ${err.message}`;
+    setBanner(`Could not load config: ${err.message}`);
     setStatus("Offline", "err");
   }
 }

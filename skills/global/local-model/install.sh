@@ -26,9 +26,11 @@ trash_path "$HOME/.claude/nimble" "$HOME/.claude/skills/nimble" "$HOME/.gemini/s
 node - "$HOME/.claude/settings.json" <<'JS'
 const fs = require("fs"), f = process.argv[2];
 if (!fs.existsSync(f)) process.exit(0);
-const s = JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, ""));
+const raw = fs.readFileSync(f, "utf8");
+const s = JSON.parse(raw.replace(/^\uFEFF/, ""));
 const OLD = /\.local-model\/(lm-on|lm-off|lm-gate\.mjs|lm-loop\.mjs|lm-enforce\.mjs|tool-guard\.mjs|lm-route\.mjs|lm-session\.mjs|session-size\.mjs|lm-diffcheck\.mjs)|nimble-(on|off)/;
 for (const [ev, list] of Object.entries(s.hooks ?? {})) {
+  if (!Array.isArray(list)) continue;
   const keep = list
     .map((g) => ({ ...g, hooks: (g.hooks ?? []).filter((h) => !OLD.test(h.command ?? "")) }))
     .filter((g) => g.hooks.length);
@@ -38,8 +40,11 @@ for (const [ev, list] of Object.entries(s.hooks ?? {})) {
 if (s.hooks && !Object.keys(s.hooks).length) delete s.hooks;
 delete s.enabledPlugins?.["lm-savings@local-model"];
 delete s.extraKnownMarketplaces?.["local-model"];
+const next = JSON.stringify(s, null, 2) + "\n";
+if (raw.replace(/\r\n/g, "\n") === next) process.exit(0);
 const real = fs.realpathSync(f); // keep a linked settings.json a link
-fs.writeFileSync(real + ".tmp", JSON.stringify(s, null, 2) + "\n");
-fs.renameSync(real + ".tmp", real);
+const tmp = `${real}.tmp.${process.pid}`;
+fs.writeFileSync(tmp, next);
+fs.renameSync(tmp, real);
 JS
 echo "Installed: shims in $bin, backend $(bash "$here/lm-backend")"

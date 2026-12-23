@@ -11,12 +11,20 @@
 # Needs bash + sed/grep.
 
 HOOK="$1"
+INPUT=""; if [ "$HOOK" != save ] && [ ! -t 0 ]; then INPUT="$(cat)"; fi
+json_true() { printf '%s' "$INPUT" | grep -Eq "\"$1\"[[:space:]]*:[[:space:]]*true"; }
+json_str() { printf '%s' "$INPUT" | sed -nE 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -n 1; }
+esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
 ROOT="${CLAUDE_PROJECT_DIR:-$PWD}"; ROOT="${ROOT//\\//}"
-DIR="$ROOT/.agents"
-if [ -e "$ROOT/.claude/PLAN.md" ] && [ ! -e "$DIR/PLAN.md" ]; then
+_cwd="$(json_str cwd)"; _cwd="${_cwd//\\//}"
+WT="$(git -C "${_cwd:-$ROOT}" rev-parse --show-toplevel 2>/dev/null)"
+[ -n "$WT" ] || WT="$ROOT"
+DIR="$WT/.agents"
+if [ -e "$WT/.claude/PLAN.md" ] && [ ! -e "$DIR/PLAN.md" ]; then
   mkdir -p "$DIR" 2>/dev/null
   for _f in PLAN.md DECISIONS.md HISTORY.md .history-archive.md plan-archive .PLAN.md.bak .last-ask .last-prompt .turn .turn-start .plan-pending .plan-agy.log; do
-    [ -e "$ROOT/.claude/$_f" ] && [ ! -e "$DIR/$_f" ] && mv "$ROOT/.claude/$_f" "$DIR/$_f" 2>/dev/null || true
+    [ -e "$WT/.claude/$_f" ] && [ ! -e "$DIR/$_f" ] && mv "$WT/.claude/$_f" "$DIR/$_f" 2>/dev/null || true
   done
 fi
 PLAN="$DIR/PLAN.md"
@@ -92,10 +100,6 @@ QUOTA_SRC=get_usage
 ' "$P" "$R" "$NOW"     > "$CACHE.$$" && mv -f "$CACHE.$$" "$CACHE" && echo "quota saved: $P%"
   exit 0
 fi
-INPUT=""; [ -t 0 ] || INPUT="$(cat)"
-json_true() { printf '%s' "$INPUT" | grep -Eq "\"$1\"[[:space:]]*:[[:space:]]*true"; }
-json_str() { printf '%s' "$INPUT" | sed -nE 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' | head -n 1; }
-esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
 # Prints "checkedAt|fiveHourUsed|fiveHourResets" (epoch seconds, % rounded up) from the T3 cache.
 t3_read() { local p="$T3CACHE"
@@ -115,11 +119,22 @@ load() { QUOTA_PCT=""; QUOTA_RESETS=""; QUOTA_UPDATED=0
   [ -f "$CACHE" ] && eval "$(tr -d '\r' < "$CACHE" | grep -E '^QUOTA_[A-Z_]*=[0-9A-Za-z_.:+-]*$')"
   P5="${QUOTA_PCT%%.*}"; R5="${QUOTA_RESETS%%.*}"; UPD="${QUOTA_UPDATED:-0}"
   UPD="${UPD%$'\r'}"; case "$UPD" in ''|*[!0-9]*) UPD=0 ;; esac
+  # Skip spawning node when quota.env is already fresh, unexpired, and newer than the T3 cache.
+  if [ -f "$CACHE" ] && [ -f "$T3CACHE" ] && [ "$CACHE" -nt "$T3CACHE" ] && [ $((NOW - UPD)) -lt $STALE ]; then
+    case "$P5:$R5" in *[!0-9:]*|:*) ;; *) [ "${R5:-0}" -gt "$NOW" ] && return ;; esac
+  fi
   if [ -f "$T3CACHE" ] && command -v node >/dev/null 2>&1; then
     IFS='|' read -r T3U T3P5 T3R5 <<EOF
 $(t3_read)
 EOF
-    case "$T3U" in ''|*[!0-9]*) ;; *) [ "$T3U" -gt "${UPD:-0}" ] && { UPD="$T3U"; P5="$T3P5"; R5="$T3R5"; } ;; esac
+    case "$T3U" in ''|*[!0-9]*) ;; *)
+      # Only overwrite the 5-hour window when the T3 cache actually contains one.
+      if [ "$T3U" -gt "${UPD:-0}" ] && [ -n "$T3P5" ] && [ -n "$T3R5" ]; then
+        UPD="$T3U"; P5="$T3P5"; R5="$T3R5"
+        mkdir -p "$(dirname "$CACHE")" 2>/dev/null
+        printf 'QUOTA_PCT=%s\nQUOTA_RESETS=%s\nQUOTA_UPDATED=%s\nQUOTA_SRC=t3_cache\n' "$P5" "$R5" "$UPD" > "$CACHE.$$" 2>/dev/null && mv -f "$CACHE.$$" "$CACHE" 2>/dev/null || true
+      fi
+      ;; esac
   fi
 }
 
@@ -147,6 +162,9 @@ ask() {
   [ "$A" = auto ] && { [ "$CLAUDE_CODE_ENTRYPOINT" = claude-desktop ] && A=1 || A=0; }
   [ "$A" = 1 ] && { [ "$HOOK" = post ] || [ "$HOOK" = prompt ]; } || return
   mkdir -p "$STATE" 2>/dev/null
+  if [ -d "$STATE/.ask-lock" ] && [ -n "$(find "$STATE/.ask-lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+    rmdir "$STATE/.ask-lock" 2>/dev/null || true
+  fi
   mkdir "$STATE/.ask-lock" 2>/dev/null || return                # another session is being asked
   # The recent-ask check runs under the lock, so two sessions cannot both pass it.
   if [ -f "$STATE/.ask-at" ] && [ $((NOW - $(cat "$STATE/.ask-at" 2>/dev/null || echo 0))) -lt $ASK_EVERY ]; then

@@ -47,7 +47,26 @@ case "$cmd" in
       fi
     done
     port="${2:-5554}"
-    while adb devices | grep -q "^emulator-$port"; do port=$((port + 2)); done
+    port_lock="$dir/.up-port.lock"
+    if [ -d "$port_lock" ] && [ -n "$(find "$port_lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+      rmdir "$port_lock" 2>/dev/null || true
+    fi
+    got_lock=0
+    for _ in $(seq 1 50); do
+      if mkdir "$port_lock" 2>/dev/null; then got_lock=1; break; fi
+      sleep 0.1
+    done
+    if [ "$got_lock" -ne 1 ]; then
+      echo "emu: timed out waiting for port lock ($port_lock)" >&2
+      exit 1
+    fi
+    trap 'rmdir "$port_lock" 2>/dev/null || true' EXIT
+    # Clean stale port reservations older than 5 minutes.
+    find "$dir" -maxdepth 1 -name '.port-*.starting' -mmin +5 -exec rm -f {} + 2>/dev/null || true
+    while adb devices | grep -q "^emulator-$port" || [ -f "$dir/.port-$port.starting" ]; do port=$((port + 2)); done
+    : >"$dir/.port-$port.starting"
+    rmdir "$port_lock" 2>/dev/null || true
+    trap 'rm -f "$dir/.port-$port.starting"' EXIT
     serial="emulator-$port"
     # host GPU offloads GLES/Vulkan onto the workstation GPU (avoids CPU Lavapipe/SwiftShader spikes).
     # Set EMU_GPU=swiftshader_indirect only on headless servers without a GPU.
@@ -66,7 +85,7 @@ const q = (s) => (/[\s"&|<>^()]/.test(s) ? `"${s.replace(/"/g, "\\\"")}"` : s);
 const cmd = `cmd.exe /d /c ""${exe}" ${a.map(q).join(" ")} > "${log}" 2>&1"`;
 const ps = "$si = New-CimInstance -ClassName Win32_ProcessStartup -Namespace root/cimv2 -Property @{ ShowWindow = [uint16]0 } -ClientOnly; " +
   "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:EMU_WIN_CMD; ProcessStartupInformation = $si }; " +
-  "if ($r.ReturnValue -ne 0) { exit $r.ReturnValue }";
+  "if ($null -eq $r) { exit 99 }; if ($r.ReturnValue -ne 0) { exit $r.ReturnValue }";
 try {
   execFileSync("powershell.exe", ["-NoProfile", "-Command", ps], {
     env: { ...process.env, EMU_WIN_CMD: cmd },
@@ -101,7 +120,28 @@ try {
       printf '%s  %s  %s  idle %d min\n' "$s" "$(adb -s "$s" emu avd name 2>/dev/null | head -1 | tr -d '\r')" \
         "$state" $(((now - last) / 60))
     done ;;
-  adb) need "${1:-}"; s="$1"; shift; resume "$s"; exec adb -s "$s" "$@" ;;
+  adb)
+    need "${1:-}"; s="$1"; shift; resume "$s"
+    (
+      sp=""
+      trap '[ -n "${sp:-}" ] && kill "$sp" 2>/dev/null || true; exit 0' TERM INT
+      while true; do
+        sleep 60 &
+        sp=$!
+        wait "$sp" || break
+        touch_used "$s"
+      done
+    ) >/dev/null 2>&1 </dev/null &
+    hb=$!
+    trap 'kill "$hb" 2>/dev/null || true; wait "$hb" 2>/dev/null || true' EXIT INT TERM
+    set +e
+    adb -s "$s" "$@"
+    rc=$?
+    set -e
+    kill "$hb" 2>/dev/null || true
+    wait "$hb" 2>/dev/null || true
+    touch_used "$s"
+    exit "$rc" ;;
   shot)
     need "${1:-}"; resume "$1"; out="${2:-emu-$1.png}"
     adb -s "$1" exec-out screencap -p >"$out"; echo "$out" ;;
@@ -110,13 +150,14 @@ try {
   resume) need "${1:-}"; resume "$1"; echo "resumed $1" ;;
   slim)
     need "${1:-}"; resume "$1"; s="$1"
-    # Keep Play Store (com.android.vending), Play Services (gms/gsf), Chrome/WebView, Settings, Gboard.
+    # Keep Play Store (com.android.vending), Play Services (gms/gsf), Chrome/WebView, Settings, Gboard,
+    # and TalkBack (com.google.android.marvin.talkback, needed for android-visual-qa accessibility checks).
     for pkg in \
       com.google.android.youtube com.google.android.apps.youtube.music \
       com.google.android.apps.photos com.google.android.apps.maps \
       com.google.android.apps.docs com.google.android.apps.wellbeing \
       com.google.android.apps.safetyhub com.google.android.feedback \
-      com.google.android.marvin.talkback com.google.android.projection.gearhead \
+      com.google.android.projection.gearhead \
       com.google.android.calendar com.google.android.contacts \
       com.google.android.dialer com.google.android.apps.messaging \
       com.google.android.apps.restore com.google.android.googlequicksearchbox \
@@ -125,11 +166,15 @@ try {
     done
     adb -s "$s" shell settings put global ambient_enabled 0 >/dev/null 2>&1 || true
     adb -s "$s" shell settings put global stay_on_while_plugged_in 3 >/dev/null 2>&1 || true
-    echo "slimmed $s (Play Store & GMS preserved)" ;;
+    echo "slimmed $s (Play Store, GMS & TalkBack preserved)" ;;
   down)
     need "${1:-}"; resume "$1"; adb -s "$1" emu kill >/dev/null || true
     # Saving the snapshot takes a few seconds; wait until it is gone so a next up does not find it.
     for _ in $(seq 1 60); do running | grep -qx "$1" || break; sleep 1; done
+    if running | grep -qx "$1"; then
+      echo "emu: $1 is still running after 60s" >&2
+      exit 1
+    fi
     rm -f "$dir/$1.last" "$dir/$1.paused"; echo "stopped $1" ;;
   idle)
     pause_min="${1:-5}"; stop_min="${2:-30}"
@@ -139,8 +184,8 @@ try {
       for s in $(running); do
         [ -f "$dir/$s.last" ] || touch_used "$s"
         idle=$(((now - $(cat "$dir/$s.last")) / 60))
-        if [ "$idle" -ge "$stop_min" ]; then "$0" down "$s"
-        elif [ "$idle" -ge "$pause_min" ] && ! paused "$s"; then "$0" pause "$s"; fi
+        if [ "$idle" -ge "$stop_min" ]; then "$0" down "$s" || true
+        elif [ "$idle" -ge "$pause_min" ] && ! paused "$s"; then "$0" pause "$s" || true; fi
       done
       sleep 60
     done ;;

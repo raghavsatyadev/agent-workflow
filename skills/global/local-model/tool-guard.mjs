@@ -33,7 +33,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { canAnswer, disabled, usage } from "./lm-client.mjs";
-import { GREPS, grepInfo, num, parse } from "./shell-parse.mjs";
+import { GREPS, grepInfo, headTailLines, num, parse, psBound, sedSmall } from "./shell-parse.mjs";
 import { pick } from "./search-steer.mjs";
 
 const env = process.env;
@@ -62,37 +62,8 @@ const emit = (o) => process.stdout.write(JSON.stringify(o));
 
 // ---- what counts as a dump, and what cuts one down ---------------------------------------------
 
-// head/tail: lines it prints (Infinity for -f or +N), 10 by default
-function headTailLines(st) {
-  let n = 10;
-  const a = st.args;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i];
-    if (/^-[a-zA-Z]*f/.test(x) || x === "--follow" || x.startsWith("--follow=")) return Infinity;
-    let v = null;
-    if (x === "-n" || x === "--lines") v = a[++i];
-    else if (/^-n.+/.test(x)) v = x.slice(2);
-    else if (x.startsWith("--lines=")) v = x.slice(8);
-    else if (/^-\d+$/.test(x)) v = x.slice(1);
-    else if (x === "-c" || x === "--bytes" || /^-c\d/.test(x) || x.startsWith("--bytes=")) return 1; // bytes: small enough
-    if (v === null) continue;
-    if (String(v).startsWith("+") && st.cmd === "tail") return Infinity;
-    n = num(String(v).replace(/^-/, ""));
-    if (Number.isNaN(n)) return Infinity;
-  }
-  return n;
-}
-
-// sed -n 'a,bp' (or 'ap') that prints at most LINES lines
-function sedSmall(st) {
-  const script = st.args.find((x) => /^\d+(,\d+)?p$/.test(x));
-  if (!st.args.includes("-n") || !script) return false;
-  const [a, b = a] = script.slice(0, -1).split(",").map(Number);
-  return b - a + 1 <= LINES;
-}
-
 // stage -> kind of dump it is ("logcat" | "read" | "search") or null
-function dump(st) {
+function dump(st, ps = false) {
   const { cmd, args } = st;
   if (cmd === "adb") {
     const words = args.join(" ").split(/\s+/);
@@ -106,6 +77,12 @@ function dump(st) {
     return null;
   }
   const files = () => [...args.filter((x) => !x.startsWith("-")), ...st.in];
+  // PowerShell Get-Content (and its aliases gc, cat, type when running in PowerShell)
+  if (cmd === "get-content" || cmd === "gc" || (ps && (cmd === "cat" || cmd === "type"))) {
+    if (!files().some(isLog)) return null;
+    const small = psBound(args, /^-(tail|totalcount|head|first|last)(?::(.*))?$/i) && !args.some((x) => /^-wait$/i.test(x));
+    return small ? null : "read";
+  }
   if (["cat", "tac", "less", "more", "bat", "batcat", "nl", "type", "strings"].includes(cmd))
     return files().some(isLog) ? "read" : null;
   if (cmd === "head" || cmd === "tail")
@@ -119,25 +96,17 @@ function dump(st) {
     const g = grepInfo(st);
     return g.files.some(isLog) && !g.small ? "search" : null;
   }
-  // PowerShell, reached through `powershell -Command "..."`
-  if (cmd === "get-content" || cmd === "gc") {
-    if (!files().some(isLog)) return null;
-    const n = args.findIndex((x) => /^-(tail|totalcount|head|first|last)$/i.test(x));
-    const small = n >= 0 && num(args[n + 1] ?? "") <= LINES && !args.some((x) => /^-wait$/i.test(x));
-    return small ? null : "read";
-  }
   if (cmd === "select-string" || cmd === "sls")
     return files().some(isLog) && !args.some((x) => /^-(quiet|list)$/i.test(x)) ? "search" : null;
   return null;
 }
 
-// a later stage that cuts the output down to a verdict, a count or a few lines
+// a later stage that cuts the output down to a verdict, a count or a few lines, or sends it to a file/null
 function cuts(st) {
-  if (["lm-ask", "lm-rank", "wc", "jgl", "measure-object"].includes(st.cmd)) return true;
-  if (st.cmd === "select-object" || st.cmd === "select") {
-    const n = st.args.findIndex((x) => /^-(first|last)$/i.test(x));
-    return n >= 0 && num(st.args[n + 1] ?? "") <= LINES;
-  }
+  if (["lm-ask", "lm-rank", "wc", "jgl", "measure-object", "out-file", "set-content", "add-content", "out-null", "sc", "ac"].includes(st.cmd))
+    return true;
+  if (st.cmd === "select-object" || st.cmd === "select")
+    return psBound(st.args, /^-(first|last)(?::(.*))?$/i);
   if (st.cmd === "head" || st.cmd === "tail") return headTailLines(st) <= LINES;
   if (st.cmd === "sed" && sedSmall(st)) return true;
   if (GREPS.has(st.cmd)) return grepInfo(st).small;
@@ -150,10 +119,10 @@ const PS_CMDS = new Set(["get-content", "gc", "select-string", "sls"]);
 const askFile = (ps, q) =>
   ps ? `Get-Content -Raw FILE | & "$env:ProgramFiles\\Git\\bin\\bash.exe" "$HOME/.local-model/lm-ask" ${q}` : `${LM} ${q} < FILE`;
 const FIX = {
-  logcat: (ex) =>
+  logcat: (ex, ps) =>
     `\`${ex}\` dumps the whole log buffer into your context. Save it to a file and ask the local model:\n` +
     `  adb logcat -d > tmp/logcat.txt\n` +
-    `  ${LM} choice "What is the root cause of the failure?" crash="app crash" anr="ANR" other="other" < tmp/logcat.txt\n` +
+    `  ${askFile(ps, 'choice "What is the root cause of the failure?" crash="app crash" anr="ANR" other="other"').replace("FILE", "tmp/logcat.txt")}\n` +
     `For exact lines: \`rg -c PATTERN tmp/logcat.txt\`, then \`rg -m 20 PATTERN tmp/logcat.txt\`, or \`adb logcat -d -t ${LINES}\`.`,
   read: (ex, ps) =>
     `\`${ex}\` prints a log into your context. Ask the local model instead:\n` +
@@ -326,7 +295,7 @@ function findDump(pipelines, ps = false) {
         const hit = findDump(pipe[i].inner, ps || /^(powershell|pwsh)$/.test(pipe[i].cmd));
         if (hit) return hit;
       }
-      const kind = dump(pipe[i]);
+      const kind = dump(pipe[i], ps);
       if (kind) return { kind, st: pipe[i], ps: ps || PS_CMDS.has(pipe[i].cmd) };
     }
   return null;
@@ -357,6 +326,31 @@ const cwd = input.cwd || process.cwd();
 // Per-session counters: searches since the last nudge, nudges since the last jgl/jg/lm-rank
 // or edit, and `force` (deny the next steerable search once).
 const sid = String(input.session_id || "").replace(/[^\w-]/g, "");
+if (sid) {
+  // Refresh this session's heartbeat file (throttled to 60 s), or recreate it if pruned while idle.
+  try {
+    const sdir = path.join(os.homedir(), ".local-model", "sessions");
+    const sf = path.join(sdir, sid);
+    try {
+      const st = fs.statSync(sf);
+      if (Date.now() - st.mtimeMs > 60_000) {
+        const now = new Date();
+        fs.utimesSync(sf, now, now);
+      }
+    } catch (err) {
+      if (err && err.code === "ENOENT") {
+        fs.mkdirSync(sdir, { recursive: true });
+        const ttl = env.LM_SESSION_TTL || (env.LM_HARNESS === "agy" ? "600" : "");
+        const lines = [`started=${Math.floor(Date.now() / 1000)}`];
+        if (env.LM_SESSION_PID) lines.push(`pid=${env.LM_SESSION_PID}`);
+        if (ttl) lines.push(`ttl=${ttl}`);
+        const stmp = `${sf}.tmp.${process.pid}`;
+        fs.writeFileSync(stmp, lines.join("\n") + "\n");
+        fs.renameSync(stmp, sf);
+      }
+    }
+  } catch {}
+}
 const dir = path.join(os.homedir(), ".local-model", "state");
 const file = path.join(dir, `enforce-${sid}.json`);
 let state = {};
@@ -399,7 +393,8 @@ function codeSearch(st) {
   return !plainGrep || st.args.some((x) => x === "--recursive" || /^-[a-zA-Z]*[rR]/.test(x));
 }
 const GOOD = ["jgl", "jg", "lm-rank"];
-const pipelines = tool === "Bash" && command && !bypass ? parse(command) : [];
+const isShell = tool === "Bash" || tool === "PowerShell";
+const pipelines = isShell && command && !bypass ? parse(command) : [];
 const usedGood = pipelines.flat().some((st) => GOOD.includes(st.cmd));
 const searchStage = pipelines.map((p) => p[0]).find(codeSearch);
 // pattern of this call when it is a code search, else null
@@ -411,7 +406,7 @@ const searchPattern =
       : null;
 
 if (event === "PreToolUse") {
-  if (tool === "Bash") {
+  if (isShell) {
     if (!command || bypass) process.exit(0);
     const uiHit = findSlowAndroidUi(pipelines);
     if (uiHit) await deny(uiHit.kind, command, FIX[uiHit.kind](short([uiHit.st.cmd, ...uiHit.st.args].join(" "))), false);
@@ -422,7 +417,7 @@ if (event === "PreToolUse") {
         await deny("androidworld-mcp", command, FIX["androidworld-mcp"](short([awHit.st.cmd, ...awHit.st.args].join(" ")), awHit.tool), false);
       }
     }
-    const hit = findDump(pipelines);
+    const hit = findDump(pipelines, tool === "PowerShell");
     if (hit) await deny(hit.kind, command, FIX[hit.kind](short([hit.st.cmd, ...hit.st.args].join(" ")), hit.ps));
   } else if (tool === "Read" && isLog(ti.file_path)) {
     if (ti.limit && ti.limit <= LINES) process.exit(0);

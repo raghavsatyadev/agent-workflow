@@ -90,20 +90,30 @@ NavDisplay(
 ```
 
 Edge swipe scrubs the reverse container transform under the finger; Back key and in-app button play
-it in full. Keep container transforms snappy: `tween(260, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))`,
+it in full. For apps using AppKit `ui-nav3`, keep `CONTAINER_DURATION` (400 ms) so `NavTransitions.hold()`
+matches the container morph; standalone apps can keep container transforms snappy (`tween(260, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))`) with matching `hold(260)`. Use
 `ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter)` instead of `RemeasureToBounds`,
 so taps and back never stall or drop clicks.
 
 ## 4b. Nav3 `1.3.0-alpha05+`: `SeekToTarget`
+
+**AppKit `>= 0.2.20` (`ui-nav3`):** use `rememberSeekableSharedContentState(key)`,
+`Modifier.sharedContainer(...)`, `NavTransitions`, and `rememberPredictiveBack(...)`; add no app
+workaround.
 
 With Compose Animation `1.14+`, `NavDisplay` drives back through `DeferredAnimatedContent`
 (`DeferredTransitionState`); only the scene's own fade/scale/slide follow the finger.
 `SharedContentConfig.deferredTransitionBehavior` defaults to `FollowContainer` (copies scene
 scale/offset), so a full-screen `sharedBounds` over a `hold()` scene **freezes until release**, then
 jumps. Opt every container key into `SeekToTarget`, on the container `sharedBounds(...)` **and** every
-nested `sharedElement(...)` (hero image, title):
+nested `sharedElement(...)` (hero image, title).
+
+Raw sample for **`androidMain` without AppKit** (`SharedContentConfig` / `SeekToTarget` exists in
+Android Compose Animation `1.14+` only; CMP `commonMain` / non-Android targets on `navigation3-mp 1.2.x`
+need an `expect`/`actual` wrapper like AppKit's `rememberSeekableSharedContentState`):
 
 ```kotlin
+// androidMain only (without AppKit)
 val seek = SharedContentConfig(SharedTransitionScope.DeferredTransitionBehavior.SeekToTarget)
 sharedBounds(
   sharedContentState = rememberSharedContentState(key = key, config = seek),
@@ -138,10 +148,12 @@ Verify with the mid-swipe contact sheet (`android-visual-qa` §3).
     }
     .background(backdrop)
   ```
-  Name it `containerShape`: inside `GraphicsLayerScope`, `shape = shape` resolves to `this.shape = this.shape` (silent self-assignment) (no
-  rounding). The `isMatchFound` gate keeps unmatched full-screen exits square.
+  Name the local variable `containerShape` (not `shape`): inside `GraphicsLayerScope`, writing
+  `shape = shape` assigns `this.shape` to itself, so the container stays square. The `isMatchFound`
+  gate keeps unmatched full-screen exits square.
 - Non-shared chrome (top-bar actions, FAB, detail body) exits with `fadeOut(tween(70))` (70–90 ms,
-  never a spring) via `screenChrome()` / `detailBodyFade()` / `entryContentFade()`.
+  never a spring), for example via app-local helper modifiers like `screenChrome()`, `detailBodyFade()`,
+  or `entryContentFade()`.
 - One active key per trigger: two triggers opening one route get distinct keys; the tapped key travels in the nav key:
   ```kotlin
   data class Detail(val id: Long, val originKey: String) : NavKey
@@ -165,7 +177,7 @@ Every app, and every route in `entryProvider` / `navigationModule` that a card, 
 
 | # | Check | See |
 | --- | --- | --- |
-| 1 | Resolved version: read `build.gradle.kts` **and** `gradle/libs.versions.toml` (not just the `navigation3-mp` alias), confirm `./gradlew --no-daemon -Pkotlin.compiler.execution.strategy=in-process :<app>:dependencies --configuration <variant>RuntimeClasspath \| rg navigation3-ui`. `androidx.navigation3:navigation3-ui:1.3.0-alpha05+` → `SeekToTarget` on every container key; `1.2.x` needs no config | §4b |
+| 1 | Resolved version: read `build.gradle.kts` **and** `gradle/libs.versions.toml` (not just the `navigation3-mp` alias), confirm `./gradlew --no-daemon -Pkotlin.compiler.execution.strategy=in-process :<app>:dependencies --configuration <variant>RuntimeClasspath \| rg navigation3-ui`. `androidx.navigation3:navigation3-ui:1.3.0-alpha05+` → `SeekToTarget` on every container key (AppKit `>= 0.2.20`'s `rememberSeekableSharedContentState` / `Modifier.sharedContainer` satisfies this); `1.2.x` needs no config | §4b |
 | 2 | No `EnterTransition.None` + `targetAlpha = 1f`; container scenes use `hold(D)` | §4c |
 | 3 | No `spring()` / `motionScheme.*Spec()` in predictive pop or closing chrome; emphasized tween, chrome `fadeOut(tween(70))` | §3, §4c |
 | 4 | Opaque rounded `containerShape` backdrop on `fullScreen = true`, `isMatchFound`-gated | §4c |

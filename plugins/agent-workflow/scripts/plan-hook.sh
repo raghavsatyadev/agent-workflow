@@ -49,13 +49,23 @@ SID="$(json_str session_id | tr -cd 'A-Za-z0-9_.-' | cut -c1-64)"
 PLAN="$DIR/PLAN.md"
 DEC="$(shared DECISIONS.md)"              # decisions still waiting on the user
 DREL="$REL/DECISIONS.md"; [ "$DEC" = "$DIR/DECISIONS.md" ] || DREL="$DEC"
-LASTASK="$DIR/.last-ask"                  # questions from latest reply (not yet seen by a prompt)
+LASTASK="$DIR/.last-ask${SID:+-$SID}"     # questions from latest reply (per session)
+LEGACY_LASTASK="$DIR/.last-ask"
 TURN="$DIR/.turn"                         # per-prompt id, only with the optional Ollama classifier
 TSTATE="$DIR/.turn-start${SID:+-$SID}"    # git fingerprint when the prompt was sent (per session)
 HIST="$(shared HISTORY.md)"               # timeline, one line per working turn; never loaded at session start
 MAX_LINES=150
 PLAN_LIMIT=60                             # warn at session start when PLAN.md is longer
 HIST_MAX=150; HIST_KEEP=100               # HISTORY.md over HIST_MAX lines: older lines move to .history-archive.md
+
+real_path() {
+  local p="$1" d b
+  if command -v realpath >/dev/null 2>&1; then realpath "$p" 2>/dev/null && return 0; fi
+  if command -v readlink >/dev/null 2>&1; then readlink -f "$p" 2>/dev/null && return 0; fi
+  d="$(cd "$(dirname "$p")" 2>/dev/null && pwd -P)" || d="$(dirname "$p")"
+  b="$(basename "$p")"
+  printf '%s/%s\n' "$d" "$b"
+}
 
 # write_asks TEXT: atomically replace .last-ask (stop and stop-llm may race).
 write_asks() { mkdir -p "$DIR" && printf '%s\n' "$1" > "$LASTASK.tmp.$$" && mv -f "$LASTASK.tmp.$$" "$LASTASK"; }
@@ -111,16 +121,23 @@ case "$HOOK" in
   session-start)
     SRC="$(printf '%s' "$INPUT" | grep -oE '"source"[[:space:]]*:[[:space:]]*"[a-z]+"' | grep -oE '[a-z]+"$' | tr -d '"')"
     # New session / clear with questions never followed by a prompt -> the user forgot them.
-    if [ -s "$LASTASK" ] && { [ "$SRC" = "startup" ] || [ "$SRC" = "clear" ]; }; then
-      mkdir -p "$DIR"
-      [ -f "$DEC" ] || printf '# Decisions waiting on you\n' > "$DEC"
-      TODAY="$(date +%Y-%m-%d)"
-      while IFS= read -r q; do
-        # exact-match dedupe on the question text (ignores the date prefix)
-        [ -n "$q" ] && ! Q="$q" awk '{ sub(/^- [0-9-]+: /, "") } $0 == ENVIRON["Q"] { f = 1 } END { exit !f }' "$DEC" \
-          && printf -- '- %s: %s\n' "$TODAY" "$q" >> "$DEC"
-      done < "$LASTASK"
-      rm -f "$LASTASK"
+    if [ "$SRC" = "startup" ] || [ "$SRC" = "clear" ]; then
+      for _la in "$DIR/.last-ask" "$DIR"/.last-ask-*; do
+        case "$_la" in
+          *.tmp.*) continue ;;
+          */.last-ask-*) [ -n "$(find "$_la" -maxdepth 0 -mmin -30 2>/dev/null)" ] && continue ;;
+        esac
+        [ -s "$_la" ] || continue
+        mkdir -p "$DIR"
+        [ -f "$DEC" ] || printf '# Decisions waiting on you\n' > "$DEC"
+        TODAY="$(date +%Y-%m-%d)"
+        while IFS= read -r q; do
+          # exact-match dedupe on the question text (ignores the date prefix)
+          [ -n "$q" ] && ! Q="$q" awk '{ sub(/^- [0-9-]+: /, "") } $0 == ENVIRON["Q"] { f = 1 } END { exit !f }' "$DEC" \
+            && printf -- '- %s: %s\n' "$TODAY" "$q" >> "$DEC"
+        done < "$_la"
+        rm -f "$_la"
+      done
     fi
 
     if [ -f "$PLAN" ]; then
@@ -140,21 +157,35 @@ case "$HOOK" in
     fi
 
     # Rotate HISTORY.md (never loaded, but sessions append to it): keep the header and the newest lines.
-    # Avoid GNU-only `head -n -K`, which fails on macOS/BSD `head`.
-    if [ -f "$HIST" ] && [ "$(wc -l < "$HIST" | tr -d ' ')" -gt "$HIST_MAX" ]; then
-      TOTAL_N="$(wc -l < "$HIST" | tr -d ' ')"
-      FIRST_LINE="$(head -n 1 "$HIST")"
-      if [ "${FIRST_LINE#\# }" != "$FIRST_LINE" ]; then
-        BODY_N="$((TOTAL_N - 1))"
-        if [ "$BODY_N" -gt "$HIST_KEEP" ]; then
-          tail -n +2 "$HIST" | head -n "$((BODY_N - HIST_KEEP))" >> "$(dirname "$HIST")/.history-archive.md" \
-            && { printf '%s\n' "$FIRST_LINE"; tail -n "$HIST_KEEP" "$HIST"; } > "$HIST.tmp" \
-            && mv -f "$HIST.tmp" "$HIST"
+    # Resolve symlinks first (so worktree links stay links and archives live in the main checkout),
+    # lock beside the real file (stale after 60 s), and use a per-process temp file.
+    if [ -f "$HIST" ]; then
+      REAL_HIST="$(real_path "$HIST")"
+      HIST_DIR="$(dirname "$REAL_HIST")"
+      HIST_LOCK="$HIST_DIR/.history-rotate.lock"
+      if [ -d "$HIST_LOCK" ] && [ -n "$(find "$HIST_LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+        rmdir "$HIST_LOCK" 2>/dev/null || true
+      fi
+      if mkdir "$HIST_LOCK" 2>/dev/null; then
+        TOTAL_N="$(wc -l < "$REAL_HIST" | tr -d ' ')"
+        if [ "${TOTAL_N:-0}" -gt "$HIST_MAX" ]; then
+          FIRST_LINE="$(head -n 1 "$REAL_HIST")"
+          HTMP="$REAL_HIST.tmp.$$"
+          if [ "${FIRST_LINE#\# }" != "$FIRST_LINE" ]; then
+            BODY_N="$((TOTAL_N - 1))"
+            if [ "$BODY_N" -gt "$HIST_KEEP" ]; then
+              tail -n +2 "$REAL_HIST" | head -n "$((BODY_N - HIST_KEEP))" >> "$HIST_DIR/.history-archive.md" \
+                && { printf '%s\n' "$FIRST_LINE"; tail -n "$HIST_KEEP" "$REAL_HIST"; } > "$HTMP" \
+                && mv -f "$HTMP" "$REAL_HIST"
+            fi
+          elif [ "$TOTAL_N" -gt "$HIST_KEEP" ]; then
+            head -n "$((TOTAL_N - HIST_KEEP))" "$REAL_HIST" >> "$HIST_DIR/.history-archive.md" \
+              && tail -n "$HIST_KEEP" "$REAL_HIST" > "$HTMP" \
+              && mv -f "$HTMP" "$REAL_HIST"
+          fi
+          rm -f "$HTMP" 2>/dev/null || true
         fi
-      elif [ "$TOTAL_N" -gt "$HIST_KEEP" ]; then
-        head -n "$((TOTAL_N - HIST_KEEP))" "$HIST" >> "$(dirname "$HIST")/.history-archive.md" \
-          && tail -n "$HIST_KEEP" "$HIST" > "$HIST.tmp" \
-          && mv -f "$HIST.tmp" "$HIST"
+        rmdir "$HIST_LOCK" 2>/dev/null || true
       fi
     fi
 
@@ -164,8 +195,11 @@ case "$HOOK" in
       echo "Mention these in one short line at the start of your first reply. When the user settles one, delete its line from $DREL."
     fi
     [ "$WT" != "$MAIN" ] && echo "[plan-keeper] Worktree: this checkout's plan is $REL/PLAN.md; DECISIONS.md and HISTORY.md are shared with $MAIN."
-    # Per-session baselines from sessions that ended long ago.
+    # Per-session baselines and (on startup/clear, after copying) leftover ask files from old sessions.
     find "$DIR" -maxdepth 1 -name '.turn-start-*' -mtime +2 -exec rm -f {} + 2>/dev/null
+    if [ "$SRC" = "startup" ] || [ "$SRC" = "clear" ]; then
+      find "$DIR" -maxdepth 1 -name '.last-ask-*' ! -name '*.tmp.*' -mtime +2 -exec rm -f {} + 2>/dev/null
+    fi
     echo "[plan-keeper] Put each question for the user on its own line starting 'DECIDE: '. Write it self-contained for a future session: name the feature/file, what prompted it, and the options."
     ;;
 
@@ -173,11 +207,14 @@ case "$HOOK" in
     echo "[plan-keeper] Multi-step? Update .agents/PLAN.md first."
     in_git && { mkdir -p "$DIR"; fingerprint > "$TSTATE"; }
     # Only when the previous reply asked something (~40 tokens, otherwise 0).
-    if [ -s "$LASTASK" ]; then
+    _ask_src=""
+    if [ -s "$LASTASK" ]; then _ask_src="$LASTASK"
+    elif [ "$LASTASK" != "$LEGACY_LASTASK" ] && [ -s "$LEGACY_LASTASK" ]; then _ask_src="$LEGACY_LASTASK"; fi
+    if [ -n "$_ask_src" ]; then
       echo "[plan-keeper] Your previous reply asked the user:"
-      sed 's/^/- /' "$LASTASK"
+      sed 's/^/- /' "$_ask_src"
       echo "Any this message leaves unsettled: append to $DREL as '- YYYY-MM-DD: q -- context: <feature/file it concerns, what prompted it, options>'. A future session sees only that line, so it must make sense on its own."
-      rm -f "$LASTASK"
+      rm -f "$_ask_src"
     fi
     # New turn: tells a still-running stop-llm that its result is stale.
     [ -n "${PLAN_KEEPER_OLLAMA_MODEL:-}" ] && [ -d "$DIR" ] && printf '%s-%s\n' "$(date +%s)" "$$" > "$TURN"

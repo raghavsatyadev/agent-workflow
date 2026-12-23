@@ -121,7 +121,8 @@ function winCmdLine(bin, binArgs) {
   return [`"${String(bin).replace(/"/g, '\\"')}"`, ...binArgs.map(quote)].join(" ");
 }
 
-function spawnDetached(bin, binArgs, hideWindow = false) {
+async function spawnDetached(bin, binArgs, hideWindow = false, checkPort = 0) {
+  if (!bin || (/[\\/]/.test(bin) && !fs.existsSync(bin))) return false;
   // On Windows, hook runners place child processes in a Job Object (KILL_ON_JOB_CLOSE), which
   // kills plain detached spawns and Start-Process children when the hook exits. Spawning via
   // WMI Win32_Process.Create starts the process outside the hook's Job Object so it survives.
@@ -130,15 +131,21 @@ function spawnDetached(bin, binArgs, hideWindow = false) {
       const cmdLine = winCmdLine(bin, binArgs);
       const startup = hideWindow
         ? "$si = New-CimInstance -ClassName Win32_ProcessStartup -Namespace root/cimv2 -Property @{ ShowWindow = [uint16]0 } -ClientOnly; " +
-          `Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${psSingleQuote(cmdLine)}; ProcessStartupInformation = $si } | Out-Null`
-        : `Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${psSingleQuote(cmdLine)} } | Out-Null`;
+          `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${psSingleQuote(cmdLine)}; ProcessStartupInformation = $si }; if ($null -eq $r) { exit 99 }; if ($r.ReturnValue -ne 0) { exit $r.ReturnValue }`
+        : `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${psSingleQuote(cmdLine)} }; if ($null -eq $r) { exit 99 }; if ($r.ReturnValue -ne 0) { exit $r.ReturnValue }`;
       execFileSync("powershell.exe", ["-NoProfile", "-Command", startup], {
         stdio: "ignore",
-        timeout: 5000,
+        timeout: 4000,
         windowsHide: true,
       });
       return true;
-    } catch {}
+    } catch (err) {
+      // Known WMI Win32_Process.Create failure ReturnValues (2=AccessDenied, 3=InsufficientPrivilege,
+      // 8=UnknownFailure, 9=PathNotFound, 21=InvalidParameter): process creation itself failed.
+      if (typeof err?.status === "number" && [2, 3, 8, 9, 21].includes(err.status) && !err?.killed) return false;
+      // Timeout, null $r (99), or PowerShell/WMI error: re-check port before falling back so we do not launch twice.
+      if (checkPort > 0 && (await isTcpListening(checkPort, "127.0.0.1", 250))) return true;
+    }
   }
   try {
     const child = spawn(bin, binArgs, {
@@ -182,8 +189,8 @@ function whichBin(names) {
 }
 
 function findAndroidWorldBin() {
-  if (process.env.ANDROIDWORLD_BIN && fs.existsSync(process.env.ANDROIDWORLD_BIN)) {
-    return process.env.ANDROIDWORLD_BIN;
+  if (process.env.ANDROIDWORLD_BIN) {
+    return fs.existsSync(process.env.ANDROIDWORLD_BIN) ? process.env.ANDROIDWORLD_BIN : null;
   }
   if (process.platform === "win32") {
     const local = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
@@ -270,13 +277,32 @@ async function ensureAndroidWorld(waitMs = 0) {
   if (mcpAccess === "Off") return "androidworld:mcp-off";
   if (await isTcpListening(port)) return "androidworld:already-running";
   const bin = findAndroidWorldBin();
+  if (bin === null) return "androidworld:failed";
   if (!bin) return "androidworld:not-installed";
-  const started = spawnDetached(bin, ["--mcp"], true);
-  if (!started) return "androidworld:failed";
-  if (waitMs > 0) {
-    return (await waitForPort(port, waitMs)) ? "androidworld:started-ready" : "androidworld:started-waiting";
+  const lockDir = path.join(os.homedir(), ".androidworld", ".start.lock");
+  let locked = false;
+  try {
+    fs.mkdirSync(path.dirname(lockDir), { recursive: true });
+    try {
+      if (Date.now() - fs.statSync(lockDir).mtimeMs > 15_000) fs.rmdirSync(lockDir);
+    } catch {}
+    fs.mkdirSync(lockDir);
+    locked = true;
+  } catch {
+    if (waitMs > 0) return (await waitForPort(port, waitMs)) ? "androidworld:started-ready" : "androidworld:started-waiting";
+    return "androidworld:already-starting";
   }
-  return "androidworld:started";
+  try {
+    if (await isTcpListening(port)) return "androidworld:already-running";
+    const started = await spawnDetached(bin, ["--mcp"], true, port);
+    if (!started) return "androidworld:failed";
+    if (waitMs > 0) {
+      return (await waitForPort(port, waitMs)) ? "androidworld:started-ready" : "androidworld:started-waiting";
+    }
+    return "androidworld:started";
+  } finally {
+    if (locked) { try { fs.rmdirSync(lockDir); } catch {} }
+  }
 }
 
 const LINUX_CHROME_COMM_RE = /^(chrome|google-chrome(-s(table)?)?|chromium(-browse(r)?)?)$/;
@@ -370,15 +396,15 @@ function findChromeBin() {
   return "";
 }
 
-function ensureChrome() {
+async function ensureChrome() {
   if (isChromeRunning()) return "chrome:already-running";
   const bin = findChromeBin();
   if (!bin) return "chrome:not-installed";
   if (process.platform === "darwin" && bin.endsWith(".app")) {
-    return spawnDetached("open", ["-ga", bin], false) ? "chrome:started" : "chrome:failed";
+    return (await spawnDetached("open", ["-ga", bin], false)) ? "chrome:started" : "chrome:failed";
   }
   // Launch the user's main Chrome profile (no --user-data-dir override) so CUA driver can attach.
-  return spawnDetached(bin, ["--no-first-run", "--no-default-browser-check"], false)
+  return (await spawnDetached(bin, ["--no-first-run", "--no-default-browser-check"], false))
     ? "chrome:started"
     : "chrome:failed";
 }
@@ -422,7 +448,7 @@ async function main() {
 
   const results = [];
   if (services.has("androidworld")) results.push(await ensureAndroidWorld(waitMs));
-  if (services.has("chrome")) results.push(ensureChrome());
+  if (services.has("chrome")) results.push(await ensureChrome());
 
   done(results.join(" "));
 }

@@ -22,7 +22,22 @@ const homeBin = path.join(os.homedir(), ".local-model");
 const globallyDisabled =
   process.env.LOCAL_MODEL_HOOKS === "0" ||
   (process.env.LOCAL_MODEL_HOOKS !== "1" && fs.existsSync(path.join(homeBin, "disabled")));
-if (globallyDisabled) failOpen();
+if (globallyDisabled) {
+  // Warn once per session when the switch file is the cause (LOCAL_MODEL_HOOKS=0 is a deliberate per-run choice).
+  if (hook === "session-start" && process.env.LOCAL_MODEL_HOOKS !== "0") {
+    emit({
+      injectSteps: [{
+        systemMessage: {
+          systemMessage:
+            "[local-model] The local model is turned off on this PC: lm-ask and jgl do not work. Tell the user in one line, " +
+            "with how to turn it on: bash ~/.local-model/lm-on --enable. Use rg until then; do not turn it on unless the user asks.",
+        },
+      }],
+    });
+    process.exit(0);
+  }
+  failOpen();
+}
 
 let input = {};
 try {
@@ -55,11 +70,13 @@ const scriptPath = (name) => (fs.existsSync(path.join(here, name)) ? path.join(h
 if (hook === "session-start") {
   // Run lm-on synchronously (it returns quickly after dispatching Ollama + jgl proxy via
   // Win32_Process.Create on Windows / background on Unix, so the hook's Job Object doesn't
-  // kill bash before Ollama is launched).
+  // kill bash before Ollama is launched). Antigravity has no SessionEnd hook, so use a 10 m TTL.
   try {
     const lmOn = scriptPath("lm-on");
     if (fs.existsSync(lmOn)) {
-      spawnSync(gitBash(), [lmOn], { stdio: "ignore", timeout: 6000, windowsHide: true });
+      const agySid = String(input.conversationId || "").replace(/[^\w-]/g, "");
+      const env = agySid ? { ...process.env, LM_SESSION_ID: agySid, LM_SESSION_TTL: "600" } : process.env;
+      spawnSync(gitBash(), [lmOn], { stdio: "ignore", timeout: 6000, windowsHide: true, env });
     }
   } catch {}
   emit({});

@@ -256,11 +256,15 @@ lm_get() {
         if (!match(s, /"choice":"[^"]*"/)) exit 1
         c = substr(s, RSTART + 10, RLENGTH - 11)
         if (field == "choice") { print c; exit 0 }
-        if (!match(s, "\"" c "\":[0-9.eE+-]+")) exit 1
-        print substr(s, RSTART + length(c) + 3, RLENGTH - length(c) - 3); exit 0
+        idx = index(s, "\"" c "\":"); if (!idx) exit 1
+        rest = substr(s, idx + length(c) + 3)
+        if (!match(rest, /^[0-9.eE+-]+/)) exit 1
+        print substr(rest, 1, RLENGTH); exit 0
       }
-      if (!match(s, "\"" field "\":[0-9.eE+-]+")) exit 1
-      print substr(s, RSTART + length(field) + 3, RLENGTH - length(field) - 3)
+      idx = index(s, "\"" field "\":"); if (!idx) exit 1
+      rest = substr(s, idx + length(field) + 3)
+      if (!match(rest, /^[0-9.eE+-]+/)) exit 1
+      print substr(rest, 1, RLENGTH)
     }') || return 1
   [ -n "$out" ] || return 1
   printf '%s\n' "$out"

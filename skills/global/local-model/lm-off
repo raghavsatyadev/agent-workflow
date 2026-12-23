@@ -12,6 +12,12 @@ url="${LOCAL_MODEL_URL:-http://127.0.0.1:11434}"
 case "$url" in *:11434*) ;; *) url="http://127.0.0.1:11434" ;; esac   # Laya is not Ollama
 url="${url%/}"
 disable_flag="$HOME/.local-model/disabled"
+force=0
+warn_disabled() {
+  echo "lm-off: WARNING: the local model is now off for every session and project on this PC, until you turn it on again."
+  echo "  Stops working: lm-ask, jgl, lm-rank, lm-diffcheck and the token-saving hooks, so agents read more and use more quota."
+  echo "  Turn it on again: bash ~/.local-model/lm-on --enable"
+}
 case "${1:-}" in
   --status)
     if [ "${LOCAL_MODEL_HOOKS:-}" = "0" ]; then echo "lm-off: disabled (LOCAL_MODEL_HOOKS=0)"
@@ -22,15 +28,67 @@ case "${1:-}" in
   --disable)
     mkdir -p "$HOME/.local-model"
     printf 'disabled %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo now)" >"$disable_flag"
-    echo "lm-off: disabled globally ($disable_flag); re-enable from any session with: lm-on --enable"
+    warn_disabled
+    force=1
     set -- --own ;;
   --disable-all)
     mkdir -p "$HOME/.local-model"
     printf 'disabled %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo now)" >"$disable_flag"
-    echo "lm-off: disabled globally ($disable_flag); re-enable from any session with: lm-on --enable"
+    warn_disabled
+    force=1
+    shift ;;
+  --force)
+    force=1
     shift ;;
 esac
-if [ "${1:-}" = "--own" ]; then models="${LOCAL_MODEL_NAME:-$(tr -d ' \r\n' 2>/dev/null <"$HOME/.local-model/model")}"; models="${models:-nimble}"
+if [ "${1:-}" = "--own" ]; then
+  if [ "${2:-}" = "--force" ]; then force=1; fi
+  models="${LOCAL_MODEL_NAME:-$(tr -d ' \r\n' 2>/dev/null <"$HOME/.local-model/model")}"; models="${models:-nimble}"
+  # Deregister this session and unload only when no other live session remains (prunes dead PIDs & expired files).
+  _lm_input=""
+  if [ -z "${LM_SESSION_ID:-}" ] && [ ! -t 0 ]; then IFS= read -r -t 2 -d '' _lm_input 2>/dev/null || true; fi
+  _lm_sid="${LM_SESSION_ID:-$(printf '%s' "$_lm_input" | sed -nE 's/.*"session_id"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' | head -n 1)}"
+  _lm_sid="$(printf '%s' "$_lm_sid" | tr -cd 'A-Za-z0-9_-')"
+  _sdir="$HOME/.local-model/sessions"
+  [ -n "$_lm_sid" ] && rm -f "$_sdir/$_lm_sid" 2>/dev/null || true
+  if [ "$force" -eq 0 ] && [ -d "$_sdir" ]; then
+    _now="$(date +%s)"
+    _def_ttl="${LOCAL_MODEL_SESSION_TTL:-7200}"
+    _active=0
+    _pid_alive() {
+      case "$1" in ''|*[!0-9]*) return 1 ;; esac
+      if [ -n "${LOCALAPPDATA:-}" ] && command -v node >/dev/null 2>&1; then
+        node -e 'try{process.kill(+process.argv[1],0)}catch(e){process.exit(e.code==="EPERM"?0:1)}' "$1" 2>/dev/null
+      else
+        kill -0 "$1" 2>/dev/null
+      fi
+    }
+    _file_mtime() {
+      stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || sed -n 's/^started=\([0-9]*\)$/\1/p' "$1" 2>/dev/null | head -n 1
+    }
+    for _sf in "$_sdir"/*; do
+      [ -f "$_sf" ] || continue
+      case "$_sf" in *.tmp.*) continue ;; esac
+      _spid="$(sed -n 's/^pid=\([0-9]*\)$/\1/p' "$_sf" 2>/dev/null | head -n 1)"
+      _sttl="$(sed -n 's/^ttl=\([0-9]*\)$/\1/p' "$_sf" 2>/dev/null | head -n 1)"
+      _sttl="${_sttl:-$_def_ttl}"
+      if [ -n "$_spid" ] && ! _pid_alive "$_spid"; then
+        rm -f "$_sf" 2>/dev/null || true
+        continue
+      fi
+      _mtime="$(_file_mtime "$_sf")"
+      case "$_mtime" in ''|*[!0-9]*) _mtime=0 ;; esac
+      if [ "$_mtime" -gt 0 ] && [ $((_now - _mtime)) -gt "$_sttl" ]; then
+        rm -f "$_sf" 2>/dev/null || true
+        continue
+      fi
+      _active=$((_active + 1))
+    done
+    if [ "$_active" -gt 0 ]; then
+      echo "lm-off: keeping $models loaded ($_active other active session(s))"
+      exit 0
+    fi
+  fi
 elif [ $# -gt 0 ]; then models="$*"; else
   models=$(curl -s -m 3 "$url/api/ps" 2>/dev/null | tr ',' '\n' | sed -n 's/.*"name":"\([^"]*\)".*/\1/p')
 fi

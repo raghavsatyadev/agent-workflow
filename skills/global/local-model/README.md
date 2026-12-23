@@ -41,13 +41,14 @@ No MCP server: each tool is a shell command printing one short line, zero contex
 | Nimble | Ollama (`LOCAL_MODEL_URL`, default `127.0.0.1:11434`) | free | last ~6K tokens |
 | Tev1 | Ollama (`LOCAL_MODEL_NAME=tev1:4b` or `tev1:0.8b`, `LOCAL_MODEL_MAX_BYTES=3600`) | free | last ~1.5K tokens |
 | Laya | pip server (`LOCAL_MODEL_URL=http://127.0.0.1:8000`, `LOCAL_MODEL_NAME=laya`) | free | last ~400 tokens |
+| Gemini Decisions | Google (`GEMINI_DECISIONS_URL`, `gemini-decision-2`) | Google API key | up to ~800 KB |
 | Jev | TypeSafe hosted (`api.typesafe.ai`) | paid per input token | last ~28K tokens |
 
 Main backend: `LM_BACKEND`, else `~/.local-model/backend` (`lm-backend local|jev`), else `local`.
-- **local:** `lm-ask` overflows to Jev only when a key is set and input exceeds `LOCAL_MODEL_MAX_BYTES` or local is unreachable; `lm-rank`, `lm-diffcheck`, `jgl` stay local.
-- **jev:** tools ask Jev first, fall back to local.
-- **Hooks always stay local** (never cost money).
-- Key: `JEV_API_KEY`, else `~/.config/typesafe/api_key`. Spend log: `~/.config/typesafe/usage.log`.
+- **local:** uses Ollama first for inputs up to `GEMINI_OVERFLOW_BYTES` (default `LOCAL_MODEL_MAX_BYTES` = 16 KB). When a Gemini key exists (`GEMINI_API_KEY` or `~/.config/google/gemini_api_key`), inputs over 16 KB go to Gemini Decisions first (falling back to local), and smaller inputs fall back to Gemini if Ollama fails. `lm-ask`, `lm-rank`, `lm-diffcheck`, and `jgl` all follow this rule; set `GEMINI_DECISIONS=0` to keep them strictly local. `lm-ask` also overflows to Jev if a TypeSafe key is set and input exceeds `LOCAL_MODEL_MAX_BYTES` or local is unreachable.
+- **jev:** tools ask Jev first, then fall back to local (and Gemini if a key is set and `GEMINI_DECISIONS!=0`).
+- **Hooks stay local** (no cloud calls).
+- Keys: `GEMINI_API_KEY` or `~/.config/google/gemini_api_key` (disable with `GEMINI_DECISIONS=0`); `JEV_API_KEY` or `~/.config/typesafe/api_key`. Spend log: `~/.config/typesafe/usage.log`.
 
 ## Self-tests
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Local stand-in for jevgrep.com's /api/v1/grep, answered by the main backend (lm-client.mjs): the
-// local model on Ollama by default, so nothing leaves the PC; Jev when LM_BACKEND=jev, falling back
-// to the local model when a Jev call fails.
+// local model on Ollama by default; falls back to Gemini Decisions if a Gemini key is configured
+// and a request exceeds 16 KB or Ollama fails (set GEMINI_DECISIONS=0 to keep all requests on
+// this PC); Jev when LM_BACKEND=jev, falling back to local when a Jev call fails.
 //
 //   node ~/.local-model/jg-local-proxy.mjs          # listens on 127.0.0.1:11435
 //   JEVGREP_ENDPOINT=http://127.0.0.1:11435 JEVGREP_TOKEN=local jg "search intent" [paths]

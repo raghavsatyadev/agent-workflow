@@ -37,6 +37,7 @@ for a in "$@"; do
 done
 BACKUP="$HOME/.agents/backup-$(date +%Y-%m-%d)"
 export REPO BACKUP FORCE_CONFIG
+failures=()
 
 echo "Skills"
 add_unique_root() {
@@ -132,17 +133,35 @@ echo "  linked $count global skills across Claude Code, T3 Claude, Antigravity, 
 
 if [ "$TOOLS" = 1 ]; then
   echo "Tools"
-  for i in "$REPO"/skills/global/*/install.sh; do AW_UNIFIED_PLUGIN=1 bash "$i" | sed 's/^/  /'; done
-  bash "$REPO/plugins/agent-workflow/install.sh" | sed 's/^/  /'
+  for i in "$REPO"/skills/global/*/install.sh; do
+    set +e
+    AW_UNIFIED_PLUGIN=1 bash "$i" 2>&1 | sed 's/^/  /'
+    rc="${PIPESTATUS[0]}"
+    set -e
+    [ "$rc" -eq 0 ] || failures+=("${i#"$REPO"/} (exit $rc)")
+  done
+  set +e
+  bash "$REPO/plugins/agent-workflow/install.sh" 2>&1 | sed 's/^/  /'
+  rc="${PIPESTATUS[0]}"
+  set -e
+  [ "$rc" -eq 0 ] || failures+=("plugins/agent-workflow/install.sh (exit $rc)")
 fi
 
 echo "Config"
-merge_settings "$REPO/config/claude/settings.base.json" "$HOME/.claude/settings.json" && echo "  merged ~/.claude/settings.json"
+if merge_settings "$REPO/config/claude/settings.base.json" "$HOME/.claude/settings.json"; then
+  echo "  merged ~/.claude/settings.json"
+else
+  failures+=("merge ~/.claude/settings.json")
+fi
 import_md_list "$HOME/.claude/CLAUDE.md" "$(fwdpath "$REPO/config/global-rules.md")" "$(fwdpath "$REPO/config/claude/CLAUDE.md")"
 while IFS= read -r t3_cl; do
   [ -n "$t3_cl" ] || continue
   [ "$(canon_path "$t3_cl" 2>/dev/null || true)" = "$(canon_path "$HOME/.claude" 2>/dev/null || true)" ] && continue
-  merge_settings "$REPO/config/claude/settings.base.json" "$t3_cl/settings.json"
+  if merge_settings "$REPO/config/claude/settings.base.json" "$t3_cl/settings.json"; then
+    echo "  merged $t3_cl/settings.json"
+  else
+    failures+=("merge $t3_cl/settings.json")
+  fi
   import_md_list "$t3_cl/CLAUDE.md" "$(fwdpath "$REPO/config/global-rules.md")" "$(fwdpath "$REPO/config/claude/CLAUDE.md")"
   link_dir "$REPO/third-party/prompt-cache-control" "$t3_cl/skills/prompt-cache-control"
 done <<EOF
@@ -153,7 +172,10 @@ link_file "$REPO/config/global-rules.md" "$HOME/.gemini/GEMINI.md"
 while IFS= read -r t3_ag; do
   [ -n "$t3_ag" ] || continue
   if [ -f "$t3_ag/GEMINI.md" ] && [ ! -L "$t3_ag/GEMINI.md" ]; then
-    cp "$REPO/config/global-rules.md" "$t3_ag/GEMINI.md"
+    if ! cmp -s "$REPO/config/global-rules.md" "$t3_ag/GEMINI.md"; then
+      backup_entry "$t3_ag/GEMINI.md" "t3-gemini"
+      cp "$REPO/config/global-rules.md" "$t3_ag/GEMINI.md"
+    fi
   fi
   if [ -f "$t3_ag/.t3-rule-copies.json" ] && command -v node >/dev/null 2>&1; then
     node -e '
@@ -204,10 +226,34 @@ if [ "${AW_NO_CLI:-0}" != 1 ] && command -v claude >/dev/null 2>&1; then
   echo "Claude Code plugins"
   for p in commit-commands@claude-plugins-official code-review@claude-plugins-official \
     kotlin-lsp@claude-plugins-official; do
-    claude plugin install "$p" >/dev/null 2>&1 || true
-    claude plugin update "$p" >/dev/null 2>&1 || true
-    echo "  $p"
+    p_failed=0
+    set +e
+    out="$(claude plugin install "$p" 2>&1)"; rc=$?
+    set -e
+    if [ "$rc" -ne 0 ] && ! printf '%s' "$out" | grep -qiE 'already (added|installed|exists|up[- ]to[- ]date)'; then
+      last="$(printf '%s\n' "$out" | awk 'NF{l=$0} END{print l}')"
+      echo "  $p: failed${last:+ ($last)}"
+      failures+=("claude plugin install $p${last:+ ($last)}")
+      p_failed=1
+    fi
+    if [ "$p_failed" = 0 ]; then
+      set +e
+      out="$(claude plugin update "$p" 2>&1)"; rc=$?
+      set -e
+      if [ "$rc" -ne 0 ] && ! printf '%s' "$out" | grep -qiE 'already (added|installed|exists|up[- ]to[- ]date)'; then
+        last="$(printf '%s\n' "$out" | awk 'NF{l=$0} END{print l}')"
+        echo "  $p: update failed${last:+ ($last)}"
+        failures+=("claude plugin update $p${last:+ ($last)}")
+      else
+        echo "  $p"
+      fi
+    fi
   done
 fi
 [ "${MOVED:-0}" = 1 ] && echo "Moved replaced files/folders to $BACKUP"
+if [ "${#failures[@]}" -gt 0 ]; then
+  echo "Failed steps:" >&2
+  for f in "${failures[@]}"; do echo "  - $f" >&2; done
+  exit 1
+fi
 echo "Done. Restart Claude Code, Antigravity / agy CLI, and T3 Code so they load the changes."

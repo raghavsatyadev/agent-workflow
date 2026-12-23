@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadConfig } from "./config.mjs";
+import { loadConfig, writeAtomic } from "./config.mjs";
 import { discoverCatalog } from "./providers.mjs";
 
 const HOME_DIR = os.homedir();
@@ -34,7 +34,7 @@ function readJsonSafe(filePath, fallback = {}) {
 
 function writeJsonSafe(filePath, data) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + "\n", "utf8");
+  writeAtomic(filePath, JSON.stringify(data, null, 2) + "\n");
 }
 
 function pickTightest(buckets) {

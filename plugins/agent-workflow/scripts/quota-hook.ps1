@@ -5,14 +5,23 @@
 param([string]$Hook, [string]$SavePct, [string]$SaveResets)
 $ErrorActionPreference = 'SilentlyContinue'
 
+$in = $null
+if ($Hook -ne 'save' -and [Console]::IsInputRedirected) {
+  $raw = [Console]::In.ReadToEnd()
+  if ($raw) { try { $in = $raw | ConvertFrom-Json } catch {} }
+}
+
 $root = if ($env:CLAUDE_PROJECT_DIR) { $env:CLAUDE_PROJECT_DIR } else { (Get-Location).Path }
-$root = $root -replace '\\', '/'
-$dir = "$root/.agents"
-if ((Test-Path "$root/.claude/PLAN.md") -and -not (Test-Path "$dir/PLAN.md")) {
+$probe = if ($in -and $in.cwd) { [string]$in.cwd } else { $root }
+$top = & git -C $probe rev-parse --show-toplevel 2>$null
+$wt = if ($LASTEXITCODE -eq 0 -and $top) { $top } else { $root }
+$wt = $wt -replace '\\', '/'
+$dir = "$wt/.agents"
+if ((Test-Path "$wt/.claude/PLAN.md") -and -not (Test-Path "$dir/PLAN.md")) {
   New-Item -ItemType Directory -Force $dir | Out-Null
   foreach ($f in @('PLAN.md','DECISIONS.md','HISTORY.md','.history-archive.md','plan-archive','.PLAN.md.bak','.last-ask','.last-prompt','.turn','.turn-start','.plan-pending','.plan-agy.log')) {
-    if ((Test-Path "$root/.claude/$f") -and -not (Test-Path "$dir/$f")) {
-      try { Move-Item -LiteralPath "$root/.claude/$f" -Destination "$dir/$f" -ErrorAction Stop } catch {}
+    if ((Test-Path "$wt/.claude/$f") -and -not (Test-Path "$dir/$f")) {
+      try { Move-Item -LiteralPath "$wt/.claude/$f" -Destination "$dir/$f" -ErrorAction Stop } catch {}
     }
   }
 }
@@ -65,9 +74,6 @@ if ($Hook -eq 'save') {
   Move-Item -Force $tmp $cache; "quota saved: $p%"; exit 0
 }
 
-$raw = [Console]::In.ReadToEnd()
-$in = $null; try { $in = $raw | ConvertFrom-Json } catch {}
-
 function Read-Quota {
   $q = @{}
   if (Test-Path $cache) { foreach ($l in Get-Content $cache) { if ($l -match '^(\w+)=(.*)$') { $q[$matches[1]] = $matches[2] } } }
@@ -88,10 +94,18 @@ function Request-Usage {
   if ($a -eq 'auto') { $a = if ($env:CLAUDE_CODE_ENTRYPOINT -eq 'claude-desktop') { '1' } else { '0' } }
   if ($a -ne '1' -or ($Hook -ne 'post' -and $Hook -ne 'prompt')) { return }
   New-Item -ItemType Directory -Force $state | Out-Null
+  $lock = "$state/.ask-lock"
+  if (Test-Path -LiteralPath $lock) {
+    $age = ((Get-Date) - (Get-Item -LiteralPath $lock -Force).LastWriteTime).TotalSeconds
+    if ($age -gt 60) { Remove-Item -LiteralPath $lock -Force -ErrorAction SilentlyContinue }
+  }
+  try { New-Item -ItemType Directory $lock -ErrorAction Stop | Out-Null } catch { return }
   $at = "$state/.ask-at"
-  if ((Test-Path $at) -and ($now - [long](Get-Content $at)) -lt $askEvery) { return }
-  try { New-Item -ItemType Directory "$state/.ask-lock" -ErrorAction Stop | Out-Null } catch { return }
-  "$now" | Set-Content -Encoding ascii $at; Remove-Item -Force "$state/.ask-lock"
+  if ((Test-Path $at) -and ($now - [long](Get-Content $at)) -lt $askEvery) {
+    Remove-Item -Force $lock -ErrorAction SilentlyContinue
+    return
+  }
+  "$now" | Set-Content -Encoding ascii $at; Remove-Item -Force $lock -ErrorAction SilentlyContinue
   $cmd = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$self`" save"
   Write-Hook "[quota-check] plan-keeper needs the account's 5-hour plan usage. Call the mcp__ccd_session_mgmt__get_usage tool (load it with ToolSearch `"select:mcp__ccd_session_mgmt__get_usage`" if it is deferred), then run: $cmd <percentUsed> <resetsAt>, using the `"5-hour limit`" window (for example: $cmd 35 2026-11-29T03:50:00.246Z). Do it once, do not mention it to the user, and continue your task."
 }
@@ -112,10 +126,11 @@ if (Test-Path $t3Cache) {                                           # fresher of
     $j = Get-Content -Raw -Encoding UTF8 $t3Cache | ConvertFrom-Json
     $t3u = To-UnixSec $(if ($j.usageLimits.checkedAt) { $j.usageLimits.checkedAt } else { $j.checkedAt })
     if ($t3u -gt $upd -and $j.usageLimits.windows) {
-      $upd = $t3u
       $f = Get-T3Window $j.usageLimits 'five_hour' 'session'
-      $wins = @(
-        @{ id = '5h'; label = '5-hour'; pct = $(if ($f) { $f.pct }); resets = $(if ($f) { $f.resets }) })
+      if ($f) {
+        $upd = $t3u
+        $wins = @(@{ id = '5h'; label = '5-hour'; pct = $f.pct; resets = $f.resets })
+      }
     }
   } catch {}
 }

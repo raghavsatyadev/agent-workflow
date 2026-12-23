@@ -110,7 +110,9 @@ export const BASE_PROVIDERS = {
 
 function fetchOllamaModels(timeoutMs = 900) {
   // OLLAMA_HOST may be host:port (Ollama's documented form) with no scheme; http.get would throw on that.
-  const rawHost = (process.env.OLLAMA_HOST || "localhost:11434").trim();
+  // 0.0.0.0 / :: is a server bind address, not a valid client target on Windows; map it to 127.0.0.1.
+  let rawHost = (process.env.OLLAMA_HOST || "localhost:11434").trim();
+  rawHost = rawHost.replace(/^(https?:\/\/)?(0\.0\.0\.0|\[::\]|::)(?::|$)/i, (_, s, _h) => `${s || ""}127.0.0.1${rawHost.includes(":") ? ":" : ""}`).replace(/:+$/, "");
   const withPort = /:\d+\/?$/.test(rawHost) ? rawHost : `${rawHost}:11434`;
   const base = (/^https?:\/\//i.test(withPort) ? withPort : `http://${withPort}`).replace(/\/+$/, "");
   return new Promise((resolve) => {

@@ -65,7 +65,7 @@ if (EDIT_TOOLS.has(tool)) {
   }
   process.exit(0);
 }
-if (tool !== "Bash") process.exit(0);
+if (tool !== "Bash" && tool !== "PowerShell") process.exit(0);
 const cmd = String(input.tool_input?.command ?? "").replace(/\s+/g, " ").trim();
 if (!cmd) process.exit(0);
 const key = createHash("sha1").update(cmd).digest("hex").slice(0, 16);

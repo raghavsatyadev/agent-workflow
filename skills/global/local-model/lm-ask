@@ -5,7 +5,10 @@
 #   lm-ask yesno  "<question>"                       < file   -> "yes 0.97 local"
 #   lm-ask choice "<question>" label="desc" ...      < file   -> "<label> 0.93 jev"
 #
-# Fields: answer, P(yes) or the chosen label's probability, backend (local | jev).
+# Fields: answer, P(yes) or the chosen label's probability, backend (local | gemini | jev).
+# Gemini Decisions (when GEMINI_API_KEY or ~/.config/google/gemini_api_key exists and
+# GEMINI_DECISIONS!=0): used first for input over GEMINI_OVERFLOW_BYTES (default 16 KB), and as
+# fallback if local Ollama fails.
 # Jev (paid, needs a TypeSafe key): first when it is the main backend, the local model when it
 # fails; else only for input over the local budget. LOCAL_MODEL_ALLOW_JEV=0 forbids it per call.
 # Exit 0 = answered, 2 = no backend answered (read the text the normal way), 64 = usage.
@@ -64,5 +67,12 @@ if lm_ask "${LOCAL_MODEL_TIMEOUT:-30}" "$qs" <"$in" >"$tmp"; then
   fi
 fi
 usage_log "${out:-failed}"
-[ -n "$out" ] || exit 2
+if [ -z "$out" ]; then
+  if [ "${LOCAL_MODEL_HOOKS:-}" = 0 ]; then
+    echo "lm-ask: the local model is off here, because LOCAL_MODEL_HOOKS=0 is set. Unset it to use lm-ask." >&2
+  elif [ "${LOCAL_MODEL_HOOKS:-}" != 1 ] && [ -f "$HOME/.local-model/disabled" ]; then
+    echo "lm-ask: the local model is turned off on this PC. Turn it on with: bash ~/.local-model/lm-on --enable" >&2
+  fi
+  exit 2
+fi
 echo "$out"

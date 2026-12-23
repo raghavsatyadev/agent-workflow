@@ -274,13 +274,14 @@ git_excludes() {
 merge_settings() {
   local base="$1" dest="$2"
   mkdir -p "$(dirname "$dest")"
-  [ -f "$dest" ] && cp "$dest" "$dest.bak-agent-workflow"
   node - "$(fwdpath "$base")" "$(fwdpath "$dest")" "$(fwdpath "$HOME")" "$(fwdpath "$REPO")" <<'JS'
 const fs = require("fs");
 const [base, dest, home, repo] = process.argv.slice(2);
 const sub = (txt) => txt.split("{{HOME}}").join(home).split("{{REPO}}").join(repo);
 const b = JSON.parse(sub(fs.readFileSync(base, "utf8").replace(/^\uFEFF/, "")));
-const s = fs.existsSync(dest) ? JSON.parse(fs.readFileSync(dest, "utf8").replace(/^\uFEFF/, "")) : {};
+const existed = fs.existsSync(dest);
+const raw = existed ? fs.readFileSync(dest, "utf8") : "";
+const s = existed ? JSON.parse(raw.replace(/^\uFEFF/, "")) : {};
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 const merge = (t, src) => {
   for (const [k, v] of Object.entries(src)) {
@@ -303,6 +304,12 @@ if (process.platform !== "win32" && typeof merged.statusLine?.command === "strin
     delete merged.statusLine;
   }
 }
-fs.writeFileSync(dest, JSON.stringify(merged, null, 2) + "\n");
+const next = JSON.stringify(merged, null, 2) + "\n";
+if (existed && raw.replace(/\r\n/g, "\n") === next) process.exit(0);
+if (existed) fs.copyFileSync(dest, dest + ".bak-agent-workflow");
+const real = existed ? fs.realpathSync(dest) : dest;
+const tmp = `${real}.tmp.${process.pid}`;
+fs.writeFileSync(tmp, next);
+fs.renameSync(tmp, real);
 JS
 }

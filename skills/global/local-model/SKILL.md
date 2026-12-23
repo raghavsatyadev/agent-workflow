@@ -8,7 +8,7 @@ description: "Ask a local model instead of reading long output or guessing files
 Shell commands in `~/.local-model/` (run with bash; same across Claude Code, Antigravity, `agy` CLI, and T3 Code).
 
 - **Start:** the `agent-workflow` plugin runs `lm-on` at `SessionStart` (Claude Code, Antigravity, `agy` CLI, T3 Code). Without hooks, run `bash ~/.local-model/lm-on` first; it returns at once and warms Ollama + the `jgl` proxy in the background.
-- **Stop / global toggle:** `lm-off --own` frees this session's VRAM (Claude Code runs it at `SessionEnd`; Ollama `keep_alive` unloads after 10m idle). `lm-off --disable` turns off `lm-on` and every local-model hook in all sessions and repos (writes `~/.local-model/disabled`, unloads `nimble`); `--disable-all` also unloads every Ollama model. `lm-on --enable` re-enables and warms up; `lm-on --status` prints state.
+- **Stop / global toggle:** `lm-off --own` frees this session's VRAM (Claude Code runs it at `SessionEnd`; Ollama `keep_alive` unloads after 10m idle). `lm-off --disable` turns off `lm-on` and every local-model hook in all sessions and repos (writes `~/.local-model/disabled`, unloads `nimble`); `--disable-all` also unloads every Ollama model. `lm-on --enable` re-enables and warms up; `lm-on --status` prints state. While it is off, each new session starts with a warning.
 
 ## When
 
@@ -45,4 +45,4 @@ rg -n "Prompt" app/src | ~/.local-model/lm-rank "where is the tone prompt built"
 
 ## Backend
 
-`lm-backend` prints the main backend; `lm-backend local|jev` sets it. `local` (default) = Nimble on Ollama (free). `jev` = TypeSafe hosted Jev (paid; `JEV_API_KEY` or `~/.config/typesafe/api_key`; falls back to local). Background hooks are always local-only; the explicit CLI tools (`lm-ask`, `jgl`, `lm-rank`, `lm-diffcheck`) may use the configured cloud backend or overflow. Env vars: `README.md`.
+`lm-backend` prints the main backend; `lm-backend local|jev` sets it. `local` (default) = Nimble on Ollama (free). `jev` = TypeSafe hosted Jev (paid; `JEV_API_KEY` or `~/.config/typesafe/api_key`; falls back to local). Background hooks are local-only; the explicit CLI tools (`lm-ask`, `jgl`, `lm-rank`, `lm-diffcheck`) also overflow to Google Gemini Decisions (`GEMINI_API_KEY` or `~/.config/google/gemini_api_key`) for inputs over 16 KB (`GEMINI_OVERFLOW_BYTES`) or when Ollama fails. Set `GEMINI_DECISIONS=0` to turn off Gemini overflow. Env vars: `README.md`.

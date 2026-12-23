@@ -14,7 +14,7 @@ Use the developer's physical phone (`adb devices -l`). Emulator only when none i
 ## Pick the driver
 
 - **AndroidWorld MCP (default):** UI tree, taps, apps, permissions, settings, logs, prefs, SQLite;
-  start/install steps and tool map in [android-ui-automation](../../rules/android-ui-automation.md).
+  start/install steps and tool map in the `android-ui-automation` rule.
   `tool-guard` blocks native `adb` equivalents while it runs.
 - **HotSwan** (if enabled): `hotswan reload --json` pushes Kotlin edits live to `DevDebug` with state
   kept; opt in via [setup](../hotswan/references/setup.md). `ProdRelease` still needs `release-smoke.sh`.

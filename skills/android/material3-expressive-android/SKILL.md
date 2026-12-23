@@ -51,7 +51,7 @@ Shared helpers (`AppMotion`, `animationsEnabled()`, `StaggeredEntrance`, `Drifti
 `SharedTransitionLayout { NavDisplay(..., sharedTransitionScope = this) }`; entries read `LocalNavAnimatedContentScope.current`; `sharedBounds` outermost with `scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter)`; full recipe in [compose-implementation.md §5](references/compose-implementation.md). Back parity checklist:
 - Hoist one `backEventState`, bind `NavigationBackHandler`, pass the same state to `NavDisplay`.
 - Same transform for `popTransitionSpec` and `predictivePopTransitionSpec`; never suppress `sharedBounds` on back.
-- Nav3 `1.3.0-alpha05+`: pass `config = SharedContentConfig(SharedTransitionScope.DeferredTransitionBehavior.SeekToTarget)` to `rememberSharedContentState(...)`.
+- Nav3 `1.3.0-alpha05+`: use AppKit `>= 0.2.20`'s `rememberSeekableSharedContentState` / `Modifier.sharedContainer`, or (in `androidMain` without AppKit) pass `config = SharedContentConfig(SharedTransitionScope.DeferredTransitionBehavior.SeekToTarget)` to `rememberSharedContentState(...)`.
 - `hold(D)` uses `initialAlpha = 0.99f`, never `EnterTransition.None`.
 Full diagnosis: [nav3-predictive-back.md](../cmp-best-practices/references/nav3-predictive-back.md).
 

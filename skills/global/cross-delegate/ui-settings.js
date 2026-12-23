@@ -22,6 +22,7 @@ function createSwitchRow({ label, tip, checked, onChange, align = "center" }) {
   const input = document.createElement("input");
   input.type = "checkbox";
   input.checked = !!checked;
+  input.dataset.focusKey = `switch:${label}`;
   input.setAttribute("aria-label", label);
   input.addEventListener("change", () => onChange(input.checked));
   sw.append(input);

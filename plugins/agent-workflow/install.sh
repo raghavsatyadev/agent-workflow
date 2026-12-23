@@ -14,7 +14,8 @@ node - "$HOME/.claude/settings.json" <<'JS'
 const fs = require("node:fs");
 const f = process.argv[2];
 if (!fs.existsSync(f)) process.exit(0);
-const s = JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, ""));
+const raw = fs.readFileSync(f, "utf8");
+const s = JSON.parse(raw.replace(/^\uFEFF/, ""));
 if (typeof s.statusLine?.command === "string") {
   s.statusLine.command = s.statusLine.command.replace(
     /plugins\/plan-keeper\/plugins\/plan-keeper\/scripts\/quota-statusline\.sh/g,
@@ -44,8 +45,29 @@ for (const old of ["plan-keeper@raghav-plugins", "token-saver@token-saver", "cro
 for (const mp of ["raghav-plugins", "token-saver", "cross-delegate"]) {
   delete s.extraKnownMarketplaces?.[mp];
 }
-fs.writeFileSync(f, JSON.stringify(s, null, 2) + "\n");
+const next = JSON.stringify(s, null, 2) + "\n";
+if (raw.replace(/\r\n/g, "\n") === next) process.exit(0);
+const real = fs.realpathSync(f);
+const tmp = `${real}.tmp.${process.pid}`;
+fs.writeFileSync(tmp, next);
+fs.renameSync(tmp, real);
 JS
+
+failed=0
+run_claude_step() {
+  local label="$1" out="" rc=0
+  shift
+  set +e
+  out="$("$@" 2>&1)"
+  rc=$?
+  set -e
+  if [ "$rc" -ne 0 ] && ! printf '%s' "$out" | grep -qiE 'already (added|installed|exists|up[- ]to[- ]date)'; then
+    local last
+    last="$(printf '%s\n' "$out" | awk 'NF{l=$0} END{print l}')"
+    echo "failed: $label${last:+ ($last)}" >&2
+    failed=1
+  fi
+}
 
 if [ "${AW_NO_CLI:-0}" != 1 ] && command -v claude >/dev/null 2>&1; then
   mp="$here"; command -v cygpath >/dev/null 2>&1 && mp="$(cygpath -w "$mp")"
@@ -55,9 +77,13 @@ if [ "${AW_NO_CLI:-0}" != 1 ] && command -v claude >/dev/null 2>&1; then
   for oldmp in raghav-plugins token-saver cross-delegate; do
     claude plugin marketplace remove "$oldmp" >/dev/null 2>&1 || true
   done
-  claude plugin marketplace add "$mp" >/dev/null 2>&1 || true
-  claude plugin marketplace update agent-workflow >/dev/null 2>&1 || true
-  claude plugin install agent-workflow@agent-workflow >/dev/null 2>&1 || true
-  claude plugin update agent-workflow@agent-workflow >/dev/null 2>&1 || true
+  run_claude_step "marketplace add" claude plugin marketplace add "$mp"
+  run_claude_step "marketplace update agent-workflow" claude plugin marketplace update agent-workflow
+  run_claude_step "plugin install agent-workflow@agent-workflow" claude plugin install agent-workflow@agent-workflow
+  run_claude_step "plugin update agent-workflow@agent-workflow" claude plugin update agent-workflow@agent-workflow
+fi
+if [ "$failed" -ne 0 ]; then
+  echo "Failed: plugin registration for agent-workflow@agent-workflow (shims written in $bin)" >&2
+  exit 1
 fi
 echo "Installed: shims in $bin, unified plugin agent-workflow@agent-workflow"

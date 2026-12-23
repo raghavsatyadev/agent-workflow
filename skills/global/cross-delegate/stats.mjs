@@ -118,7 +118,10 @@ export function getStats(range = "7d") {
   const localSavings = readLocalModelSavings(sinceMs);
 
   const bucketCount = range === "24h" ? 24 : range === "30d" ? 30 : 14;
-  const effectiveSpan = range === "all" && runs.length ? Math.max(86400_000, now - runs[0].ts) : rangeMs;
+  const earliestTs = [runs[0]?.ts, localSavings.events?.[0]?.ts].filter((t) => typeof t === "number" && t > 0);
+  const effectiveSpan = range === "all"
+    ? (earliestTs.length ? Math.max(86400_000, now - Math.min(...earliestTs)) : 7 * 86400_000)
+    : rangeMs;
   const stepMs = effectiveSpan / bucketCount;
   const startMs = now - effectiveSpan;
 

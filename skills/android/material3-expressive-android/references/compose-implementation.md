@@ -72,7 +72,7 @@ val TabularDisplay = TextStyle(fontFamily = DisplayFontFamily, fontWeight = Font
 4. Summary data in the route (frame-1 render). Overlay corners card radius -> `0.dp`; `enter = fadeIn(defaultEffectsSpec)`, `exit = fadeOut(fastEffectsSpec)`; pure fade under reduced motion.
 5. Key pieces (`item-<id>-score`) via `sharedElement` + `scaleToBounds(ContentScale.Fit, Alignment.Center)`, one twin per side.
 6. Android 16+: `NavDisplay` treats any `InProgress` event (incl. 3-button `EDGE_NONE`) as a seekable gesture (Nav3 `<= 1.2.x`: `SeekableTransitionState.seekTo` + `snapTo`), skipping shared transforms and cutting exits to `0 ms` unless the hoisted `backEventState` is passed (see `SKILL.md` §5).
-7. Nav3 `1.3.0-alpha05+` / Compose Animation `1.14+`: back runs through `DeferredAnimatedContent`; default `FollowContainer` freezes full-screen `sharedBounds` until release, so use `SeekToTarget` (nav3 reference §4b). Reference: [nav3-predictive-back.md](../../cmp-best-practices/references/nav3-predictive-back.md).
+7. Nav3 `1.3.0-alpha05+` / Compose Animation `1.14+`: back runs through `DeferredAnimatedContent`; default `FollowContainer` freezes full-screen `sharedBounds` until release, so use AppKit `>= 0.2.20` (`rememberSeekableSharedContentState` / `Modifier.sharedContainer`) or `SeekToTarget` in `androidMain` (nav3 reference §4b). Reference: [nav3-predictive-back.md](../../cmp-best-practices/references/nav3-predictive-back.md).
 
 ## 6. Quick motion capture
 ```bash

@@ -1,4 +1,5 @@
 import http from "node:http";
+import https from "node:https";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -8,13 +9,14 @@ import { fileURLToPath } from "node:url";
 import {
   CONFIG_PATH,
   ensureConfigFile,
-  loadConfig,
-  resetConfig,
-  saveConfig
+  loadConfigWithMeta,
+  resetConfigWithMeta,
+  saveConfigWithMeta
 } from "./config.mjs";
 import { discoverCatalog } from "./providers.mjs";
 import { getQuotaSnapshot } from "./quota.mjs";
 import { getStats } from "./stats.mjs";
+import { ensureLanTls } from "./tls.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STATIC_ASSETS = {
@@ -150,18 +152,29 @@ function openUrl(url) {
   }
 }
 
-function probeExisting(tryPort) {
+function probePath(tryPort, pathname, useHttps = false) {
   return new Promise((resolve) => {
-    const req = http.get(`http://127.0.0.1:${tryPort}/api/config`, { timeout: 500 }, (res) => {
+    const mod = useHttps ? https : http;
+    const opts = useHttps ? { timeout: 500, rejectUnauthorized: false } : { timeout: 500 };
+    const req = mod.get(`${useHttps ? "https" : "http"}://127.0.0.1:${tryPort}${pathname}`, opts, (res) => {
       res.resume();
-      resolve(res.statusCode === 200);
+      resolve(res.statusCode);
     });
-    req.on("error", () => resolve(false));
+    req.on("error", () => resolve(0));
     req.on("timeout", () => {
       req.destroy();
-      resolve(false);
+      resolve(0);
     });
   });
+}
+
+async function probeExisting(tryPort) {
+  for (const useHttps of [false, true]) {
+    const code = await probePath(tryPort, "/api/ping", useHttps);
+    if (code === 200) return useHttps ? "https" : "http";
+    if (code === 404 && (await probePath(tryPort, "/api/config", useHttps)) === 200) return useHttps ? "https" : "http";
+  }
+  return "";
 }
 
 ensureConfigFile();
@@ -181,7 +194,8 @@ async function handle(req, res) {
       return;
     }
     if (ok && url.searchParams.has("token")) {
-      res.setHeader("Set-Cookie", `${COOKIE}=${encodeURIComponent(TOKEN)}; Path=/; HttpOnly; SameSite=Strict`);
+      const secure = !LOOPBACK_BIND ? "; Secure" : "";
+      res.setHeader("Set-Cookie", `${COOKIE}=${encodeURIComponent(TOKEN)}; Path=/; HttpOnly; SameSite=Strict${secure}`);
     }
   }
   // Cross-site pages can send text/plain or form POSTs without CORS; only application/json (which needs a
@@ -199,9 +213,15 @@ async function handle(req, res) {
     return;
   }
 
+  if (req.method === "GET" && url.pathname === "/api/ping") {
+    sendJson(res, 200, { ok: true, lan: !LOOPBACK_BIND });
+    return;
+  }
+
   if (req.method === "GET" && url.pathname === "/api/config") {
     const [catalog, quota] = await Promise.all([discoverCatalog(), getQuotaSnapshot()]);
-    sendJson(res, 200, { configPath: CONFIG_PATH, catalog, quota, config: loadConfig() });
+    const { config, configError, revision } = loadConfigWithMeta();
+    sendJson(res, 200, { ok: true, configPath: CONFIG_PATH, catalog, quota, config, configError, revision });
     return;
   }
 
@@ -221,34 +241,65 @@ async function handle(req, res) {
   if (req.method === "POST" && url.pathname === "/api/config") {
     try {
       const body = await readBody(req);
-      const saved = saveConfig(body);
-      sendJson(res, 200, { ok: true, config: saved });
+      const expectedRevision = req.headers["x-config-revision"] || body?._revision || "";
+      const payload = body && typeof body === "object" && "config" in body && typeof body.config === "object"
+        ? body.config : body;
+      const saved = saveConfigWithMeta(payload, { expectedRevision: String(expectedRevision || "") || undefined });
+      sendJson(res, 200, { ok: true, ...saved });
     } catch (err) {
-      sendJson(res, 400, { ok: false, error: err.message });
+      sendJson(res, err?.statusCode || 400, { ok: false, error: err.message, conflict: err?.statusCode === 409 });
     }
     return;
   }
 
   if (req.method === "POST" && url.pathname === "/api/reset") {
-    sendJson(res, 200, { ok: true, config: resetConfig() });
+    sendJson(res, 200, { ok: true, ...resetConfigWithMeta() });
     return;
   }
 
   sendJson(res, 404, { error: "Not found" });
 }
 
-const server = http.createServer(async (req, res) => {
+const requestListener = async (req, res) => {
   try {
     await handle(req, res);
   } catch (err) {
     if (!res.headersSent) sendJson(res, 500, { ok: false, error: err?.message || String(err) });
     else res.end();
   }
+};
+
+// Plain HTTP stays loopback-only; --lan / non-loopback binds serve HTTPS with a local self-signed cert.
+const lanTls = LOOPBACK_BIND ? null : ensureLanTls(lanAddresses());
+const server = lanTls
+  ? https.createServer({ key: lanTls.key, cert: lanTls.cert }, requestListener)
+  : http.createServer(requestListener);
+
+server.once("listening", () => {
+  const addr = server.address();
+  const scheme = lanTls ? "https" : "http";
+  const boundUrl = `${scheme}://127.0.0.1:${addr.port}`;
+  console.log(`agent-workflow console: ${boundUrl}/`);
+  if (HOST === "0.0.0.0" || HOST === "::") {
+    for (const ip of lanAddresses()) console.log(`agent-workflow console (LAN, self-signed HTTPS): https://${ip}:${addr.port}/?token=${TOKEN}`);
+  } else if (!LOOPBACK_BIND) {
+    console.log(`agent-workflow console (bound ${HOST}, self-signed HTTPS): https://${HOST}:${addr.port}/?token=${TOKEN}`);
+  }
+  if (lanTls) {
+    console.log(`TLS cert: ${lanTls.certPath} (SHA-256: ${lanTls.fingerprint})`);
+  }
+  console.log(`config file: ${CONFIG_PATH}`);
+  if (openBrowser && !isSidecar) openUrl(boundUrl);
 });
 
 async function listen(tryPort) {
-  if (!isSidecar && tryPort !== 0 && (await probeExisting(tryPort))) {
-    const existingUrl = `http://127.0.0.1:${tryPort}`;
+  const existingScheme = !isSidecar && tryPort !== 0 ? await probeExisting(tryPort) : "";
+  if (existingScheme) {
+    if (!LOOPBACK_BIND) {
+      console.error(`cross-delegate settings UI is already running on 127.0.0.1:${tryPort}; stop it first to restart with --lan.`);
+      process.exit(1);
+    }
+    const existingUrl = `${existingScheme}://127.0.0.1:${tryPort}`;
     console.log(`cross-delegate settings UI already running: ${existingUrl}`);
     if (openBrowser) openUrl(existingUrl);
     process.exit(0);
@@ -261,18 +312,7 @@ async function listen(tryPort) {
       process.exit(1);
     }
   });
-  server.listen(tryPort, HOST, () => {
-    const addr = server.address();
-    const boundUrl = `http://127.0.0.1:${addr.port}`;
-    console.log(`agent-workflow console: ${boundUrl}/`);
-    if (HOST === "0.0.0.0" || HOST === "::") {
-      for (const ip of lanAddresses()) console.log(`agent-workflow console (LAN): http://${ip}:${addr.port}/?token=${TOKEN}`);
-    } else if (!LOOPBACK_BIND) {
-      console.log(`agent-workflow console (bound ${HOST}): http://${HOST}:${addr.port}/?token=${TOKEN}`);
-    }
-    console.log(`config file: ${CONFIG_PATH}`);
-    if (openBrowser && !isSidecar) openUrl(boundUrl);
-  });
+  server.listen(tryPort, HOST);
 }
 
 listen(port);

@@ -3,6 +3,8 @@
 // Usage: node response-format-hook.mjs <claude-prompt|claude-stop|agy-pre|agy-stop>
 // Env: RESPONSE_FORMAT_HOOK=0 disables; RESPONSE_FORMAT_MAX_PARA=260 tunes paragraph limit.
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const mode = process.argv[2] || "";
 const disabled = process.env.RESPONSE_FORMAT_HOOK === "0";
@@ -13,6 +15,11 @@ const VERBOSE_OPT_OUT =
   /\b(explain in detail|long[- ]form|essay|write a paragraph|verbose|don'?t summarize|full explanation|in prose)\b/i;
 
 const emit = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
+
+function optOutPath(input) {
+  const sid = String(input?.session_id || "").replace(/[^\w.-]/g, "").slice(0, 64);
+  return sid ? path.join(os.tmpdir(), `aw-rf-optout-${sid}`) : "";
+}
 
 function readStdinJson() {
   try {
@@ -118,7 +125,15 @@ if (disabled) {
 
 if (mode === "claude-prompt") {
   const input = readStdinJson();
-  if (!VERBOSE_OPT_OUT.test(String(input.prompt || ""))) {
+  const optedOut = VERBOSE_OPT_OUT.test(String(input.prompt || ""));
+  const marker = optOutPath(input);
+  if (marker) {
+    try {
+      if (optedOut) fs.writeFileSync(marker, String(Date.now()) + "\n");
+      else fs.rmSync(marker, { force: true });
+    } catch {}
+  }
+  if (!optedOut) {
     process.stdout.write(REMINDER + "\n");
   }
   process.exit(0);
@@ -127,6 +142,13 @@ if (mode === "claude-prompt") {
 if (mode === "claude-stop") {
   const input = readStdinJson();
   if (input.stop_hook_active) process.exit(0);
+  const marker = optOutPath(input);
+  if (marker) {
+    try {
+      const st = fs.statSync(marker);
+      if (Date.now() - st.mtimeMs < 2 * 3_600_000) process.exit(0);
+    } catch {}
+  }
   const violation = detectWallOfText(input.last_assistant_message || "");
   if (violation) {
     emit({ decision: "block", reason: rewriteReason(violation, false) });

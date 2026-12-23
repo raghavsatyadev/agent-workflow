@@ -17,7 +17,7 @@ export function lex(s) {
     const ch = s[i];
     if (q) {
       if (ch === q) q = null;
-      else if (ch === "\\" && q === '"' && i + 1 < s.length) w += s[++i];
+      else if (ch === "\\" && q === '"' && i + 1 < s.length && '"\\$`\n'.includes(s[i + 1])) w += s[++i];
       else w += ch;
       continue;
     }
@@ -120,11 +120,33 @@ export function parse(command, depth = 0) {
     cur = { words: [], redirs: [] };
   };
   const toks = lex(text);
+  const parenStack = [];
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
     if (t.w !== undefined) cur.words.push(t.w);
     else if (t.op === "|" || t.op === "|&") endStage();
-    else if (SEP.has(t.op)) {
+    else if (t.op === "&" && cur.words.length === 0 && cur.redirs.length === 0) {
+      // PowerShell call operator `& "path/to/exe" args` at the start of a stage (e.g. `| & bash.exe lm-ask`)
+      continue;
+    } else if (t.op === "(") {
+      endStage();
+      if (pipe.length) pipelines.push(pipe);
+      pipe = [];
+      parenStack.push(pipelines.length);
+    } else if (t.op === ")") {
+      endStage();
+      if (pipe.length) pipelines.push(pipe);
+      pipe = [];
+      const startIdx = parenStack.pop();
+      // PowerShell `(Get-Content a.log).Count` / `.Length` reduces the enclosed output to a single number.
+      if (startIdx !== undefined && toks[i + 1]?.w && /^\.(count|length)$/i.test(toks[i + 1].w)) {
+        for (let j = startIdx; j < pipelines.length; j++) {
+          const last = pipelines[j][pipelines[j].length - 1];
+          if (last) last.counted = true;
+        }
+        i++;
+      }
+    } else if (SEP.has(t.op)) {
       endStage();
       if (pipe.length) pipelines.push(pipe);
       pipe = [];
@@ -138,7 +160,7 @@ export function parse(command, depth = 0) {
   endStage();
   if (pipe.length) pipelines.push(pipe);
   return pipelines.map((p) =>
-    p.map(({ words, redirs }) => {
+    p.map(({ words, redirs, counted }) => {
       const nested = [];
       for (const w of words)
         for (const m of w.matchAll(/__LMSUB(\d+)__/g))
@@ -155,7 +177,7 @@ export function parse(command, depth = 0) {
       return {
         cmd,
         args: words.slice(k + 1),
-        out: redirs.some((r) => /^(1?>>?|&>>?)$/.test(r.op)), // stdout to a file
+        out: Boolean(counted) || redirs.some((r) => /^(1?>>?|&>>?)$/.test(r.op)), // stdout to a file or .Count
         in: redirs.filter((r) => r.op === "<").map((r) => r.target),
         inner: nested,
       };
@@ -208,4 +230,44 @@ export function grepInfo(st) {
   }
   if (maxCount <= LINES) small = true;
   return { files: [...files, ...st.in], small, pattern };
+}
+
+// head/tail: lines it prints (Infinity for -f or +N), 10 by default
+export function headTailLines(st) {
+  let n = 10;
+  const a = st.args;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    if (/^-[a-zA-Z]*f/.test(x) || x === "--follow" || x.startsWith("--follow=")) return Infinity;
+    let v = null;
+    if (x === "-n" || x === "--lines") v = a[++i];
+    else if (/^-n.+/.test(x)) v = x.slice(2);
+    else if (x.startsWith("--lines=")) v = x.slice(8);
+    else if (/^-\d+$/.test(x)) v = x.slice(1);
+    else if (x === "-c" || x === "--bytes" || /^-c\d/.test(x) || x.startsWith("--bytes=")) return 1;
+    if (v === null) continue;
+    if (String(v).startsWith("+") && st.cmd === "tail") return Infinity;
+    n = num(String(v).replace(/^-/, ""));
+    if (Number.isNaN(n)) return Infinity;
+  }
+  return n;
+}
+
+// sed -n 'a,bp' (or 'ap') that prints at most LINES lines
+export function sedSmall(st) {
+  const script = st.args.find((x) => /^\d+(,\d+)?p$/.test(x));
+  if (!st.args.includes("-n") || !script) return false;
+  const [a, b = a] = script.slice(0, -1).split(",").map(Number);
+  return b - a + 1 <= LINES;
+}
+
+// PowerShell `-Tail 20` / `-Tail:20` / `-TotalCount 5` / `-First:10` / `-Last:10` within LINES
+export function psBound(args, re) {
+  for (let i = 0; i < args.length; i++) {
+    const m = re.exec(args[i]);
+    if (!m) continue;
+    const v = m[2] !== undefined ? m[2] : (args[i + 1] ?? "");
+    if (num(v) <= LINES) return true;
+  }
+  return false;
 }

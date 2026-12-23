@@ -290,12 +290,22 @@ if [ "$CHECK" = 1 ]; then
   fi
 else
   touch "$gi"
+  # Refuse to rewrite if the managed block's begin marker exists without a later end marker.
+  if ! awk -v b="$begin" -v e="$end" '{s=$0; sub(/\r$/,"",s)} s==b{inb=1;next} s==e && inb{inb=0;next} END{exit inb?1:0}' "$gi"; then
+    echo "  error: $gi has '$begin' without a closing '$end'; fix it and re-run" >&2
+    exit 1
+  fi
   tmp="$(mktemp "${TMPDIR:-/tmp}/aw-gitignore.XXXXXX")"
   awk -v b="$begin" -v e="$end" '{s=$0; sub(/\r$/,"",s)} s==b{skip=1;next} s==e{skip=0;next} !skip{print s}' "$gi" > "$tmp"
   [ -s "$tmp" ] && [ -n "$(tail -c 1 "$tmp")" ] && echo >> "$tmp"
   printf '%s\n' "$begin" "/AGENTS.md" "/CLAUDE.md" "/GEMINI.md" "/.agents/" "/.claude/" "/.gemini/" "/tmp/" "$end" >> "$tmp"
   # Ignore CRLF vs LF (autocrlf checkouts) so an up-to-date block leaves the file untouched.
-  if tr -d '\r' < "$gi" | cmp -s "$tmp" -; then rm -f "$tmp"; else mv "$tmp" "$gi"; fi
+  if tr -d '\r' < "$gi" | cmp -s "$tmp" -; then
+    rm -f "$tmp"
+  else
+    cat "$tmp" > "$gi"
+    rm -f "$tmp"
+  fi
 fi
 
 # New worktrees get the private agent files as links to this checkout (post-checkout hook).

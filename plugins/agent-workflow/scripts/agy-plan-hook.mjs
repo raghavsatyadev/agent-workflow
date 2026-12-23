@@ -140,10 +140,15 @@ const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); }
 
 function findT3CacheFile(fileName) {
   const home = os.homedir();
+  const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
+  const localAppData = process.env.LOCALAPPDATA || path.join(home, "AppData", "Local");
   const dirs = process.env.T3_CACHES_DIR
     ? [process.env.T3_CACHES_DIR]
     : [
         path.join(home, ".t3", "caches"),
+        path.join(appData, "T3 Code", "caches"),
+        path.join(appData, "t3-code", "caches"),
+        path.join(localAppData, "t3-code", "caches"),
         path.join(home, "Library", "Application Support", "T3 Code", "caches"),
         path.join(home, "Library", "Caches", "T3 Code"),
         path.join(home, "Library", "Application Support", "t3-code", "caches"),
@@ -277,16 +282,38 @@ if (hook === "session-start") {
     }
   }
   // Rotate HISTORY.md (never loaded, but sessions append to it): keep the header and the newest lines.
+  // Resolve symlinks first, lock beside the real file (stale after 60 s), and rename from a per-process temp file.
   try {
-    const h = fs.readFileSync(histPath, "utf8").replace(/\r?\n$/, "").split(/\r?\n/);
-    if (h.length > HIST_MAX) {
-      const hasHeader = h[0]?.startsWith("# ");
-      const head = hasHeader ? [h[0]] : [];
-      const body = hasHeader ? h.slice(1) : h;
-      const cut = Math.max(0, body.length - HIST_KEEP);
-      if (cut > 0) {
-        fs.appendFileSync(path.join(path.dirname(histPath), ".history-archive.md"), body.slice(0, cut).join("\n") + "\n");
-        fs.writeFileSync(histPath, [...head, ...body.slice(cut)].join("\n") + "\n");
+    if (fs.existsSync(histPath)) {
+      const realHist = fs.realpathSync(histPath);
+      const histDir = path.dirname(realHist);
+      const lockDir = path.join(histDir, ".history-rotate.lock");
+      try {
+        if (Date.now() - fs.statSync(lockDir).mtimeMs > 60_000) fs.rmdirSync(lockDir);
+      } catch {}
+      let locked = false;
+      try {
+        fs.mkdirSync(lockDir);
+        locked = true;
+      } catch {}
+      if (locked) {
+        try {
+          const h = fs.readFileSync(realHist, "utf8").replace(/\r?\n$/, "").split(/\r?\n/);
+          if (h.length > HIST_MAX) {
+            const hasHeader = h[0]?.startsWith("# ");
+            const head = hasHeader ? [h[0]] : [];
+            const body = hasHeader ? h.slice(1) : h;
+            const cut = Math.max(0, body.length - HIST_KEEP);
+            if (cut > 0) {
+              fs.appendFileSync(path.join(histDir, ".history-archive.md"), body.slice(0, cut).join("\n") + "\n");
+              const tmp = `${realHist}.tmp.${process.pid}`;
+              fs.writeFileSync(tmp, [...head, ...body.slice(cut)].join("\n") + "\n");
+              fs.renameSync(tmp, realHist);
+            }
+          }
+        } finally {
+          try { fs.rmdirSync(lockDir); } catch {}
+        }
       }
     }
   } catch {}
