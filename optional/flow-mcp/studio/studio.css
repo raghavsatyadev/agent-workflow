@@ -6,7 +6,7 @@
   --r:12px;
 }
 *{box-sizing:border-box;margin:0}
-html{background:var(--ink);color:var(--bone);font:500 17px/1.4 var(--body);-webkit-text-size-adjust:100%}
+html{background:var(--ink);color:var(--bone);font:500 17px/1.4 var(--body);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 body{min-height:100vh;padding:0 16px 104px;background:
   radial-gradient(1200px 500px at 85% -10%,rgba(255,90,31,.16),transparent 60%),
   radial-gradient(900px 600px at -10% 30%,rgba(255,197,61,.06),transparent 60%),var(--ink)}

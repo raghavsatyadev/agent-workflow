@@ -52,7 +52,7 @@
 }
 
 * { box-sizing: border-box; }
-html { scrollbar-gutter: stable; background: var(--bg); }
+html { -webkit-tap-highlight-color: transparent; scrollbar-gutter: stable; background: var(--bg); }
 body {
   margin: 0;
   padding: 26px 20px 92px;
