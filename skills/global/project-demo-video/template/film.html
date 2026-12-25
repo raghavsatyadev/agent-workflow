@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8"><title>film</title>
+<style>
+@font-face{font-family:GSF;src:url(google-sans-flex-latin.woff2);font-weight:100 1000}
+*{box-sizing:border-box;margin:0}
+:root{--bg:#f6f5f8;--fg:#17171c;--mute:#5b5b66;--bezel:#15151a;--line:#0000001a;--accent:#6750a4;--bloom:.30}
+:root.dark{--bg:#0e0e12;--fg:#f3f2f7;--mute:#a9a8b4;--bezel:#26262e;--line:#ffffff24;--bloom:.34}
+html,body{width:1280px;height:800px;overflow:hidden;background:var(--bg);color:var(--fg);font-family:GSF,sans-serif}
+#stage,#stage>*{position:absolute}#stage{inset:0;overflow:hidden;perspective:1800px}
+.bloom{width:900px;height:900px;border-radius:50%;opacity:var(--bloom);left:-450px;top:-450px;will-change:transform}
+#shape{left:0;top:0;background:var(--bezel);box-shadow:0 2px 6px #0002,0 40px 90px -20px #0007;outline:1px solid var(--line)}
+#screen{position:absolute;isolation:isolate;overflow:hidden;background:var(--bg)}
+.layer{position:absolute;inset:0;overflow:hidden}.zoom{position:absolute;inset:0}
+.zoom>*{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;object-position:top}
+#portal{position:absolute;z-index:3;border-radius:50%;box-shadow:0 0 0 3px #ffffffd9,0 0 34px 8px var(--accent),inset 0 0 34px 8px var(--accent)}
+#sheen{position:absolute;inset:0;z-index:4;background:linear-gradient(90deg,transparent 30%,#ffffff70 50%,transparent 70%)}
+#logo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cap{left:88px;width:500px;transform-origin:left center}
+.cap h2{font-size:50px;line-height:1.08;font-weight:620;letter-spacing:-.022em;text-wrap:balance}
+.cap p{font-size:23px;line-height:1.42;color:var(--mute);margin-top:18px;font-weight:420;text-wrap:pretty}
+.wide .cap{left:140px;width:1000px;text-align:center}
+.wide .cap h2{font-size:38px}.wide .cap p{font-size:20px;margin-top:8px}
+.w{display:inline-block;white-space:pre}
+#brand{left:0;right:0;text-align:center;top:0}
+#brand h1{font-size:76px;font-weight:660;letter-spacing:-.03em;line-height:1.05}
+#brand p{font-size:26px;color:var(--mute);margin-top:14px}
+#brand small{display:inline-block;margin-top:26px;font-size:18px;font-weight:560;padding:10px 20px;border-radius:99px;color:var(--fg);border:1px solid var(--line)}
+.dot{height:8px;border-radius:9px;background:var(--fg);opacity:.16}#pill{height:8px;border-radius:9px;background:var(--accent)}
+#cursor{left:0;top:0;width:34px;height:34px}#cursor svg{filter:drop-shadow(0 4px 6px #0006)}
+#touch{left:-27px;top:-27px;width:54px;height:54px;border-radius:50%;background:#ffffffb8;border:2px solid #0000002e;box-shadow:0 6px 18px #0005}
+#ring{left:-60px;top:-60px;width:120px;height:120px;border-radius:50%;border:5px solid var(--accent)}
+</style>
+<div id="stage"><div class="bloom" id="b1"></div><div class="bloom" id="b2"></div>
+<div id="shape"><div id="screen"></div><img id="logo"></div>
+<div id="brand"><h1></h1><p></p><small></small></div>
+<div id="ring"></div><div id="touch"></div>
+<div id="cursor"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M4 2.5 19.5 12l-6.9 1.5L9 20z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
+</div><script src="film.js"></script>

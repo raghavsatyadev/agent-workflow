@@ -1,0 +1,10 @@
+{
+  "name": "App", "tagline": "What it does in one line", "url": "github.com/owner/app",
+  "accent": "#c2410c", "accent2": "#7c3aed", "device": "phone", "file": "app-film", "logo": "logo.png",
+  "scenes": [
+    { "shot": "home-{theme}.jpg", "title": "Everything in one list", "text": "One short line.", "tap": { "x": 0.5, "y": 0.4 } },
+    { "shot": "detail-{theme}.jpg", "enter": "reveal", "title": "Details on tap", "text": "One short line.", "focus": { "x": 0.5, "y": 0.3, "z": 1.15 } },
+    { "clip": "recording-{theme}.mp4", "from": 1.5, "enter": "depth", "title": "The real app", "text": "One short line.", "dur": 4 },
+    { "shot": "settings-{theme}.jpg", "enter": "orbit", "title": "Made yours", "text": "One short line." }
+  ]
+}
