@@ -55,7 +55,7 @@
 html { -webkit-tap-highlight-color: transparent; scrollbar-gutter: stable; background: var(--bg); }
 body {
   margin: 0;
-  padding: 26px 20px 92px;
+  padding: 22px 20px 96px;
   background: var(--bg);
   color: var(--ink);
   font-family: "Google Sans Flex", system-ui, -apple-system, sans-serif;
@@ -65,7 +65,8 @@ body {
 }
 .shell { max-width: 1120px; margin: 0 auto; }
 
-.hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.hero > div:first-child { flex: 1 1 320px; min-width: 0; }
 .eyebrow { font-size: 0.7rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-muted); font-variation-settings: "opsz" 14, "wght" 600, "ROND" 20, "GRAD" var(--font-grad); margin-bottom: 4px; }
 h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em; line-height: 1.12; font-variation-settings: "opsz" 72, "wdth" 106, "wght" 660, "ROND" 80, "GRAD" var(--font-grad); }
 .lead-copy { margin: 6px 0 0; color: var(--ink-muted); font-size: 0.94rem; max-width: 68ch; }
@@ -81,7 +82,7 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
 .theme-btn:hover { background: var(--surf-high); }
 
 /* Provider tabs */
-.provider-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.provider-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .prov-tab {
   display: inline-flex;
   align-items: center;
@@ -113,13 +114,13 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
 /* Active Provider Workspace */
 .workspace {
   border-radius: 28px;
-  padding: 22px;
+  padding: 18px 22px;
   background: var(--world-bg);
   color: var(--world-ink);
-  margin-bottom: 16px;
+  margin-bottom: 0;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 .ws-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .ws-title-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -139,7 +140,7 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
+  padding: 14px 16px;
   border-radius: 22px;
   background: color-mix(in oklab, var(--bg) 52%, transparent);
 }
@@ -182,7 +183,7 @@ h1 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); letter-spacing: -0.025em
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
   gap: 14px 20px;
   align-items: center;
-  padding: 14px 16px;
+  padding: 12px 16px;
   border-radius: 20px;
   background: color-mix(in oklab, var(--bg) 42%, transparent);
 }
