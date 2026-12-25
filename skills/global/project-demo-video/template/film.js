@@ -88,7 +88,7 @@ async function build(C) {
   const dotY = wide ? dy : Math.min(...S.map((s) => H / 2 - s.cap.offsetHeight / 2)) - 44;
   $('#brand').style.top = '404px';
 
-  window.INFO = { total: TOTAL, marks: S.flatMap((s) => [s.t + 0.12, s.t + s.dur * 0.6]), 
+  window.INFO = { total: TOTAL, changes: [...S.map((s) => s.t), END], taps: taps.map((s) => s.tapAt), marks: S.flatMap((s) => [s.t + 0.12, s.t + s.dur * 0.6]), 
     overflow: S.filter((s) => s.cap.offsetHeight > (wide ? 118 : 560)).map((s) => s.title) };
 
   window.seek = (t) => {
@@ -151,7 +151,10 @@ async function build(C) {
     for (const s of taps) { press = Math.max(press, Math.exp(-(((t - s.tapAt) / 0.06) ** 2))); const d = t - s.tapAt; if (d >= 0 && d < 0.55) { ring = d / 0.55; tapS = s; }
       near = Math.max(near, step(t - s.tapAt + 0.7, { w: 14, z: 0.9 }) * (1 - clamp((d - 0.16) / 0.2))); }
     const [hx, hy] = at(px.at(t), py.at(t)), arrow = kind === 'desktop' && taps.length;
-    const live = taps.length ? step(t - taps[0].tapAt + 0.95, { w: 12, z: 1 }) * (1 - clamp((t - END + 0.1) / 0.2)) * (1 - clamp(turn * 6)) : 0;
+    // The arrow stays between two tap scenes in a row, and leaves soon after a tap otherwise.
+    const shown = Math.max(0, ...taps.map((s) => { const n = S[S.indexOf(s) + 1], off = n && n.tap ? n.tapAt : s.tapAt + 0.6;
+      return step(t - s.tapAt + 0.95, { w: 12, z: 1 }) * (1 - clamp((t - off) / 0.25)); }));
+    const live = shown * (1 - clamp((t - END + 0.1) / 0.2)) * (1 - clamp(turn * 6));
     $('#cursor').style.cssText = arrow ? `opacity:${live};transform:translate(${hx - 5}px,${hy - 3}px) scale(${1 - 0.16 * press})` : 'display:none';
     $('#touch').style.cssText = !arrow && kind !== 'tv' ? `opacity:${near * 0.95};transform:translate(${hx}px,${hy}px) scale(${mix(1.35, 1, near) - 0.22 * press})` : 'display:none';
     if (ring >= 0 && kind !== 'tv') { const zz = tapS.z.at(tapS.tapAt), ff = tapS.f, rx = x - w / 2 + p + (ff.x + (tapS.tap.x - ff.x) * zz) * (w - 2 * p), ry = y - h / 2 + p + (ff.y + (tapS.tap.y - ff.y) * zz) * (h - 2 * p);

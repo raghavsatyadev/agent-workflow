@@ -12,7 +12,7 @@ python scripts/render.py demo.json --out DIR --check   # contact sheet, a few se
 python scripts/render.py demo.json --out DIR           # <file>-light.mp4, <file>-dark.mp4 + posters
 ```
 
-Needs ffmpeg, Google Chrome and Python Playwright. Output is 1280x800, silent, and loops: the last frame equals the first.
+Needs ffmpeg, Google Chrome and Python Playwright. Output is 1280x800, silent unless `audio` is set, and loops: the last frame equals the first.
 
 ## Steps
 
@@ -25,10 +25,11 @@ Needs ffmpeg, Google Chrome and Python Playwright. Output is 1280x800, silent, a
 
 | Key | Meaning |
 | --- | --- |
-| `name`, `tagline`, `url`, `logo`, `file` | Opening and closing card; `file` is the output name |
+| `name`, `tagline`, `url`, `logo`, `file` | Opening and closing card; without `logo` the first letter is used; `file` is the output name |
 | `accent`, `accent2` | Glow and progress colours, taken from the app |
 | `device` | `phone`, `desktop`, `watch` (square shots) or `tv` |
 | `poster` | Second used for the poster image (optional) |
+| `audio` | Optional `{music, tap, change}` sound files; `musicGain`, `tapGain`, `changeGain` set the levels |
 | `scenes[].shot` | Screenshot, or `clip` + `from` + `speed` for a recording |
 | `scenes[].title`, `text` | Up to 5 words, and one short line |
 | `scenes[].dur` | Seconds, default 2.8 |
@@ -49,6 +50,7 @@ Needs ffmpeg, Google Chrome and Python Playwright. Output is 1280x800, silent, a
 - Every caption must be true in the current build. Name the feature, not a slogan.
 - The tap must sit on the control that really opens the next screen.
 - 12 to 18 seconds. Over 2.5 MB: raise `--crf` to 27.
+- Sound: use only music and effects whose licence allows publishing. The film must still make sense muted.
 - On the web: `muted playsinline`, `preload="none"`, a poster, and no autoplay under reduced motion.
 
 Spring, blur and one-shape techniques follow [product-launch-motion](https://github.com/AbubakrChan/product-launch-motion) (MIT). The code is our own.

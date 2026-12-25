@@ -6,6 +6,8 @@
 import argparse, json, mimetypes, os, shutil, subprocess, sys, tempfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from urllib.parse import quote, unquote
+from xml.sax.saxutils import escape
 
 KIT = Path(__file__).resolve().parent.parent / "template"
 HOST = "http://demo.local/"
@@ -21,7 +23,18 @@ def load(cfg_path, theme, work):
     c, base = json.loads(raw), Path(cfg_path).resolve().parent
     c["theme"] = theme
     url = lambda p: HOST + "file/" + str(Path(p).resolve()).replace("\\", "/")
-    c["logo"] = url(base / c["logo"])
+    if c.get("logo"):
+        c["logo"] = url(base / c["logo"])
+    else:
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="{c["accent"]}"/>'
+               f'<text x="50" y="69" font-family="sans-serif" font-weight="700" font-size="54" text-anchor="middle" fill="#fff">{escape(c["name"][:1])}</text></svg>')
+        c["logo"] = "data:image/svg+xml," + quote(svg)
+    if "audio" in c:
+        for k in ("music", "tap", "change"):
+            if c["audio"].get(k):
+                c["audio"][k] = str(base / c["audio"][k])
+                if not Path(c["audio"][k]).is_file():
+                    sys.exit(f"missing audio {c['audio'][k]}")
     for n, s in enumerate(c["scenes"]):
         if "clip" in s:
             d = Path(work) / f"clip{n}"
@@ -38,13 +51,35 @@ def load(cfg_path, theme, work):
     return c
 
 
+def add_audio(video, au, info):
+    """Mix music (looped, faded) with a sound on every tap and scene change, at web loudness."""
+    total, cues = info["total"], []
+    if au.get("music"):
+        cues.append((au["music"], 0, au.get("musicGain", 0.7), True))
+    for key, times, gain in (("change", info["changes"], 0.35), ("tap", info["taps"], 0.5)):
+        if au.get(key):
+            # A transition sound starts slightly early, so its peak lands on the change.
+            cues += [(au[key], max(0, t - (0.12 if key == "change" else 0)), au.get(key + "Gain", gain), False) for t in times]
+    if not cues:
+        return
+    args, chains = [], []
+    for n, (path, at, gain, loop) in enumerate(cues, 1):
+        args += (["-stream_loop", -1] if loop else []) + ["-i", path]
+        fx = f"atrim=0:{total:.3f},afade=t=in:d=0.4,afade=t=out:st={total - 1.6:.3f}:d=1.6" if loop else f"adelay={round(at * 1000)}:all=1"
+        chains.append(f"[{n}:a]aresample=48000,aformat=channel_layouts=stereo,{fx},volume={gain}[a{n}]")
+    mix = "".join(f"[a{n}]" for n in range(1, len(cues) + 1)) + f"amix=inputs={len(cues)}:normalize=0,apad,atrim=0:{total:.3f},loudnorm=I=-16:TP=-1.5[out]"
+    tmp = video.with_name(video.stem + ".tmp.mp4")
+    ff("-i", video, *args, "-filter_complex", ";".join([*chains, mix]), "-map", "0:v", "-map", "[out]", "-c:v", "copy",
+       "-c:a", "aac", "-b:a", "128k", "-ar", 48000, "-movflags", "+faststart", tmp)
+    os.replace(tmp, video)
+
+
 def open_film(pw, cfg, scale):
     b = pw.chromium.launch(channel="chrome", headless=True)
     page = b.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=scale)
 
     def serve(route):
         u = route.request.url.split("?")[0][len(HOST):]
-        from urllib.parse import unquote
         p = Path(unquote(u[5:])) if u.startswith("file/") else KIT / u
         if not p.is_file():
             return route.fulfill(status=404)
@@ -93,6 +128,8 @@ def run(a, theme):
         out = a.out / f"{name}-{theme}.mp4"
         ff("-framerate", a.fps * a.blur, "-i", frames / "%05d.jpg", "-vf", mixf + "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-r", a.fps,
            "-c:v", "libx264", "-preset", "slow", "-crf", a.crf, "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", out)
+        if "audio" in cfg:
+            add_audio(out, cfg["audio"], info)
         ff("-ss", cfg.get("poster", info["marks"][1]), "-i", out, "-frames:v", 1, "-q:v", 3, a.out / f"{name}-{theme}-poster.jpg")
         print(f"{theme}: {out} {info['total']:.1f}s {out.stat().st_size // 1024} KB")
     finally:
