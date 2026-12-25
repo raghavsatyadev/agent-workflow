@@ -42,7 +42,7 @@ No real mobile browser: say so and mark mobile **unverified**. Never call a site
 
 | Axis | Values |
 | --- | --- |
-| Viewport (px) | `320`, `360`, `384`, `412`, one inside `560–768` (each seam ±1px), `1366×768`, `1440×900` |
+| Viewport (px) | `320`, `360`, `384`, `412`, `560–768` (plus `±1px` around every parsed CSS `@media` width), `1280×800` (fold), `1366×768`, `1440×900`, `1920×1080` (ultrawide `max-width` cap) |
 | Theme | Light, Dark (`prefers-color-scheme` and the site toggle) |
 | Font scale | `100%`, `130–150%` (root `21–24px`), `200%` (root `32px`, WCAG 1.4.4) |
 | Motion | default, `prefers-reduced-motion: reduce` |
@@ -71,7 +71,9 @@ Real input (Playwright `page.keyboard`/`touchscreen`, or the device):
 
 - Zero console errors, page errors, failed requests (`4xx`/`5xx`, mixed content); log `page.on('console'|'pageerror'|'requestfailed'|'response')`.
 - Every `<img>` `naturalWidth > 0` (lazy ones after scrolling); no broken `poster`, `srcset`, favicon,
-  OG image. With `objectFit === 'fill'`: `Math.abs((naturalWidth / naturalHeight) / (r.width / r.height) - 1) <= 0.05`.
+  OG image. With `objectFit === 'fill'`: `Math.abs((naturalWidth / naturalHeight) / (r.width / r.height) - 1) <= 0.05`. Verify `object-fit: cover` crops preserve key subjects (`objectPosition`) across aspect ratios, and inspect exact frame `0` of every `<video>` before choosing its `poster`.
+- **Fold, hit-test, no-JS & scroll-walk gates:** at `1280×800` verify hero headline + lead + primary CTA fit above the fold; at `1920px` verify `max-width` caps measure/grids; run 5-point `elementFromPoint` (center + 4 inset corners) on visible interactive controls to catch invisible overlays/sticky bars covering clicks; verify a full-page **no-JS** render has no permanently invisible `.reveal` blocks; at `375px` verify active input + primary result stay visible while editing; step-scroll `0.25–0.5` viewports (no 2 consecutive wordless half-screens, no resting step showing only cut fragments, `>= 40px` gap between consecutive product frames); at `320px` + `200%` text verify prices/numbers never split mid-token.
+- **Regression check:** compare screenshots side-by-side against the prior run so checklist fixes never flatten visual hierarchy.
 - Modals, lightboxes, palettes, shortcuts (`Ctrl+K`/`Cmd+K`, `Esc`, arrows) open, trap focus, close, return focus; on mobile, verify browser/hardware Back (`popstate`) closes full-screen lightboxes and modals without leaving the page.
 - **Playwright video recording on Windows:** launch with `--force-device-scale-factor=1`, `--window-size=W,H`, `device_scale_factor=1`, and even dimensions (`412x916`, not `915`); inspect exact frame `0.0s` for `#808080` grey-canvas padding and trim/normalize to BT.709 H.264 `yuv420p` (`+faststart`).
 - Tabs/filters change content and URL/state; carousels take swipe **and** arrows; skip link works;

@@ -22,8 +22,8 @@ Visual taste: `ui-design-taste`. Never review from memory.
 
 1. Fluid layout & zero overflow (`minmax(0, 1fr)`, `min-width: 0`, `overflow-x: clip` never `hidden`, `env(safe-area-inset-*)`, `clamp()` in `rem`).
 2. Accessibility & keyboard, WCAG 2.2 AA (one `<h1>`, skip link, `aria-label`, `:focus-visible` not under sticky bars, `44×44px` coarse targets, `200%` zoom).
-3. Motion & touch (`prefers-reduced-motion: reduce`, compositor-only, zero `transition: all`, `touch-action: manipulation`, `overscroll-behavior: contain`).
-4. Typography, colour & contrast (`color-scheme`, dynamic `theme-color`, `>= 4.5:1` / `>= 3.0:1` both themes, `tabular-nums`, `<= 2–3` families, no text `< 13px` above the fold).
+3. Motion & touch (`prefers-reduced-motion: reduce`, `prefers-reduced-transparency`, compositor-only, no `box-shadow` animation, zero `transition: all`, no-JS reveal fallback, `touch-action: manipulation`, `cursor: pointer`, `overscroll-behavior: contain`).
+4. Typography, colour & contrast (`color-scheme`, dynamic `theme-color`, token-only colours/fonts outside `:root`, `>= 4.5:1` / `>= 3.0:1` both themes incl. over local images, `tabular-nums`, `<= 2–3` families, no text `< 13px` above the fold).
 5. Media & Core Web Vitals (explicit `width`/`height`, `loading="lazy"`, `fetchpriority="high"` LCP hero, video over GIF, `preconnect`, no layout thrashing, every internal asset exists).
 6. SEO, metadata & security (title/description/canonical/OG/JSON-LD, `noindex, nofollow` previews, `rel="noopener noreferrer"`, no unsafe `innerHTML`, no secrets).
 7. Content restraint (no fake telemetry/badges, eyebrow kickers, `01/02` prefixes, button walls, card cages; real data).
@@ -38,10 +38,12 @@ rg -n -U --pcre2 '<img\b(?!(?=[^>]*\bwidth\b)(?=[^>]*\bheight\b))[^>]*>' <target
 rg -n '100vh|overflow-x:\s*hidden|margin(-inline|-left|-right)?:\s*-' <targets>
 rg -n 'prefers-reduced-motion|color-scheme|theme-color|canonical|application/ld\+json' <targets>   # absence is the finding
 rg -n -i '(api[_-]?key|secret|token|password)\s*[:=]\s*[\x27\x22][^\x27\x22]{8,}' <targets>
+rg -n 'box-shadow.*transition|transition.*box-shadow|prefers-reduced-motion:\s*no-preference' <targets>   # shadow animation & no-JS reveal trap
 ```
 
 Also check referenced files exist, preview/sample routes are `noindex` and absent from the sitemap,
-one `<h1>` per page. `[\x27\x22]` = either quote, so patterns run unchanged in Bash and PowerShell
+one `<h1>` per page, literal colours/fonts outside `:root` token blocks, CSS specificity collisions,
+and stale inline lint-ignore/waiver comments. `[\x27\x22]` = either quote, so patterns run unchanged in Bash and PowerShell
 5.1. A hit is a lead, not a verdict.
 
 ## 4. Two passes

@@ -10,12 +10,15 @@ Source: Google Design Library articles (design.google/library, crawled 2026-12-0
 - One adaptive framework reflowing across phone, tablet, desktop, TV; phone lists become grids or two panes. Watches: one glanceable task.
 - Embed data in controls (price bars in a date picker); persistent selection tray while browsing; hover toolbar with "apply to all".
 - "Point north": open on the single most important action. Never port layouts 1:1 between platforms (swipeable tabs on Android; long-press never hides essential menus).
+- **Resilient chips & RTL tiers:** wrap chip groups or provide an operable `+n` disclosure (no hover-only truncation); keep `~10px` tap hysteresis/hit-padding with drag-away cancel; classify RTL surfaces as `full` / `partial` (mirror directional icons/carousels/motion) / `caveats` (LTR timelines, code, maps) and use `dir="auto"` on mixed-script headings.
 
 ## 2. Motion
 - Every animation has a job (focus, cause/effect, spatial relationship); physical easing on curved arcs; start/end mirror the user's action direction; grow from the tap point (FAB becomes its surface).
 - One surprise per sequence. Grid delete: slide neighbours into the gap + cross-fade. Animate changing numbers. Skeleton first, then content; showiest transitions for core actions; shared element (artwork, avatar) links screens.
 - Respond instantly; ambient/glanceable surfaces may enter slowly (~2 s). Scale motion to device capability. Celebrate occasionally. Edge resistance and fling momentum; prototype with drag progress as the timeline.
 - Long downloads: animated progress + time remaining, pause/cancel, offline-ready confirmation. Sensitive input (passwords, payments): low-key progress.
+- **Web/CSS craft (`emil-design-eng`, `taste-skill`, `no-slop-design`):** prefer `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` (enter/exit), `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` (on-screen move), `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)` (sheets); ban `ease-in` / `ease-in-out` on responsive UI chrome; keep UI transitions `<= 300ms` (`20–30%` faster exits), `0ms` for keyboard-initiated shortcuts/palettes, and `0ms` instant-open for subsequent tooltips while one is open (`300–500ms` initial delay).
+- **Reveals, hover & drag perf:** reveal only ~1/3–1/2 of sections (one easing + one direction, never nested `data-reveal`); prefer fill/border/underline/4px-nudge hovers over card `translateY` lift; blur-bridged label swaps use `filter: blur(2px)` (`< 20px`); pause toast timers on `visibilitychange` + bridge stacked-toast gaps with invisible pseudo-elements; during drag mutate `element.style.transform` directly (never an inherited parent CSS var); honour `prefers-reduced-transparency: reduce`; fire visual, sound, and haptic on the exact causal frame; ban count-ups on years/prices/dates, 3D tilt hover cards, scroll-jacking, typewriter headlines, hover scale `> 1.02`, and multi-pass error shakes (`<= 300ms` single pass).
 
 ## 3. Sound & Haptics
 - Each cue confirms, alerts or expresses brand; more frequent = quieter and shorter; silence is negative space. Small learnable sound family sharing a motif.

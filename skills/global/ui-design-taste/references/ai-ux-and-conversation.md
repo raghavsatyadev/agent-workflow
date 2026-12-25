@@ -29,3 +29,9 @@ Source: Google Design Library articles (design.google/library, crawled 2026-12-0
 ## 6. Voice & conversation
 - Sample dialogs before code; defined persona. Clear short turns, key info at sentence end, simple grammar. Map many phrasings to one intent; never teach command syntax.
 - Offer ~three options at a time; long lists go to a screen. Skip spoken confirmation when the result is visible. Context-specific, escalating error prompts.
+
+## 7. Agent & tool-call UI (`affectui`)
+- **Truthful waits & motion cap:** show nothing for `< 1s` or optimistic updates; phase-rolling loaders display only real runtime stages (never hardcoded demo steps). Max one animated element per message/card/composer; swap status text in place without resizing rows/cards.
+- **Quiet telemetry:** keep counts, summaries, and progress neutral grey, reserving colour strictly for status badges; never place a second progress bar or count beside an item that already shows one.
+- **Tool-call threads:** collapse each tool call to one human summary line + live self-timer, folded by default (expand shows args/output + retry); group consecutive tool parts into one `ToolCallGroup` (broken by assistant text); guard composer `onSend` on `status === "ready"`.
+- **HITL approvals & observability:** replace generic `confirm()` with decision-shaped inline UI (`approval-card`, `permission-request`, `decision-inbox`, `agent-ledger`) and keep resolved approval cards visible in the thread (`approved`/`denied`) above tool output. For multi-agent ops use `trace/cost-waterfall` (never invent node costs when only run totals exist), `context-map`, `agent-handoff` (carried vs dropped), and `conflict-radar`.

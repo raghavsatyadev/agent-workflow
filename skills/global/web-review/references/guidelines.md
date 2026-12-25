@@ -11,7 +11,7 @@ Offline: [vercel-labs/web-interface-guidelines](https://github.com/vercel-labs/w
 - Grid tracks `minmax(0, 1fr)` or `repeat(auto-fit, minmax(min(100%, 16rem), 1fr))`; bare `1fr` / `minmax(16rem, 1fr)` overflow below 16rem.
 - Flex/grid children holding text, code, tables, media: `min-width: 0` (`min-w-0`) + `overflow-wrap: anywhere` for long tokens.
 - Page root `overflow-x: clip`, not `hidden` (`hidden` makes a scroll container and breaks `position: sticky`). Fix the overflowing child; don't mask it.
-- `<img>`/`<video>`/`<svg>`: `max-width: 100%; height: auto`. `<iframe>`: `max-width: 100%` + `aspect-ratio` or explicit height, never `height: auto` (collapses to `150px`). Wide `<table>`: `overflow-x: auto` wrapper.
+- `<img>`/`<video>`/`<svg>`: `max-width: 100%; height: auto`. `<iframe>`: `max-width: 100%` + `aspect-ratio` or explicit height, never `height: auto` (collapses to `150px`). Wide `<table>`: `overflow-x: auto` wrapper with a visible scroll/edge cue on mobile (or responsive reflow).
 - Full-bleed bars and fixed UI: `env(safe-area-inset-top|right|bottom|left)` with `viewport-fit=cover` in the viewport meta.
 - Full-height mobile sections: `100dvh`/`svh`, not `100vh`.
 - Fluid type `clamp(min, preferred, max)` with `rem + vw` preferred (`clamp(1rem, 0.5rem + 2vw, 3rem)`; bare `vw` ignores 200% zoom, WCAG 1.4.4), body floor `>= 1rem` (never `< 0.8125rem`), a max so headings fit 320px. Font sizes in `rem`, not `px`.
@@ -23,7 +23,7 @@ Offline: [vercel-labs/web-interface-guidelines](https://github.com/vercel-labs/w
 - Skip link to main as first focusable, visible on focus.
 - `<button>` for actions, `<a href>` for navigation; never clickable `<div>`/`<span>`. Interactive elements support Enter/Space.
 - Icon-only controls `aria-label`; decorative icons/SVGs `aria-hidden="true"`; images `alt` (`alt=""` if decorative).
-- Forms: `<label>` or `aria-label` (labels clickable); `autocomplete`, correct `type`/`inputmode`, meaningful `name`; never block paste; `spellcheck="false"` on emails/codes/usernames; placeholders end with `…` and show an example; inline errors by the field, first error focused on submit; submit enabled until the request starts.
+- Forms: `<label>` or `aria-label` (labels clickable); `autocomplete`, correct `type`/`inputmode`, meaningful `name`; never block paste; `spellcheck="false"` on emails/codes/usernames; placeholders end with `…` and show an example; inline errors by the field (clear immediately once fixed, preserve input on failed submit, warn on unsaved changes), first error focused on submit; submit enabled until the request starts; ignore `Enter` submit during IME composition (`isComposing` / `keyCode === 229`); accessible auth (WCAG 3.3.8: no cognitive puzzles without passkey/password-manager support).
 - Focus: visible on every interactive element (`:focus-visible`, `>= 2px`, `>= 3:1` vs adjacent colours); never `outline: none` without replacement; `:focus-within` for compound controls.
 - Sticky headers/footers/cookie bars never cover focus (2.4.11): `scroll-padding-top`/`scroll-margin-top` (top) and `scroll-padding-bottom`/`scroll-margin-bottom` (bottom bars, switchers) = sticky height.
 - `scroll-margin-top` on heading anchors; anchor targets native or `tabindex="-1"`.
@@ -40,9 +40,11 @@ Offline: [vercel-labs/web-interface-guidelines](https://github.com/vercel-labs/w
 
 ## 3. Motion and touch
 
-- `@media (prefers-reduced-motion: reduce)`: drop parallax, autoplay loops, smooth scroll, large translates; keep opacity/colour feedback.
-- Animate only `transform`, `opacity`, `clip-path`; never `width/height/top/left/margin`. Interactive transitions `140–240ms` ease-out.
-- **Never `transition: all` / `transition-all`**; list properties. Correct `transform-origin`; SVG transforms on a `<g>` with `transform-box: fill-box; transform-origin: center`.
+- `@media (prefers-reduced-motion: reduce)`: drop parallax, autoplay loops, smooth scroll, large translates, and reset `::view-transition-group(*)`/`old`/`new`; keep opacity/colour feedback. Honour `@media (prefers-reduced-transparency: reduce)` (`backdrop-filter: none`, solid fill).
+- Animate only `transform`, `opacity`, `clip-path`; never `width/height/top/left/margin` or `box-shadow` directly (cross-fade a `::after` shadow layer via `opacity`). Use `grid-template-rows: 0fr -> 1fr` for height reveals and `@starting-style` + `allow-discrete` for `<dialog>`/`[popover]`. Interactive transitions `140–240ms` ease-out (ban `ease-in`; exits faster than enters).
+- **No-JS reveal fallback:** never gate `opacity: 0` scroll reveals on `prefers-reduced-motion: no-preference` alone; gate behind a `<head>` `.js` class or `<noscript><style>.reveal{opacity:1!important;transform:none!important}</style></noscript>`.
+- **Never `transition: all` / `transition-all`**; list properties. Correct `transform-origin` (trigger-edge on popovers, `center` on modals); SVG transforms on a `<g>` with `transform-box: fill-box; transform-origin: center`. Never declare `will-change` globally (`<= 3` concurrent mobile layers).
+- Clickable web controls set `cursor: pointer` (explicit on Tailwind v4 `<button>`). Live badge counts carry screen-reader context (`"3 unread"`, not `"3"`).
 - Animations interruptible, respond mid-flight; no idle bobbing loops.
 - Pause loops/videos/canvas/rAF off-screen (`IntersectionObserver`) and on hidden tab (`visibilitychange`); muted decorative videos stop under reduced motion.
 - Controls `touch-action: manipulation` (no double-tap delay); set `-webkit-tap-highlight-color` intentionally.
@@ -97,8 +99,9 @@ Targets (field p75): **LCP `<= 2.5s`**, **CLS `<= 0.1`**, **INP `<= 200ms`**.
 
 Defaults; `ui-design-taste` choices win (§4), WCAG/semantics floors never relax.
 
-- Content/workspace formats (news, docs, dashboards, tools, resumes) open straight into content, no marketing hero. Hero-led pages: one composition, `<= 25` words of support copy, one primary action, no bottom KPI/spec strip.
-- Sections start with the `<h1>`/`<h2>`: no `.eyebrow`/`.kicker`, ALL-CAPS pre-headings, or "Location · Batch · Status" lines above.
+- Content/workspace formats (news, docs, dashboards, tools, resumes) open straight into content, no marketing hero. Hero-led pages: one composition, headline `<= 7` words (`<= 50` chars), one `<= 12`-word lead sentence (`<= 25` words support total, `<= 450` visible words on marketing pages), one primary action, no bottom KPI/spec strip.
+- Sections start with the `<h1>`/`<h2>`: no `.eyebrow`/`.kicker`, ALL-CAPS pre-headings, or "Location · Batch · Status" lines above. When stripping an eyebrow over a figurative heading, promote the plain eyebrow into the heading (*Opening hours* over *When to find us* -> *Opening hours*).
+- **Delete-before-rewrite & competitor-swap:** try deleting subtitles, wrappers, and redundant totals (`"All 8"`; keep `"2 of 8"` filter context) before rewriting; fail any section that still reads true after swapping the logo; render 2–4 real customer logos at full colour with 1-line attribution and one linked verbatim quote instead of testimonial carousels; never present unconfirmed SLAs/guarantees as business fact.
 - No decorative non-interactive chips, badges, pills or category tags over headings, images or in cards; bordered/capsule shapes only for controls or real status cells in tables.
 - No decorative numbering (`01`, `[ 01 / 04 ]`, Roman numerals) unless a real sequence; no fake telemetry ("LIVE" dots, "SCROLL" cues, rotated edge text, invented stats).
 - No button walls: one primary CTA per section; segmented controls, tabs, radios, switches or `<select>` for mode/filter/size choices.
