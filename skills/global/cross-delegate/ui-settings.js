@@ -73,6 +73,13 @@ function createGroupCard({ title, subtitle, icon, tone, rows }) {
   return card;
 }
 
+function maskHomePath(p) {
+  return String(p || "~/.agents/cross-delegate.json")
+    .replace(/\\/g, "/")
+    .replace(/^[A-Za-z]:\/Users\/[^/]+(?=\/|$)/i, "~")
+    .replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
+}
+
 export function renderGlobalSettings(container, { state, catalog, configPath, onMutate }) {
   container.innerHTML = "";
   const q = state.quota || (state.quota = {});
@@ -247,7 +254,7 @@ export function renderGlobalSettings(container, { state, catalog, configPath, on
 
   const foot = document.createElement("div");
   foot.className = "settings-foot";
-  foot.innerHTML = `<span>Synced to <code>${escHtml(configPath || "~/.agents/cross-delegate.json")}</code>, <code>~/.plan-keeper.env</code> &amp; <code>~/.local-model/</code></span>`;
+  foot.innerHTML = `<span>Synced to <code>${escHtml(maskHomePath(configPath))}</code>, <code>~/.plan-keeper.env</code> &amp; <code>~/.local-model/</code></span>`;
 
   container.append(grid, foot);
 }

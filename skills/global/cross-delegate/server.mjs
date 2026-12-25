@@ -18,6 +18,21 @@ import { getQuotaSnapshot } from "./quota.mjs";
 import { getStats } from "./stats.mjs";
 import { ensureLanTls } from "./tls.mjs";
 
+function displayPath(p) {
+  const home = os.homedir();
+  if (!p || !home) return p;
+  const norm = (s) => s.replace(/\\/g, "/").replace(/\/+$/, "");
+  const np = norm(p);
+  const nh = norm(home);
+  const match = process.platform === "win32"
+    ? np.toLowerCase().startsWith(nh.toLowerCase())
+    : np.startsWith(nh);
+  if (match && (np.length === nh.length || np[nh.length] === "/")) {
+    return "~" + np.slice(nh.length);
+  }
+  return p;
+}
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STATIC_ASSETS = {
   "/": { file: "ui.html", type: "text/html; charset=utf-8" },
@@ -221,7 +236,7 @@ async function handle(req, res) {
   if (req.method === "GET" && url.pathname === "/api/config") {
     const [catalog, quota] = await Promise.all([discoverCatalog(), getQuotaSnapshot()]);
     const { config, configError, revision } = loadConfigWithMeta();
-    sendJson(res, 200, { ok: true, configPath: CONFIG_PATH, catalog, quota, config, configError, revision });
+    sendJson(res, 200, { ok: true, configPath: displayPath(CONFIG_PATH), catalog, quota, config, configError, revision });
     return;
   }
 
