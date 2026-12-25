@@ -44,7 +44,7 @@ Every move starts on a spoken word, so voice, motion and music stay together. Yo
 | `shot`, `from: [x, y]` | Opens the next screen from that point. Same size as the first shot |
 | `clip`, `from_s`, `dur`, `speed` | The same, with a recording |
 | `lift: [x, y, w, h]`, `to: [x, y]` | That part of the real screen lifts toward the viewer. Box edges must follow a card's edges |
-| `drop: [x, y, w, h]`, `cover` | That part flies in and lands on the word. `cover` is the colour behind it |
+| `drop: [x, y, w, h]`, `cover`, `coverDark` | That part flies in and lands on the word. `cover` is the colour behind it (`{theme}` expands; `coverDark` overrides it in dark mode) |
 | `cam: {x, y, z, tilt}` | Camera goes to that point. `{}` goes back. A push hides the text, so say something new after it |
 
 `pair` on a phone screen shows two devices working together: `{device, shot, at, after, afterAt, from}`. The second device slides out on `at` and changes to `after` on `afterAt`.
