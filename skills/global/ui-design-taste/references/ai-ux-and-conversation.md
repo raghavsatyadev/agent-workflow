@@ -18,8 +18,8 @@ Source: Google Design Library articles (design.google/library, crawled 2026-12-0
 - The newer the AI behaviour, the more familiar the surrounding UI. Teach in context with examples, not tours. Present AI as a modest helper; split complex tools into simple parts. Visual metaphors tied to the familiar; no robot or glowing-brain clichés.
 
 ## 4. Visual language
-- Sparkle icon only with a feature glyph or text label. One AI metaphor product-wide; gradient/glow/sparkle only where they help.
-- Distinct listening / thinking / responding visuals; organic thinking motion; directional gradients flow toward the result.
+- Sparkle icon only with a feature glyph or text label. One AI metaphor product-wide; gradient/glow/sparkle only where they help — always derived from the app's own hue-shifted domain seed, never Google's 4-colour RGBY rainbow.
+- **Bioluminescent "soul" & edge-lit cadence:** strip back surrounding container chrome so luminance carries presence; follow 4 beats: *idle* (calm, receded) -> *listening/engaged* (soft bottom/edge-lit radial bloom + `1px` specular rim on dark, gentle receding horizon wash on light) -> *thinking/generating* (organic breathing silhouette or directional hue-shifted sweep flowing toward the result) -> *ready* (brief luminous confirmation, then recede so content stays king).
 - Generated layouts look edited (editorial hierarchy, art-directed stylised imagery); spec what must *not* be generated; stress-test with long, messy real model output. AI likenesses stylised, several styles, customisable.
 
 ## 5. Fairness & data
