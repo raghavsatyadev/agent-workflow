@@ -1,0 +1,63 @@
+# Voice-led films
+
+One shape changes into every object (search bar, tab, logo, phone, monitor, full-colour page) and never cuts.
+Every move starts on a spoken word, so voice, motion and music stay together. You write JSON, no animation code.
+
+## Steps
+
+1. Write 60 to 75 words: the problem, the app's name, two or three real features, one trust line, name again with "Free, and open source." Short sentences. Every claim must be true in the current build.
+2. Make the voice once, with word timings. ElevenLabs returns `words` with `start` and `end`. Put `voice.mp3` and `words.json` (`[["Looking", 0.33, 0.4], ...]`) next to `film.json`. Every take costs credits: never repeat one because of a timing problem, change the JSON.
+3. Fill `film.json`. Look at each screenshot first and measure `tap`, `lift` and `drop` boxes on it.
+4. `python scripts/voice_film.py film.json --out DIR --check` writes a sheet of 24 frames per theme in seconds. Look at it. Use `--at 12.1,12.4,12.7` for single moments.
+5. `python scripts/voice_film.py film.json --out DIR` renders light and dark with sound (about 1 minute each). Render one film at a time.
+
+## film.json
+
+```json
+{ "name": "App", "logo": "logo.png", "accent": "#0854ed", "accentDark": "#3d74ff", "file": "voice-film", "beats": [
+  { "type": "pill", "text": "android jobs", "button": "Search" },
+  { "type": "wall", "say": ["A lot", "*of tabs.*"], "items": [{ "img": "a.png", "label": "Site A" }] },
+  { "type": "logo", "say": ["App", "watches your saved searches"] },
+  { "type": "screen", "device": "phone", "side": "right", "shot": "jobs-{theme}.jpg", "say": "*One* list", "steps": [
+    { "at": "open", "tap": [0.4, 0.3], "shot": "detail-{theme}.jpg", "from": [0.4, 0.3] },
+    { "say": "What fits", "lift": [0.05, 0.4, 0.9, 0.12], "to": [0.5, 0.5] } ] },
+  { "type": "statement", "icon": "lock", "snapAt": "phone", "say": ["Your data stays", "on your phone"] },
+  { "type": "end", "say": ["App", "Free and open source", "~github.com/owner/app"] } ] }
+```
+
+**Time.** `at` is a spoken word: `"sync"`, `"one#2"` (second use), `"sync-0.2"` (0.2 s earlier). Without `at`, a beat or step starts on its first shown word.
+
+**`say`** is text on screen, one string or one per line. Each word appears when the voice says it, in spoken order. `*word*` uses the accent colour, `13=thirteen` shows 13 when "thirteen" is said, `~word` is shown but not spoken. Skip words freely, but keep the order.
+
+| Beat | What it does |
+| --- | --- |
+| `pill` | Search bar or command with a button (`text`, `button`). Good first beat; the film loops back to it |
+| `wall` | The problem: a wall of tiles (`items`, best with 6 or more different ones) that collapses into the next beat |
+| `logo`, `ring` | App icon; `ring` adds `items` (icons or short labels) around it, one by one between the words `from` and `until` |
+| `screen` | A real screenshot in a `device`: `phone`, `desktop`, `tv`, `watch` or `window`. `side`: `left`, `right` (text beside it) or `top` (text above). `scale` optional. `count: {to, at, end}` runs a big number between two words |
+| `statement` | The shape fills the frame with the accent colour. `icon: "lock"` closes on `snapAt` |
+| `end` | Icon, name, second line, link |
+
+| Step inside a `screen` | What it does |
+| --- | --- |
+| `tap: [x, y]` | Finger or cursor presses there |
+| `shot`, `from: [x, y]` | Opens the next screen from that point. Same size as the first shot |
+| `clip`, `from_s`, `dur`, `speed` | The same, with a recording |
+| `lift: [x, y, w, h]`, `to: [x, y]` | That part of the real screen lifts toward the viewer. Box edges must follow a card's edges |
+| `drop: [x, y, w, h]`, `cover` | That part flies in and lands on the word. `cover` is the colour behind it |
+| `cam: {x, y, z, tilt}` | Camera goes to that point. `{}` goes back. A push hides the text, so say something new after it |
+
+`pair` on a phone screen shows two devices working together: `{device, shot, at, after, afterAt, from}`. The second device slides out on `at` and changes to `after` on `afterAt`.
+
+All positions are 0 to 1 of the screenshot. `accent` needs white text to stay readable on it, else set `onAccent`.
+
+## Music
+
+`~/.agents/film-music/music.json` names one track and its sections (`intro`, `full`, `calm`, in seconds, on the beat). The drop lands on the film's main word: the counter, or `"drop": "word"` in `film.json`. No folder means voice and effects only. Do not commit the track. Credits go into the file's metadata.
+
+## Check before you call it done
+
+- Every word on screen appears when it is spoken, and no text covers another text or the device.
+- Lift boxes cut no letters. The tap sits on the control that opens the next screen.
+- At least one tap, one lift or drop, and one change of device or camera. No beat longer than 5 seconds without a move.
+- It still makes sense muted, and the claims match the current build.

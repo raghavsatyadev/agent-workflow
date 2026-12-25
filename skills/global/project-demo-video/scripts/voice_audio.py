@@ -1,0 +1,132 @@
+"""Sound for a voice-led film: the voice on top, music whose sections change on spoken words, small effects on every move.
+
+Music is optional: a folder with music.json {"file", "bpm", "intro": [a, b], "full": [a, b], "calm": [a, b]} (seconds, on the beat).
+Default folder ~/.agents/film-music; film.json "music" names another folder, false turns it off.
+"""
+import json, subprocess
+from pathlib import Path
+
+import numpy as np
+
+R, LEAD = 48000, 0.6
+tt = lambda d: np.arange(int(d * R)) / R
+
+
+def read(path, ch):
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ar", str(R), "-ac", str(ch), "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    return np.frombuffer(raw, np.float32).astype(float).reshape(-1, ch)
+
+
+def band(x, a, b):
+    X, f = np.fft.rfft(x, axis=0), np.fft.rfftfreq(len(x), 1 / R)
+    g = np.exp(-((np.log(np.maximum(f, 1) / np.sqrt(a * b)) / np.log(b / a) * 1.6) ** 2))
+    return np.fft.irfft(X * (g if x.ndim == 1 else g[:, None]), len(x), axis=0)
+
+
+def music(folder, n, c):
+    """Lay out intro, build, full, calm and end so that each starts on its word and the drop lands on the main one."""
+    m = json.loads((folder / "music.json").read_text(encoding="utf-8"))
+    src, out = read(folder / m["file"], 2), np.zeros((n, 2))
+    bar = 240 / m["bpm"]
+    low = src - 0
+    X, f = np.fft.rfft(low, axis=0), np.fft.rfftfreq(len(low), 1 / R)
+    thin = np.fft.irfft(X / np.sqrt(1 + (260 / np.maximum(f, 1)) ** 6)[:, None], len(low), axis=0)
+
+    def lay(a, b, sec, end_on=None, s=src, gain=1.0, fin=0.03, fout=0.12):
+        """Fill film time a..b with a looped section; end_on aligns the section's end with that time."""
+        s0, s1 = m[sec]
+        ln = s1 - s0
+        i, j = max(0, int(a * R)), min(n, int((b + fout) * R))
+        if j <= i:
+            return
+        t = np.arange(i, j) / R
+        pos = (t - end_on) % ln if end_on is not None else (t - a) % ln
+        g = gain * np.clip((t - a) / fin, 0, 1) * np.clip((b + fout - t) / fout, 0, 1)
+        out[i:j] += s[np.minimum(((s0 + pos) * R).astype(int), len(s) - 1)] * g[:, None]
+
+    main, calm, end = c["main"], c["calm"], c["end"]
+    early = main > calm - 4                             # No room for a drop: stay calm all the way.
+    if early:
+        lay(0, end, "intro", gain=1.5, fin=0.3)
+    else:
+        lay(0, main, "intro", end_on=main, gain=1.6, fin=0.3, fout=0.05)
+        lay(max(0.5, main - 2 * bar), main - bar / 8, "full", end_on=main, s=thin, gain=0.45, fin=bar, fout=0.03)
+        lay(main, calm - 0.12, "full", fin=0.003)
+        lay(calm - 0.05, end, "calm", gain=1.7, fin=0.05)
+    lay(end, n / R, "calm", gain=1.7, fin=0.01)
+    return out
+
+
+def mix(base, film, words, info, wav):
+    c, T = info["CUES"], info["TOTAL"]
+    n, rng = int(T * R), np.random.default_rng(7)
+    fx, wet = np.zeros((n, 2)), np.zeros((n, 2))
+
+    def add(t, s, g=1, p=0, send=0):
+        i = int(t * R)
+        s = s[max(0, -i):]
+        i = max(0, i)
+        s = s[:max(0, n - i)]
+        st = np.stack([s * g * np.cos((p + 1) * np.pi / 4), s * g * np.sin((p + 1) * np.pi / 4)], 1) * 1.41
+        fx[i:i + len(s)] += st
+        wet[i:i + len(s)] += st * send
+
+    def pluck(note, d=0.8):
+        t, f = tt(d), 440 * 2 ** ((note - 69) / 12)
+        return np.sin(2 * np.pi * f * t + 1.6 * np.exp(-t * 9) * np.sin(4 * np.pi * f * t)) * np.exp(-t * 4.2) * np.minimum(1, t / 0.004)
+
+    for t in c["whoosh"]:
+        s = tt(0.62)
+        x, k = rng.normal(size=len(s)), s / 0.62
+        add(t - 0.18, (band(x, 250, 900) * (1 - k) + band(x, 900, 3600) * k * 1.1) * np.exp(-(((s - 0.34) / 0.124) ** 2)), 0.5, rng.uniform(-0.3, 0.3), 0.25)
+    for t in c["click"]:
+        for dt, f in ((0, 2300), (0.075, 3000)):
+            s = tt(0.025)
+            add(t + dt, np.sin(2 * np.pi * f * s) * np.exp(-s * 330) + 0.5 * rng.normal(size=len(s)) * np.exp(-s * 500), 0.33, 0.2, 0.1)
+    for i, t in enumerate(c["pop"]):
+        s = tt(0.13)
+        add(t, np.sin(2 * np.pi * ((520 + 38 * (i % 13)) * s + 1040 * s * s)) * np.exp(-s * 34) * np.minimum(1, s / 0.003), 0.17, np.sin(i * 1.9) * 0.6, 0.35)
+    for a, d in zip(c["tick"][::2], c["tick"][1::2]):
+        for k in np.linspace(0, 1, 26):
+            s = tt(0.02)
+            add(a + d * k, np.sin(2 * np.pi * (1500 + 900 * k) * s) * np.exp(-s * 260), 0.1, 0.3 - 0.6 * k, 0.15)
+    for t in c["land"]:
+        s = tt(0.16)
+        add(t, np.sin(2 * np.pi * (95 * s + 1.1 * (1 - np.exp(-s * 50)))) * np.exp(-s * 30) + 0.15 * rng.normal(size=len(s)) * np.exp(-s * 160), 0.34, 0.1, 0.12)
+    for t in c["lock"]:
+        s = tt(0.22)
+        add(t, (np.sin(2 * np.pi * 1720 * s) * 0.4 + np.sin(2 * np.pi * 2610 * s) * 0.25) * np.exp(-s * 42) + np.sin(2 * np.pi * 150 * s) * np.exp(-s * 36), 0.42, 0, 0.3)
+    for t in c["hit"]:
+        s = tt(0.8)
+        add(t, np.sin(2 * np.pi * (44 * s + 2.2 * (1 - np.exp(-s * 26)))) * np.exp(-s * 5.5) * np.minimum(1, s / 0.004), 0.5 if t == c["main"] else 0.3, 0, 0.25)
+    for a, b in zip(c["sync"][::2], c["sync"][1::2]):
+        add(a, pluck(81), 0.2, 0.5, 0.5)
+        add(b, pluck(86), 0.2, -0.5, 0.5)
+        add(b + 0.05, pluck(93), 0.2, -0.5, 0.5)
+    s = tt(1.0)
+    add(c["main"] - 1, band(rng.normal(size=len(s)), 1200, 6000) * s**2.4, 0.35, 0, 0.3)
+    ir = tt(1.7)
+    m = 2 ** int(np.ceil(np.log2(n + len(ir))))
+    imp = [band(rng.normal(size=len(ir)), 200, 6000) * np.exp(-ir * 3.6) for _ in (0, 1)]
+    fx += np.stack([np.fft.irfft(np.fft.rfft(wet[:, k], m) * np.fft.rfft(imp[k], m), m)[:n] for k in (0, 1)], 1) * 0.014
+
+    v = read(Path(base) / film.get("voice", "voice.mp3"), 1)[:, 0]
+    v = v / np.abs(v).max()
+    vo = np.zeros(n)
+    i = int(LEAD * R)
+    vo[i:i + len(v)] = v[:n - i]
+    w = np.hanning(int(0.18 * R))
+    size = 2 ** int(np.ceil(np.log2(n + len(w))))
+    env = np.fft.irfft(np.fft.rfft(np.abs(vo), size) * np.fft.rfft(w / w.sum(), size), size)[len(w) // 2:len(w) // 2 + n]
+    on, duck = env > 0.05, 1 - 0.5 * np.clip(env / 0.09, 0, 1)
+    db = lambda x: 20 * np.log10(np.sqrt((x[on] ** 2).mean()) + 1e-9)
+    folder = film.get("music", "~/.agents/film-music")
+    folder = Path(base, Path(folder).expanduser()) if folder else None
+    bed = np.zeros((n, 2))
+    if folder and (folder / "music.json").is_file():
+        bed = music(folder, n, c) * duck[:, None] * (np.clip((T - np.arange(n) / R) / 1.3, 0, 1) ** 1.3)[:, None]
+        bed *= 10 ** ((db(vo * 0.85) - 12.5 - db(bed)) / 20)       # Music sits 12.5 dB under the voice.
+    out = bed + fx * 0.55 * (1 - 0.3 * (1 - duck) / 0.5)[:, None] + vo[:, None] * 0.85
+    raw = (out * 0.5).astype(np.float32).tobytes()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(R), "-ac", "2", "-i", "-", "-af", "loudnorm=I=-15:TP=-1.5:LRA=9", "-ar", str(R), str(wav)], input=raw, check=True)
+    return f"voice {db(vo * 0.85):.1f} dB, music {db(bed):.1f} dB under it" if bed.any() else "no music file, voice and effects only"

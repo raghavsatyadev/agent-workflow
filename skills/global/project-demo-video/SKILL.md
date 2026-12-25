@@ -1,9 +1,11 @@
 ---
 name: project-demo-video
-description: Make a smooth, futuristic 60 fps product demo film (light + dark) from screenshots or screen recordings with one short JSON file. Use for project demos, launch videos, README or portfolio films.
+description: Make a smooth, futuristic 60 fps product demo film (light + dark) from screenshots or recordings with one short JSON file, silent or led by a voiceover with every move on a spoken word. Use for project demos, launch videos, README or portfolio films.
 ---
 
 # Project demo video
+
+**Two kinds.** With a voiceover (preferred for launch and portfolio films): read [references/voice-film.md](references/voice-film.md) and use `scripts/voice_film.py`. Silent and short: the rest of this page.
 
 One template, one JSON per project. Do not write animation code per film.
 
