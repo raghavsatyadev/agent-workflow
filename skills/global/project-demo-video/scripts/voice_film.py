@@ -88,17 +88,19 @@ def run(a, theme):
             ff("-framerate", 1, "-i", frames / "%05d.jpg", "-vf", f"tile=4x{-(-len(times) // 4)}:padding=6", "-frames:v", 1, out)
             return print(f"{theme}: {total:.1f}s, {out}, frames at " + " ".join(f"{t:.1f}" for t in times))
         n = round(total * 60) * a.blur
-        times = [(i, max(0, (i // a.blur + ((i % a.blur) - (a.blur - 1) / 2) / a.blur * 0.8) / 60)) for i in range(n)]
+        times = [(i, max(0, (i // a.blur + ((i % a.blur) - (a.blur - 1) / 2) / a.blur * 0.5) / 60)) for i in range(n)]
         size = -(-n // a.workers)
         with ProcessPoolExecutor(a.workers) as ex:
             list(ex.map(shoot, [(job, times[k:k + size], str(frames), a.scale) for k in range(0, n, size)]))
         tm = f"tmix=frames={a.blur},select='eq(mod(n\\,{a.blur})\\,{a.blur - 1})',setpts=N/(60*TB)," if a.blur > 1 else ""
         silent, wav, out = Path(work) / "v.mp4", Path(work) / "a.wav", a.out / f"{name}-{theme}.mp4"
-        ff("-framerate", 60 * a.blur, "-i", frames / "%05d.jpg", "-vf", tm + "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-r", 60, "-c:v", "libx264", "-preset", "slow", "-crf", a.crf,
-           "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", silent)
+        full, bt709 = a.out / f"{name}-{theme}-full.mp4", ("-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709")
+        ff("-framerate", 60 * a.blur, "-i", frames / "%05d.jpg", "-vf", tm + "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-r", 60, "-c:v", "libx264", "-preset", "slow", "-crf", 17, *bt709, silent)
         note = mix(base, film, words, info, wav)
         credit = film.get("credit", "Voice: ElevenLabs (elevenlabs.io). Music: Google Flow Music.")
-        ff("-i", silent, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-metadata", f"comment={credit}", "-movflags", "+faststart", out)
+        sound = ("-c:a", "aac", "-b:a", "256k", "-metadata", f"comment={credit}", "-movflags", "+faststart")
+        ff("-i", silent, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy", *sound, full)
+        ff("-i", silent, "-i", wav, "-map", "0:v", "-map", "1:a", "-vf", f"scale={a.width}:-2:flags=lanczos,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", a.crf, *bt709, *sound, out)
         ff("-ss", film.get("poster", info["CUES"]["main"] + 1), "-i", out, "-frames:v", 1, "-q:v", 3, a.out / f"{name}-{theme}-poster.jpg")
         print(f"{theme}: {out} {total:.1f}s {out.stat().st_size // 1024} KB, {note}")
     finally:
@@ -113,9 +115,10 @@ if __name__ == "__main__":
     p.add_argument("--check", action="store_true")
     p.add_argument("--at", help="with --check: comma separated film seconds")
     p.add_argument("--blur", type=int, default=3)
-    p.add_argument("--scale", type=float, default=1)
-    p.add_argument("--crf", type=int, default=24)
-    p.add_argument("--workers", type=int, default=min(6, os.cpu_count() or 2))
+    p.add_argument("--scale", type=float, default=2, help="2 renders the full film at 2560x1600")
+    p.add_argument("--crf", type=int, default=20, help="quality of the web copy, lower is sharper")
+    p.add_argument("--width", type=int, default=1920, help="width of the web copy")
+    p.add_argument("--workers", type=int, default=min(10, os.cpu_count() or 2))
     a = p.parse_args()
     a.out = a.out.resolve()
     a.out.mkdir(parents=True, exist_ok=True)

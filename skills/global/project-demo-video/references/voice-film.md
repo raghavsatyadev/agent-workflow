@@ -9,7 +9,7 @@ Every move starts on a spoken word, so voice, motion and music stay together. Yo
 2. Make the voice once, with word timings. ElevenLabs returns `words` with `start` and `end`. Put `voice.mp3` and `words.json` (`[["Looking", 0.33, 0.4], ...]`) next to `film.json`. Every take costs credits: never repeat one because of a timing problem, change the JSON.
 3. Fill `film.json`. Look at each screenshot first and measure `tap`, `lift` and `drop` boxes on it.
 4. `python scripts/voice_film.py film.json --out DIR --check` writes a sheet of 24 frames per theme in seconds. Look at it. Use `--at 12.1,12.4,12.7` for single moments.
-5. `python scripts/voice_film.py film.json --out DIR` renders light and dark with sound (about 1 minute each). Render one film at a time.
+5. `python scripts/voice_film.py film.json --out DIR` renders light and dark with sound: `<file>-<theme>.mp4` at 1920x1200 for a website and `<file>-<theme>-full.mp4` at 2560x1600 to keep or share. Never publish at 1280x800: it looks blurry on phones and large screens. Render one film at a time.
 
 ## film.json
 
