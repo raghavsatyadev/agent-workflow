@@ -6,7 +6,7 @@
 # - Never uninstalls (`install -r -t -d` only); fresh installs after an uninstall require manual approval.
 # - Detects MIUI's `AdbInstallActivity` via `dumpsys window` so it works even while AndroidWorld or
 #   Maestro holds the single `UiAutomation` connection (where `uiautomator dump` would fail/kill it).
-# - Taps the left button ("Install", ~28.8% width, ~91.2% height; 113x796 dp on 393x873 dp MIUI) and
+# - Taps the left button ("Install", ~28.8% width, ~87.5% height; 113x764 dp on 393x873 dp MIUI) and
 #   NEVER ticks "Remember my choice".
 # - Stops immediately on the first failure: MIUI locks out USB installs after repeated failed tries.
 set -u
@@ -42,10 +42,10 @@ if [ -z "$w_px" ] || [ "$w_px" = "$size_raw" ]; then
   density=$(adb -s "$serial" shell wm density 2>/dev/null | awk '{print $NF}' | tr -d '\r' | tail -n 1)
   density="${density:-440}"
   tap_x=$((113 * density / 160))
-  tap_y=$((796 * density / 160))
+  tap_y=$((764 * density / 160))
 else
   tap_x=$((w_px * 113 / 393))
-  tap_y=$((h_px * 796 / 873))
+  tap_y=$((h_px * 764 / 873))
 fi
 
 tap_prompt_if_focused() {
