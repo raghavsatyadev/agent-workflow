@@ -43,7 +43,7 @@ def open_film(pw, job, scale):
 
     def serve(route):
         u = unquote(route.request.url.split("?")[0][len(HOST):])
-        p = Path(u[4:]) if u.startswith("abs/") else Path(base) / u[6:] if u.startswith("media/") else KIT / u
+        p = Path(u[4:]) if u.startswith("abs/") else Path(base) / u[6:].replace("__up/", "../") if u.startswith("media/") else KIT / u
         if not p.is_file():
             return route.fulfill(status=404)
         route.fulfill(body=p.read_bytes(), content_type=mimetypes.guess_type(p.name)[0] or "application/octet-stream")

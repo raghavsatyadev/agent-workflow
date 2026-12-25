@@ -49,7 +49,7 @@ Every move starts on a spoken word, so voice, motion and music stay together. Yo
 
 `pair` on a phone screen shows two devices working together: `{device, shot, at, after, afterAt, from}`. The second device slides out on `at` and changes to `after` on `afterAt`.
 
-All positions are 0 to 1 of the screenshot. `accent` needs white text to stay readable on it, else set `onAccent`.
+All positions are 0 to 1 of the screenshot. `accent` needs white text to stay readable on it, else set `onAccent` (and `onAccentDark`). Image paths are relative to `film.json`; `../` works.
 
 ## Music
 
