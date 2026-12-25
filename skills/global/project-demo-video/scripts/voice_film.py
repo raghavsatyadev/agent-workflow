@@ -14,32 +14,68 @@ from render import HOST, KIT, ff
 from voice_audio import mix
 
 
+def clip_uses(node):
+    """Every dict with a "clip" key, at any depth: beats, steps, layers, split sides, cards, compare and so on."""
+    if isinstance(node, dict):
+        if "clip" in node:
+            yield node
+        for v in node.values():
+            yield from clip_uses(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from clip_uses(v)
+
+
 def load(path, theme, work):
-    """Read the film and its words, and cut recordings into frames."""
+    """Read the film and its words, and cut recordings into frames.
+
+    Each use gets its own cut: s["clipKey"] is the name, start, length, speed and crop (and ramp), so two uses of one file
+    with different starts never share frames. "crop" [x, y, w, h] (0 to 1) cuts black bars; "ramp" [[film s, rate], ...]
+    sets the speed by film time and is cut at 60 fps in source time.
+    """
     base = Path(path).resolve().parent
     film = json.loads(Path(path).read_text(encoding="utf-8"))
     words = json.loads((base / film.get("words", "words.json")).read_text(encoding="utf-8"))
     words = [[w["text"], w["start"], w["end"]] if isinstance(w, dict) else w for w in words]
     clips = {}
-    for beat in film["beats"]:
-        for s in [beat, *beat.get("steps", [])]:
-            if "clip" not in s or s["clip"].replace("{theme}", theme) in clips:
-                continue
-            name = s["clip"].replace("{theme}", theme)
-            d = Path(work) / f"clip{len(clips)}"
-            d.mkdir()
-            ff("-ss", s.get("from_s", 0), "-i", base / name, "-t", s.get("dur", 6), "-vf", f"setpts=PTS/{s.get('speed', 1)},fps=30,scale='min(iw,1400)':-2", "-q:v", 2, d / "%04d.jpg")
-            n = len(list(d.glob("*.jpg")))
-            if not n:
-                sys.exit(f"no frames in {name}")
-            clips[name] = {"dir": "abs/" + str(d).replace("\\", "/"), "n": n, "fps": 30}
+    for s in clip_uses(film):
+        name = s["clip"].replace("{theme}", theme)
+        dur, speed, crop, ramp = s.get("dur", 6), s.get("speed", 1), s.get("crop"), s.get("ramp")
+        key = "|".join(map(str, [name, s.get("from_s", 0), dur, speed, crop]))
+        if ramp:
+            key += "|ramp|" + json.dumps(ramp)
+        s["clipKey"] = key
+        if key in clips:
+            continue
+        if dur > 6:
+            print(f"warning: {name} clip is {dur} s of source; keep clips under 6 s", file=sys.stderr)
+        d = Path(work) / f"clip{len(clips)}"
+        d.mkdir()
+        vf = []
+        if crop:
+            x, y, w, h = crop
+            vf.append(f"crop=iw*{w}:ih*{h}:iw*{x}:ih*{y}")
+        fps = 60 if ramp else 30
+        if not ramp:
+            vf.append(f"setpts=PTS/{speed}")
+        vf += [f"fps={fps}", f"scale='min(iw,{840 if crop else 1400})':-2"]
+        ff("-ss", s.get("from_s", 0), "-i", base / name, "-t", dur, "-vf", ",".join(vf), "-q:v", 2, d / "%04d.jpg")
+        n = len(list(d.glob("*.jpg")))
+        if not n:
+            sys.exit(f"no frames in {name}")
+        clips[key] = {"dir": "abs/" + str(d).replace("\\", "/"), "n": n, "fps": fps, "ramp": ramp}
     return base, film, words, clips
+
+
+ERRORS = []  # JS errors seen while rendering in this process; --check fails if any.
 
 
 def open_film(pw, job, scale):
     base, film, words, clips, theme = job
     b = pw.chromium.launch(channel="chrome", headless=True)
     page = b.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=scale)
+    page.on("pageerror", lambda e: ERRORS.append(f"page error: {e}"))
+    page.on("console", lambda m: ERRORS.append(f"console {m.type}: {m.text}") if m.type in ("error", "warning") and "favicon" not in m.text else None)
 
     def serve(route):
         u = unquote(route.request.url.split("?")[0][len(HOST):])
@@ -84,9 +120,11 @@ def run(a, theme):
             n = 24
             times = [float(x) for x in a.at.split(",")] if a.at else [0.8 + k * (total - 1.2) / (n - 1) for k in range(n)]
             shoot((job, list(enumerate(times)), str(frames), 0.5))
+            if ERRORS:
+                sys.exit(f"{theme}: {len(ERRORS)} browser error(s):\n" + "\n".join(ERRORS[:20]))
             out = a.out / f"{name}-{theme}-sheet.jpg"
             ff("-framerate", 1, "-i", frames / "%05d.jpg", "-vf", f"tile=4x{-(-len(times) // 4)}:padding=6", "-frames:v", 1, out)
-            return print(f"{theme}: {total:.1f}s, {out}, frames at " + " ".join(f"{t:.1f}" for t in times))
+            return print(f"{theme}: {total:.1f}s, 0 console errors, {out}, frames at " + " ".join(f"{t:.1f}" for t in times))
         n = round(total * 60) * a.blur
         times = [(i, max(0, (i // a.blur + ((i % a.blur) - (a.blur - 1) / 2) / a.blur * 0.5) / 60)) for i in range(n)]
         size = -(-n // a.workers)

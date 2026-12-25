@@ -75,11 +75,22 @@ def mix(base, film, words, info, wav):
         t, f = tt(d), 440 * 2 ** ((note - 69) / 12)
         return np.sin(2 * np.pi * f * t + 1.6 * np.exp(-t * 9) * np.sin(4 * np.pi * f * t)) * np.exp(-t * 4.2) * np.minimum(1, t / 0.004)
 
+    sfx = film.get("style", {}).get("sfx", {})                 # Optional overrides; a missing key keeps the old sound.
     for t in c["whoosh"]:
+        if "move" in sfx:                                      # [low Hz, high Hz, seconds] of noise
+            lo, hi, sec = sfx["move"]
+            s = tt(sec)
+            add(t - 0.18, band(rng.normal(size=len(s)), lo, hi) * np.exp(-(((s - sec * 0.55) / (sec * 0.2)) ** 2)), 0.5, rng.uniform(-0.3, 0.3), 0.25)
+            continue
         s = tt(0.62)
         x, k = rng.normal(size=len(s)), s / 0.62
         add(t - 0.18, (band(x, 250, 900) * (1 - k) + band(x, 900, 3600) * k * 1.1) * np.exp(-(((s - 0.34) / 0.124) ** 2)), 0.5, rng.uniform(-0.3, 0.3), 0.25)
     for t in c["click"]:
+        if "tap" in sfx:                                       # [Hz, decay]
+            hz, dec = sfx["tap"]
+            s = tt(0.05)
+            add(t, np.sin(2 * np.pi * hz * s) * np.exp(-s * dec), 0.33, 0.2, 0.1)
+            continue
         for dt, f in ((0, 2300), (0.075, 3000)):
             s = tt(0.025)
             add(t + dt, np.sin(2 * np.pi * f * s) * np.exp(-s * 330) + 0.5 * rng.normal(size=len(s)) * np.exp(-s * 500), 0.33, 0.2, 0.1)
@@ -92,6 +103,10 @@ def mix(base, film, words, info, wav):
             add(a + d * k, np.sin(2 * np.pi * (1500 + 900 * k) * s) * np.exp(-s * 260), 0.1, 0.3 - 0.6 * k, 0.15)
     for t in c["land"]:
         s = tt(0.16)
+        if "land" in sfx:                                      # [Hz, decay]
+            hz, dec = sfx["land"]
+            add(t, np.sin(2 * np.pi * hz * s) * np.exp(-s * dec), 0.34, 0.1, 0.12)
+            continue
         add(t, np.sin(2 * np.pi * (95 * s + 1.1 * (1 - np.exp(-s * 50)))) * np.exp(-s * 30) + 0.15 * rng.normal(size=len(s)) * np.exp(-s * 160), 0.34, 0.1, 0.12)
     for t in c["lock"]:
         s = tt(0.22)
