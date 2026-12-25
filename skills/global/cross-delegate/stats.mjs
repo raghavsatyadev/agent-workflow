@@ -26,6 +26,14 @@ const COST_PER_M = {
 
 const BASELINE_COST_PER_M = 18.0; // Frontier hard baseline (e.g. Opus)
 const DEFAULT_TOKENS_BY_TIER = { trivial: 15000, easy: 45000, medium: 120000, hard: 250000 };
+const TIER_NAMES = new Set(Object.keys(DEFAULT_TOKENS_BY_TIER));
+
+function formatModelLabel(provider, model, tier) {
+  const m = String(model || "").trim();
+  if (!m) return `${provider} (${tier || "unknown"} tier)`;
+  if (TIER_NAMES.has(m.toLowerCase())) return `${provider} (${m.toLowerCase()} tier)`;
+  return m;
+}
 
 function modelCostPerM(provider, model) {
   if (provider === "ollama") return 0;
@@ -34,14 +42,15 @@ function modelCostPerM(provider, model) {
 
 export function logRun({ lead, target, tier = "medium", model = "", tokens = 0 }) {
   const estTokens = Number(tokens) > 0 ? Number(tokens) : (DEFAULT_TOKENS_BY_TIER[tier] || 80000);
-  const actualCost = (estTokens / 1e6) * modelCostPerM(target, model);
+  const safeModel = formatModelLabel(target, model, tier);
+  const actualCost = (estTokens / 1e6) * modelCostPerM(target, safeModel);
   const baselineCost = (estTokens / 1e6) * BASELINE_COST_PER_M;
   const entry = {
     ts: Date.now(),
     lead,
     target,
     tier,
-    model,
+    model: safeModel,
     tokens: estTokens,
     estCostUsd: Number(actualCost.toFixed(4)),
     estSavedUsd: Number(Math.max(0, baselineCost - actualCost).toFixed(4))
@@ -153,8 +162,9 @@ export function getStats(range = "7d") {
     b.savedUsd += r.estSavedUsd || 0;
     b.byProvider[r.target] = (b.byProvider[r.target] || 0) + (r.tokens || 0);
 
-    const mk = `${r.target}:${r.model}`;
-    if (!byModel[mk]) byModel[mk] = { provider: r.target, model: r.model, runs: 0, tokens: 0, costUsd: 0, savedUsd: 0 };
+    const modelLabel = formatModelLabel(r.target, r.model, r.tier);
+    const mk = `${r.target}:${modelLabel}`;
+    if (!byModel[mk]) byModel[mk] = { provider: r.target, model: modelLabel, runs: 0, tokens: 0, costUsd: 0, savedUsd: 0 };
     byModel[mk].runs += 1;
     byModel[mk].tokens += r.tokens || 0;
     byModel[mk].costUsd += r.estCostUsd || 0;
