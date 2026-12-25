@@ -80,36 +80,46 @@ bash install.sh
 Run `node ~/.agent-workflow/server.mjs --open` to configure interactive Plan, Implement, and Review pipelines, quota guardrails, local Ollama models, and savings analytics. The server listens on `127.0.0.1:47831`, so only this computer can reach it. To open it from a phone on your Wi-Fi, add `--lan` and use the printed URL, which carries a session token. Only local network clients are accepted.
 
 <p align="center">
-  <img src="docs/media/demo.gif" width="96%" alt="Agent Workflow Settings Console walkthrough across Pipelines, Settings, and Savings and Limits tabs" />
+  <img src="docs/media/demo.gif" width="92%" alt="Agent Workflow Settings Console walkthrough across Pipelines, Settings, and Savings and Limits tabs" />
 </p>
 
 <p align="center">
   <strong>Pipelines: multi-provider Plan, Implement, and Review routing with per-tier models</strong><br />
-  <img src="docs/screenshots/console-pipelines.png" width="96%" alt="Agent Workflow Pipelines tab showing Antigravity to Claude CLI routing across Plan, Implement, and Review stages" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/console-pipelines-dark.png" />
+    <img src="docs/screenshots/console-pipelines.png" width="92%" alt="Agent Workflow Pipelines tab showing Antigravity to Claude CLI routing across Plan, Implement, and Review stages" />
+  </picture>
 </p>
 
 <p align="center">
   <strong>Settings: workflow guardrails, quota handoff thresholds, and local Ollama decision model</strong><br />
-  <img src="docs/screenshots/console-settings.png" width="96%" alt="Agent Workflow Settings tab showing Workflow and Review toggles, Quota and Health thresholds, and Local Decision Model settings" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/console-settings-dark.png" />
+    <img src="docs/screenshots/console-settings.png" width="92%" alt="Agent Workflow Settings tab showing Workflow and Review toggles, Quota and Health thresholds, and Local Decision Model settings" />
+  </picture>
 </p>
 
 <p align="center">
   <strong>Savings &amp; Limits: 7-day token activity, 5-hour and weekly quota bars, and model breakdown</strong><br />
-  <img src="docs/screenshots/console-analytics.png" width="96%" alt="Agent Workflow Savings and Limits tab showing 7-day token activity, 5-hour and weekly quota bars for Antigravity and Claude CLI, and model breakdown" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/console-analytics-dark.png" />
+    <img src="docs/screenshots/console-analytics.png" width="92%" alt="Agent Workflow Savings and Limits tab showing 7-day token activity, 5-hour and weekly quota bars for Antigravity and Claude CLI, and model breakdown" />
+  </picture>
 </p>
 
 ## Contents
 
 | Folder | What is inside | Where it links |
 | --- | --- | --- |
-| [`skills/`](skills/README.md) | `global/` (`appkit`, `ats`, `build-install`, `circular-theme-reveal`, `computer-control` (cua-driver alias), `cross-delegate`, `gdrive-project-assets`, `headless-emulator`, `local-model`, `material3-expressive`, `project-demo-video`, `readme-craft`, `release-all`, `testbench-e2e`, `ui-design-taste`, `web-review`, `web-visual-qa`) and `android/` (Android and Compose Multiplatform project kit, incl. `material3-expressive-android`) | `global/` links into `~/.agents/skills`, `~/.claude/skills` (Claude Code and T3 Code Claude), `~/.gemini/antigravity-cli/skills` (`agy` CLI), `~/.gemini/config/skills` (Antigravity), `~/.gemini/skills`, and T3 Code Antigravity skill dirs. `android/` links per project via `scripts/link-project.sh --profile android` |
+| [`skills/`](skills/README.md) | 18 `global/` skills (`appkit`, `ats`, `build-install`, `circular-theme-reveal`, `computer-control` (cua-driver alias), `concise-format`, `cross-delegate`, `gdrive-project-assets`, `headless-emulator`, `local-model`, `material3-expressive`, `project-demo-video`, `readme-craft`, `release-all`, `testbench-e2e`, `ui-design-taste`, `web-review`, `web-visual-qa`) and 6 `android/` skills (Android and Compose Multiplatform project kit, incl. `material3-expressive-android`) | `global/` links into `~/.agents/skills`, `~/.claude/skills` (Claude Code and T3 Code Claude), `~/.gemini/antigravity-cli/skills` (`agy` CLI), `~/.gemini/config/skills` (Antigravity), `~/.gemini/skills`, and T3 Code Antigravity skill dirs. `android/` links per project via `scripts/link-project.sh --profile android` |
 | [`rules/`](rules/README.md) | Shared Android and Compose Multiplatform rules (`build-and-format`, `branch-pr-policy`, `android-ui-automation`, `artemis-mobile-testing`, `parallel-agents`, `android-cli-skills`) | Linked per project alongside `skills/android`; non-Android projects get only `branch-pr-policy` and `parallel-agents` |
-| [`plugins/`](plugins/README.md) | Unified [`agent-workflow`](plugins/agent-workflow/) plugin combining Cross-Delegate, Plan-Keeper, local-model hooks, and `SessionStart` service auto-start (`start-services.mjs`) | Claude Code local marketplace `agent-workflow@agent-workflow` (Claude Code and T3 Code Claude) and symlinks in `~/.gemini/config/plugins/agent-workflow` plus T3 Code Antigravity `config/plugins/agent-workflow` |
+| [`plugins/`](plugins/README.md) | Unified [`agent-workflow`](plugins/agent-workflow/) plugin combining Cross-Delegate, Plan-Keeper, local-model hooks, `SessionStart` service auto-start (`start-services.mjs`), `androidworld-guard.mjs`, `response-format-hook.mjs` (`concise-format` enforcement), and 9 slash commands (`/agent-workflow-settings`, `/answer-pending-questions`, `/clean-up-plan`, `/git-clean-gone`, `/git-commit`, `/git-push-master`, `/import-old-plan-docs`, `/quick-review`, `/show-or-update-plan`) | Claude Code local marketplace `agent-workflow@agent-workflow` (Claude Code and T3 Code Claude) and symlinks in `~/.gemini/config/plugins/agent-workflow` plus T3 Code Antigravity `config/plugins/agent-workflow` |
 | [`config/`](config/README.md) | Shared `global-rules.md`, Claude settings, global git ignore | `~/.gemini/GEMINI.md`, `~/.claude/CLAUDE.md`, `~/.claude/settings.json`, git `core.excludesFile` |
-| [`scripts/`](scripts/README.md) | `link-project.sh` (`--profile android|non-android|auto`), `install-worktree-hook.sh`, and installer helpers (`lib.sh`, `shim.sh`) | Used by `install.sh` and per-project linking |
+| [`scripts/`](scripts/README.md) | `link-project.sh` (`--profile android\|non-android\|auto`), `install-worktree-hook.sh`, and installer helpers (`lib.sh`, `shim.sh`) | Used by `install.sh` and per-project linking |
+| [`optional/`](optional/README.md) | Archived optional backup (`flow-mcp`, local MCP server for Google Flow in Chrome) | Not installed or linked by default |
 | [`third-party/`](third-party/README.md) | Third-party code copied as used ([THIRD_PARTY.md](THIRD_PARTY.md)) | Linked into Claude Code |
 
-Each folder has its own short `README.md` indexing every skill, rule, plugin, or script.
+Each folder has its own short `README.md` indexing every skill, rule, plugin, or script. See [`docs/ONBOARDING.md`](docs/ONBOARDING.md) for machine and project setup requirements (JDK, Android SDK, ARTEMIS, and optional local models).
 
 ## Related repositories
 
@@ -137,6 +147,7 @@ Routine subtasks go to local Ollama (`local-model`) or cheaper same-family subag
 - **Add a global skill:** create `skills/global/<name>/SKILL.md` (plus an optional `install.sh`) and run `bash install.sh`.
 - **Link a project:** run `bash scripts/link-project.sh <project-dir> --replace` (profile auto-detected; force it with `--profile android` or `--profile non-android`, or set `PROJECT_PROFILE` in `agent-kit.env`). Android/CMP projects get the full kit, other projects only the shared rules. Project-specific notes belong in `<project>/.agents/rules/project.md`, never in this public repo.
 - **Update the unified plugin (`plugins/agent-workflow`):** Antigravity and T3 Code Antigravity pick up edits immediately. For Claude Code and T3 Code Claude, bump `version` in `plugins/agent-workflow/.claude-plugin/{plugin,marketplace}.json` and re-run `bash install.sh`.
+- **Run static checks:** `.testbench/static.yaml` defines read-only checks for shell syntax (`bash -n`), Node syntax (`node --check`), JSON validity, `SKILL.md` frontmatter (`.testbench/checks/skill_frontmatter.py`), `link-project.sh --help`, and `local-model` Node tests.
 
 ## Support
 

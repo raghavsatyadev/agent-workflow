@@ -3,7 +3,7 @@
 Shell tools and hooks that answer with a local model so agents skip long reads. `SKILL.md` is what agents load; this file is for humans.
 
 - **Skill:** `install.sh` symlinks `SKILL.md` into `~/.agents/skills`, `~/.claude/skills` (Claude Code & T3 Code Claude), `~/.gemini/antigravity-cli/skills` (`agy` CLI), `~/.gemini/config/skills` (Antigravity), `~/.gemini/skills`, and T3 Code Antigravity skill dirs.
-- **Hooks:** wired by the unified `plugins/agent-workflow` plugin (`hooks/hooks.json` for Claude Code, root `hooks.json` + `agy-hook.mjs` for Antigravity, same logic and state). `/tool-savings` mod: `plugins/agent-workflow/hooks/register.js`. `install.sh` links the plugin into `~/.gemini/config/plugins/` and `~/.t3/userdata/providers/antigravity/*/config/plugins/`. After changing `SKILL.md`, `hooks/hooks.json` or `hooks/register.js`, bump `version` in both `plugins/agent-workflow/.claude-plugin/` files and re-run `install.sh`.
+- **Hooks:** wired by the unified `plugins/agent-workflow` plugin (`hooks/hooks.json` for Claude Code, root `hooks.json` calling trampoline `scripts/agy-local-model-hook.mjs` -> `agy-hook.mjs` for Antigravity, same logic and state). `/tool-savings` mod: `plugins/agent-workflow/hooks/register.js`. `install.sh` links the plugin into `~/.gemini/config/plugins/` and `~/.t3/userdata/providers/antigravity/*/config/plugins/`. After changing `SKILL.md`, `hooks/hooks.json` or `hooks/register.js`, bump `version` in both `plugins/agent-workflow/.claude-plugin/` files and re-run `install.sh`.
 - **Shims:** `install.sh` writes one-line shims in `~/.local-model/`, so script edits apply at once.
 
 No MCP server: each tool is a shell command printing one short line, zero context until used.
@@ -25,7 +25,7 @@ No MCP server: each tool is a shell command printing one short line, zero contex
 
 | Hook | Claude Code | Antigravity | Model |
 | --- | --- | --- | --- |
-| `lm-on` | `SessionStart` | `SessionStart` (`agy-hook.mjs`) | no |
+| `lm-on` | `SessionStart` | `SessionStart` (`agy-local-model-hook.mjs` -> `agy-hook.mjs`) | no |
 | `lm-off --own` | `SessionEnd` | Ollama `keep_alive` unloads | no |
 | `tool-guard.mjs` (+ `shell-parse.mjs`, `search-steer.mjs`) | `Pre/PostToolUse` | `Pre/PostToolUse` | no |
 | `lm-loop.mjs` | `Pre/PostToolUse`, `PostToolUseFailure` | `Pre/PostToolUse` | yes (edits between failures) |
