@@ -14,8 +14,8 @@ function makePiece(src, crop = [0, 0, 1, 1], w = 300, parent = cam) {
   const e = el('piece', parent);
   e.style.cssText = `position:absolute;left:0;top:0;width:${w * HI}px;height:${h * HI}px;border-radius:${14 * HI}px;` +
     `background-image:url("${url(src)}");background-size:${fw * HI}px ${fh * HI}px;background-position:${-x * fw * HI}px ${-y * fh * HI}px;` +
-    `transform-origin:0 0;transform:scale(${1 / HI})`;
-  e.W = w; e.H = h;
+    `transform-origin:50% 50%;transform:scale(${1 / HI})`;
+  e.W = w; e.H = h; e.hi = HI;
   return e;
 }
 
@@ -34,7 +34,7 @@ function makeFly(b, s) {
   const cnt = s.count ? el('', cam, '') : null;
   if (cnt) cnt.style.cssText = 'position:absolute;background:var(--card);visibility:hidden;display:grid;align-items:center;justify-items:start;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap';
   const p = { f, s, e, t0, cnt };
-  b.extras = (b.extras || []).concat({ draw: (t, box) => drawFly(p, t, box, b.end), hide: () => { e.style.visibility = 'hidden'; if (cnt) cnt.style.visibility = 'hidden'; } });
+  b.extras = (b.extras || []).concat({ draw: (t, box) => drawFly(p, t, box, b.end), hide: () => { e.style.display = 'none'; e.style.visibility = 'hidden'; if (cnt) { cnt.style.display = 'none'; cnt.style.visibility = 'hidden'; } } });
   CUES.land.push(t0 + 0.55);
   if (s.count) CUES.tick.push(t0 + 0.55, 0.5);
 }
@@ -44,14 +44,17 @@ function drawFly(p, t, box, end) {
   const u = clamp((t - t0) / 0.55), v = smooth(u), dist = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), arc = f.arc ?? 0.35;
   const C = [(A[0] + Bp[0]) / 2, (A[1] + Bp[1]) / 2 - arc * dist];
   const X = (1 - v) ** 2 * A[0] + 2 * (1 - v) * v * C[0] + v * v * Bp[0], Y = (1 - v) ** 2 * A[1] + 2 * (1 - v) * v * C[1] + v * v * Bp[1];
-  const sc = v < 0.5 ? mix(1, 1.15, v / 0.5) : mix(1.15, 0.6, (v - 0.5) / 0.5), W = e.W ?? 34, H = e.H ?? 34;
-  e.style.visibility = u > 0 && u < 1 ? 'visible' : 'hidden';
-  e.style.transform = `translate(${X - W / 2}px,${Y - H / 2}px) scale(${sc})`;
-  e.style.transformOrigin = `${W / 2}px ${H / 2}px`;
+  const sc = v < 0.5 ? mix(1, 1.15, v / 0.5) : mix(1.15, 0.6, (v - 0.5) / 0.5), W = e.W ?? 34, H = e.H ?? 34, hi = e.hi || 1;
+  const flying = u > 0 && u < 1;
+  e.style.display = flying ? '' : 'none';
+  e.style.visibility = flying ? 'visible' : 'hidden';
+  e.style.transform = `translate(${X - (W * hi) / 2}px,${Y - (H * hi) / 2}px) scale(${sc / hi})`;
+  e.style.transformOrigin = '50% 50%';
   if (cnt) {
     const c = f.count || s.count, bx = c.box || [0.05, 0.24, 0.5, 0.05], L = x - w / 2 + bx[0] * w, T = y - h / 2 + bx[1] * h, BW = bx[2] * w, BH = bx[3] * h;
     const on = t >= t0 - 0.05 && t < end;
     const val = Math.round(mix(c.from || 0, c.to, smooth(clamp((t - (t0 + 0.55)) / 0.5))));
+    cnt.style.display = on ? 'grid' : 'none';
     cnt.style.visibility = on ? 'visible' : 'hidden';
     Object.assign(cnt.style, { left: L + 'px', top: T + 'px', width: BW + 'px', height: BH + 'px', fontSize: BH * 0.8 + 'px' });
     cnt.textContent = (c.prefix || '') + val.toLocaleString('en-US') + (c.suffix || '');
@@ -62,17 +65,44 @@ function drawFly(p, t, box, end) {
 const CARD_CSS = `.cardlbl{background:var(--card);border-radius:18px;display:grid;place-items:center;font:700 26px G;box-shadow:0 1px 2px #0002,0 14px 30px -12px var(--sh);white-space:nowrap;position:absolute;left:0;top:0}`;
 let cardCSS = false;
 
+// Region where cards sit so they never overlap on-screen `say` text.
+function cardRegion(b) {
+  if (Array.isArray(b.at)) return { cx: b.at[0], cy: b.at[1], maxW: 1160, mode: 'custom' };
+  const hasSay = !!(b.say || b.steps?.some((s) => s.say));
+  if (!hasSay) return { cx: 640, cy: 400, maxW: 1160, mode: 'full' };
+  if (b.text && typeof b.text === 'object') {
+    if (b.text.y < 260) return { cx: 640, cy: 525, maxW: 1160, mode: 'bottom' };
+    if (b.text.x >= 560) return { cx: 330, cy: 400, maxW: 580, mode: 'left' };
+    return { cx: 930, cy: 400, maxW: 600, mode: 'right' };
+  }
+  const layout = b.layout || 'fan';
+  if (b.side === 'top' || (!b.side && layout === 'shelf')) return { cx: 640, cy: 525, maxW: 1160, mode: 'bottom' };
+  if (b.side === 'left') return { cx: 330, cy: 400, maxW: 580, mode: 'left' };
+  return { cx: 930, cy: 400, maxW: 600, mode: 'right' };
+}
+
 const LAYOUT = {
-  // Fan: cards on an arc below the centre, each flies in from the top right and turns into place.
+  // Fan: cards on an arc in the region opposite on-screen text, each flies in from the top right and turns into place.
   fan(b, e, t, s) {
-    const cx = b.at?.[0] ?? 640, cy = b.at?.[1] ?? 400, a = (e.i - (b.items.length - 1) / 2) * (b.gap ?? 9), r = (a * Math.PI) / 180;
-    const x = cx + 900 * Math.sin(r), y = cy + 900 - 900 * Math.cos(r);
-    return { x: mix(cx + 700, x, s), y: mix(cy - 500, y, s), rot: mix(40, a, s), sc: 1 };
+    const reg = cardRegion(b), n = b.items.length, gap = b.gap ?? 9;
+    const maxA = ((n - 1) / 2) * gap, maxR = (maxA * Math.PI) / 180;
+    let R = reg.maxW < 800 ? 480 : 900, sc = 1;
+    const span0 = 2 * R * Math.sin(maxR) + e.W * Math.cos(maxR) + e.H * Math.sin(maxR);
+    if (span0 > reg.maxW) { const k = reg.maxW / span0; R *= k; sc = clamp(k, 0.55, 1); }
+    const a = (e.i - (n - 1) / 2) * gap, r = (a * Math.PI) / 180, drop = R * (1 - Math.cos(maxR));
+    const x = reg.cx + R * Math.sin(r), y = reg.cy - drop * 0.4 + R * (1 - Math.cos(r));
+    return { x: mix(reg.cx + 520, x, s), y: mix(reg.cy - 480, y, s), rot: mix(40, a, s), sc };
   },
   // Shelf: a row of covers with the focused one in the middle, the others turn away.
   shelf(b, e, t, s) {
-    const d = e.i - (b.focusT?.at(t) ?? 0), W = e.W;
-    return { x: 640 + d * 0.78 * W, y: b.at?.[1] ?? 400, rotY: -32 * d, sc: 1 - 0.14 * Math.min(Math.abs(d), 2), z: -Math.abs(d), op: 1 };
+    const reg = cardRegion(b), d = e.i - (b.focusT?.at(t) ?? 0), W = e.W;
+    const maxSpan = (b.items.length - 1) * 0.78 * W + W;
+    const sc0 = reg.maxW < maxSpan ? clamp(reg.maxW / maxSpan, 0.55, 1) : 1;
+    const x = reg.cx + d * 0.78 * W * sc0;
+    let op = 1;
+    if (reg.mode === 'right') op = clamp((x - (e.W * sc0) / 2 - 570) / 60);
+    else if (reg.mode === 'left') op = clamp((690 - (x + (e.W * sc0) / 2)) / 60);
+    return { x, y: reg.cy, rotY: -32 * d, sc: sc0 * (1 - 0.14 * Math.min(Math.abs(d), 2)), z: -Math.abs(d), op };
   },
   // Pile: items fall into a box and stack in columns.
   pile(b, e, t, s) {
@@ -123,8 +153,9 @@ PRIM.cards = {
       if (it.img) e = makePiece(it.img, it.crop || [0, 0, 1, 1], W0, b.root);
       else if (it.logo) e = makePiece(F.logo, [0, 0, 1, 1], W0, b.root);
       else { e = el('cardlbl', b.root, it.label); e.W = W0; e.H = it.h ?? Math.round(W0 * 0.62); e.style.width = W0 + 'px'; e.style.height = e.H + 'px'; }
-      e.style.borderRadius = (it.r ?? 18) + 'px';
-      e.style.transformOrigin = `${e.W / 2}px ${e.H / 2}px`;
+      e.style.borderRadius = (it.r ?? 18) * (e.hi || 1) + 'px';
+      e.style.transformOrigin = '50% 50%';
+      e.style.boxShadow = e.className.includes('cardlbl') ? '' : `0 ${2 * (e.hi || 1)}px ${4 * (e.hi || 1)}px #0002,0 ${16 * (e.hi || 1)}px ${34 * (e.hi || 1)}px -${12 * (e.hi || 1)}px var(--sh)`;
       Object.assign(e, { i, inT: it.in !== undefined ? when(it.in) : b.t0 + 0.1 + i * 0.08, outT: it.out !== undefined ? when(it.out) : undefined, moveT: it.move !== undefined ? when(it.move) : undefined });
       const col = i % Math.max(1, Math.floor((b.box?.[2] ?? 1e9) / (W0 + 10)));
       e.stackH = colH[col] ?? 0; colH[col] = e.stackH + e.H + 10;
@@ -136,17 +167,17 @@ PRIM.cards = {
     if (b.count) { b.cnt = el('big', b.root); b.cnt.style.cssText += ';left:560px;top:620px;width:160px;text-align:center;font-size:72px'; }
   },
   draw(b, t) {
-    const layout = LAYOUT[b.layout || 'fan'];
+    const layout = LAYOUT[b.layout || 'fan'], reg = cardRegion(b);
     b.items.forEach((e) => {
       const s = step(t - e.inT, 9.5, 0.86), v = layout(b, e, t, s), g = e.Tgrey.at(t), face = e.Tface.at(t), o0 = e.To.at(t), rot0 = e.Trot.at(t);
       let { x, y, rot = 0, sc = 1, rotY = 0, z = 0, op = 1 } = v;
-      if (b.pick && e.i === b.pick.i) { const q = smooth(clamp((t - b.pick.t) / 0.5)); x = mix(x, b.pick.to?.[0] ?? 640, q); y = mix(y, b.pick.to?.[1] ?? 400, q); sc = mix(sc, b.pick.scale ?? 1.5, q); rot = mix(rot, 0, q); }
-      else if (b.pick) { const q = smooth(clamp((t - b.pick.t) / 0.5)); y += 260 * q; }
-      const vis = t >= e.inT - 0.05 && (e.outT === undefined || t < e.outT + 0.6);
+      if (b.pick && e.i === b.pick.i) { const q = smooth(clamp((t - b.pick.t) / 0.5)); x = mix(x, b.pick.to?.[0] ?? reg.cx, q); y = mix(y, b.pick.to?.[1] ?? reg.cy - 30, q); sc = mix(sc, b.pick.scale ?? 1.35, q); rot = mix(rot, 0, q); z += 10 * q; }
+      else if (b.pick) { const q = smooth(clamp((t - b.pick.t) / 0.5)); y += 220 * q; op *= 1 - 0.55 * q; }
+      const vis = t >= e.inT - 0.05 && (e.outT === undefined || t < e.outT + 0.6), hi = e.hi || 1;
       e.style.visibility = vis ? 'visible' : 'hidden';
       e.style.opacity = op * o0;
       e.style.filter = g > 0.01 ? `grayscale(${g})` : '';
-      e.style.transform = `translate(${x - e.W / 2}px,${y - e.H / 2}px) perspective(1200px) rotateY(${rotY + 180 * face}deg) rotate(${rot + rot0}deg) scale(${sc})`;
+      e.style.transform = `translate(${x - (e.W * hi) / 2}px,${y - (e.H * hi) / 2}px) perspective(1200px) rotateY(${rotY + 180 * face}deg) rotate(${rot + rot0}deg) scale(${sc / hi})`;
       e.style.zIndex = Math.round(1000 + z * 10);
     });
     if (b.cnt) { const n = b.items.filter((e) => t >= e.inT).length; b.cnt.style.visibility = 'visible'; b.cnt.textContent = (b.count.prefix || '') + n; }

@@ -43,55 +43,59 @@ function enterState(t) {
   return null;
 }
 
-const STAGE = { dirty: false };
+const STAGE = { dirty: true };
 // The stage is #stage (persp + text). The cover holds the veils of strips, gate, iris, grow, trace and channel.
 function applyEnter(st, t) {
+  const S = q('#stage');
+  if (!S) return;
   const dip = F.loop === 'dip' ? Math.min(clamp(t / 0.35), 1 - clamp((t - (TOTAL - 0.35)) / 0.35)) : 1;
   if (!st && !STAGE.dirty && dip === 1) return;
-  STAGE.dirty = !!st;
-  const S = q('#stage'), under = q('#under'), over = q('#over'), cv = q('#cover');
+  STAGE.dirty = !!st || dip !== 1;
+  const under = q('#under'), over = q('#over'), cv = q('#cover');
   cv.querySelectorAll('.cv').forEach((e) => (e.style.visibility = 'hidden'));
   let tf = '', op = 1, fl = '', org = '640px 400px', clip = '', shift = 0, show = null;
   if (st) {
     const { e, p, r, half } = st, x = half ? p : r;
     switch (e.mode) {
-      case 'flip': tf = half ? `rotateY(${90 * x}deg) scale(${1 - 0.1 * x})` : `rotateY(${-90 * x}deg)`; break;
+      case 'flip': tf = half ? `perspective(1500px) rotateY(${90 * x}deg) scale(${1 - 0.1 * x})` : `perspective(1500px) rotateY(${-90 * x}deg) scale(${1 - 0.1 * x})`; break;
       case 'tuck': if (half) tf = `translateX(${-1280 * x}px) rotate(${-4 * x}deg)`; else { tf = `translateY(${30 * x}px) scale(${1 - 0.06 * x})`; op = 1 - x; } break;
       case 'cut': if (!half) tf = `scale(${1 + 0.05 * x})`; break;
       case 'strips': show = 'strips'; cv.querySelectorAll('.row').forEach((row, k) => {
         const ck = clamp(x * 1.3 - k * 0.04), dir = (k % 2 ? 1 : -1) * (half ? 1 : -1);
         row.style.transform = `translateX(${dir * (1 - ck) * 100}%)`; }); break;
-      case 'pan': shift = half ? -1280 * x : 1280 * x; fl = `blur(${14 * x}px)`; BACK_SHIFT = shift * 0.4; break;
+      case 'pan': shift = half ? -1280 * x : 1280 * x; tf = `translateX(${shift}px)`; fl = `blur(${14 * x}px)`; BACK_SHIFT = shift * 0.4; break;
       case 'trace': { const L = half ? p : 1 - r; show = 'trace'; cv.querySelector('.tl').style.left = `${L * 100}%`;
         clip = half ? `inset(0 0 0 ${100 * p}%)` : `inset(0 ${100 * r}% 0 0)`; break; }
       case 'power': if (half) { tf = `scale(${1 - 0.996 * clamp(2 * x - 1)}, ${1 - 0.996 * clamp(2 * x)})`; fl = `brightness(${1 + 2 * clamp(2 * x)})`; }
         else tf = `scale(${0.004 + 0.996 * clamp(2 * (1 - x))}, ${0.004 + 0.996 * clamp(1 - 2 * x)})`; break;
       case 'gate': show = 'gate'; cv.querySelector('.gl').style.width = cv.querySelector('.gr').style.width = `${50 * x}%`; break;
-      case 'stack': if (half) { tf = `translateY(${90 * x}px) scale(${1 - 0.14 * x})`; fl = `brightness(${1 - 0.3 * x})`; op = x < 1 ? 1 : 0; }
+      case 'stack': if (half) { tf = `translateY(${90 * x}px) scale(${1 - 0.14 * x})`; fl = `brightness(${1 - 0.3 * x})`; op = 1 - clamp((x - 0.75) / 0.25); }
         else tf = `translateY(${-820 * x}px)`; break;
       case 'iris': show = 'iris'; cv.querySelector('circle').setAttribute('r', (1 - x) * 1500); break;
       case 'grow': { show = 'grow'; const g = cv.querySelector('[data-m="grow"]'), a = st.e.box || [0.4, 0.4, 0.2, 0.2], A = [a[0] * 1280, a[1] * 800, a[2] * 1280, a[3] * 800];
         const R = half ? A.map((v, i) => mix(v, [0, 0, 1280, 800][i], p)) : [0, 0, 1280, 800];
-        Object.assign(g.style, { left: R[0] + 'px', top: R[1] + 'px', width: R[2] + 'px', height: R[3] + 'px', opacity: half ? 1 : r }); break; }
-      case 'drive': org = '640px 330px'; fl = `blur(${8 * x}px)`; if (half) { tf = `scale(${1 + 5 * x * x})`; op = 1 - x; } else tf = `scale(${0.12 + 0.88 * (1 - x)})`; break;
-      case 'channel': show = 'channel'; tf = `translateY(${-800 * x}px)`; drawNoise(t, 0.6 * x); break;
+        Object.assign(g.style, { left: R[0] + 'px', top: R[1] + 'px', width: R[2] + 'px', height: R[3] + 'px', opacity: half ? clamp(p * 6) : r }); break; }
+      case 'drive': org = '640px 330px'; fl = `blur(${8 * x}px)`; if (half) { tf = `scale(${1 + 5 * x * x})`; op = 1 - x; } else { tf = `scale(${0.12 + 0.88 * (1 - x)})`; op = clamp((1 - x) * 2.5); } break;
+      case 'channel': show = 'channel'; tf = `translateY(${(half ? -800 : 800) * x}px)`; drawNoise(t, 0.6 * x); break;
     }
     if (show) cv.querySelector(`[data-m="${show}"]`).style.visibility = 'visible';
   }
-  S.style.transform = tf; S.style.opacity = op * dip; S.style.filter = fl; S.style.clipPath = clip; S.style.transformOrigin = org; S.style.perspective = '1500px';
-  under.style.transform = over.style.transform = shift ? `translateX(${shift}px)` : '';
+  S.style.transform = tf; S.style.opacity = op * dip; S.style.filter = fl; S.style.clipPath = clip; S.style.transformOrigin = org;
+  if (under) under.style.transform = shift ? `translateX(${shift}px)` : '';
+  if (over) over.style.transform = shift ? `translateX(${shift}px)` : '';
 }
 
 // The cover's markup, once per film.
 function initEnterDOM() {
+  STAGE.dirty = true;
   const rows = Array.from({ length: 8 }, (_, k) => `<div class="row" style="position:absolute;left:0;right:0;top:${k * 100}px;height:101px;background:var(--card)"></div>`).join('');
   q('#cover').innerHTML =
-    `<div class="cv" data-m="strips" style="inset:0">${rows}</div>` +
-    `<div class="cv" data-m="gate" style="inset:0"><div class="gl" style="position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent)"></div><div class="gr" style="position:absolute;right:0;top:0;bottom:0;width:0;background:var(--accent)"></div></div>` +
-    `<svg class="cv" data-m="iris" viewBox="0 0 1280 800" style="position:absolute;left:0;top:0;width:1280px;height:800px"><defs><mask id="irisM"><rect width="1280" height="800" fill="#fff"/><circle cx="640" cy="400" r="0" fill="#000"/></mask></defs><rect width="1280" height="800" fill="#0b0b0f" mask="url(#irisM)"/></svg>` +
-    `<div class="cv" data-m="grow" style="position:absolute;background:var(--card)"></div>` +
-    `<div class="cv" data-m="trace" style="inset:0"><div class="tl" style="position:absolute;top:0;bottom:0;width:3px;background:var(--accent);box-shadow:0 0 18px 4px var(--accent)"></div></div>` +
-    `<canvas class="cv" data-m="channel" width="160" height="100" style="position:absolute;left:0;top:0;width:1280px;height:800px"></canvas>`;
+    `<div class="cv" data-m="strips" style="position:absolute;inset:0;visibility:hidden">${rows}</div>` +
+    `<div class="cv" data-m="gate" style="position:absolute;inset:0;visibility:hidden"><div class="gl" style="position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent)"></div><div class="gr" style="position:absolute;right:0;top:0;bottom:0;width:0;background:var(--accent)"></div></div>` +
+    `<svg class="cv" data-m="iris" viewBox="0 0 1280 800" style="position:absolute;left:0;top:0;width:1280px;height:800px;visibility:hidden"><defs><mask id="irisM"><rect width="1280" height="800" fill="#fff"/><circle cx="640" cy="400" r="1500" fill="#000"/></mask></defs><rect width="1280" height="800" fill="#0b0b0f" mask="url(#irisM)"/></svg>` +
+    `<div class="cv" data-m="grow" style="position:absolute;background:var(--card);visibility:hidden"></div>` +
+    `<div class="cv" data-m="trace" style="position:absolute;inset:0;visibility:hidden"><div class="tl" style="position:absolute;top:0;bottom:0;width:3px;background:var(--accent);box-shadow:0 0 18px 4px var(--accent)"></div></div>` +
+    `<canvas class="cv" data-m="channel" width="160" height="100" style="position:absolute;left:0;top:0;width:1280px;height:800px;visibility:hidden"></canvas>`;
 }
 
 // Seeded noise for "channel": the same frame for the same t.

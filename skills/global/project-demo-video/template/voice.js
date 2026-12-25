@@ -70,11 +70,11 @@ async function build(film, words, theme, clips) {
   const lay = (parent, o) => { const e = el('lay', parent); if (o.clip) { const c = CLIPS[o.clipKey], cv = document.createElement('canvas'); cv.width = c.im[0].width; cv.height = c.im[0].height; e.append(cv); e.C = c; } else e.innerHTML = img(o.shot); return e; };
   B.forEach((b, i) => {
     const cue = (s, k) => cues[k].push(s);
-    if (PRIM[b.type]) { b.root = el('', cam); PRIM[b.type].init(b, api); }
+    if (PRIM[b.type]) { b.root = el('', cam); b.root.style.cssText = 'position:absolute;left:0;top:0;width:1280px;height:800px;display:none'; PRIM[b.type].init(b, api); }
     if (b.layers) b.layers.forEach((o) => makeLayer(o, cam));
     if (b.type === 'pill') { b.L = el('lay', N.s, `<div style="position:absolute;left:32px;top:22px;font-size:25px;font-weight:500;white-space:nowrap">${b.text}</div><div style="position:absolute;right:9px;top:9px;height:60px;border-radius:30px;background:${acc};color:${F.onAccent || '#fff'};font:600 21px/60px G;padding:0 30px">${b.button || 'Go'}</div>`); b.click = b.t0 < 0 ? B[i + 1].t0 - 0.12 : b.end - 0.12; cue(b.click, 'click'); }
     else if (b.type === 'wall') { const it = b.items, html = (x) => (x.img ? img(x.img) : '') + `<span>${x.label}</span>`; b.L = el('lay', N.s, `<div class="tile" style="box-shadow:none;background:none">${html(it[0])}</div>`); b.tiles = []; for (let r = 0; r < 11; r++) for (let c = 0; c < 6; c++) { if (r === 9 && c === 2) continue; const e = el('tile', N.back, html(it[(r * 5 + c * 3) % it.length])); e.style.position = 'absolute'; e.X = 640 + (c - 2.5) * 246 + (r % 2 ? 60 : -60); e.Y = 400 + (r - 5) * 72; e.D = Math.hypot(e.X - 640, e.Y - 400); e.k = r; b.tiles.push(e); } }
-    else if (['logo', 'ring', 'end'].includes(b.type)) { b.L = seen[b.type === 'end' ? 'end' : 'logo'] ||= el('lay', N.s, `<img src="${url(F.logo)}" style="height:100%;object-fit:cover">`); if (b.type === 'ring') { const a = when(b.from ?? b.t - LEAD), z = when(b.until), n = b.items.length; b.sats = b.items.map((x, j) => { const e = el('sat' + (x.img ? '' : ' wide'), cam, x.img ? img(x.img) : x.label); e.t = a + ((z - a) * j) / Math.max(1, n - 1) - 0.1; cue(e.t, 'pop'); return e; }); } }
+    else if (['logo', 'ring', 'end'].includes(b.type)) { const endReceipt = b.type === 'end' && F.style?.end === 'receipt'; b.L = seen[b.type === 'end' ? 'end' : 'logo'] ||= el('lay', N.s, endReceipt ? `<img src="${url(F.logo)}" style="position:absolute;left:50%;top:54px;transform:translateX(-50%);width:128px;height:128px;border-radius:30px;object-fit:cover;box-shadow:0 10px 26px -10px var(--sh)"><div style="position:absolute;left:36px;right:36px;top:216px;border-top:2px dashed color-mix(in srgb,var(--ink) 18%,transparent)"></div>` : `<img src="${url(F.logo)}" style="height:100%;object-fit:cover">`); if (b.type === 'ring') { const a = when(b.from ?? b.t - LEAD), z = when(b.until), n = b.items.length; b.sats = b.items.map((x, j) => { const e = el('sat' + (x.img ? '' : ' wide'), cam, x.img ? img(x.img) : x.label); e.t = a + ((z - a) * j) / Math.max(1, n - 1) - 0.1; cue(e.t, 'pop'); return e; }); } }
     else if (b.type === 'statement') { b.L = null; if (b.icon === 'lock') { b.lock = el('', txt, `<svg width="104" height="120" viewBox="0 0 104 120" style="overflow:visible"><path d="M27 58V36a25 25 0 0 1 50 0v22" fill="none" stroke="${F.onAccent || '#fff'}" stroke-width="12" stroke-linecap="round"/><rect x="8" y="54" width="88" height="62" rx="18" fill="${F.onAccent || '#fff'}"/><circle cx="52" cy="85" r="9" fill="${acc}"/></svg>`); b.lock.style.cssText = 'position:absolute;left:588px;top:166px'; b.snap = when(b.snapAt || W.at(-1)[1]); cue(b.snap, 'lock'); } }
     else if (b.type === 'screen') { b.L = el('lay', N.s); b.L.style.cssText += 'right:auto;bottom:auto;transform-origin:0 0;background:var(--card)'; b.L.style.width = b.r[2] + 'px'; b.L.style.height = b.r[3] + 'px'; b.views = [Object.assign(lay(b.L, b), { t: b.t0 })]; b.parts = [];
       const im = IMG[b.shot]; let live = b.shot; const piece = (s, box, kind) => { const [x, y, w, h] = box, r = b.r, src = s.src || live, pim = IMG[src] || im, ih = (r[2] * pim.height) / pim.width, W = w * r[2], H = h * ih, rad = s.radius ?? 14, S = el('', cam), e = el('piece', cam); N.s.after(S); S.style.cssText = `left:0;top:0;width:${W}px;height:${H}px;border-radius:${rad}px;background:${dark ? '#000' : '#141846'};visibility:hidden`; e.style.cssText = `left:0;top:0;width:${W * HI}px;height:${H * HI}px;border-radius:${rad * HI}px;background-image:url("${url(src)}");background-size:${r[2] * HI}px auto;background-position:${-x * r[2] * HI}px ${-y * ih * HI}px${kind === 'lift' ? `;box-shadow:0 0 0 ${HI}px #8883` : ''};visibility:hidden`; Object.assign(e, { K: kind, s, t: s.t, S, SZ: 1.15 + (nP++ % 16) * 0.02, G: [r[0] - r[2] / 2 + x * r[2], r[1] - r[3] / 2 + y * ih, W, H] }); b.parts.push(e); return e; };
@@ -94,27 +94,53 @@ async function build(film, words, theme, clips) {
 // Default text position per beat; "size" on a beat or step overrides the size.
 function place(b, x, out) { const st = b.type, box = el('big', txt), side = b.side; box.lines = x.lines.map((l) => { const e = el('', box, l.map((k) => `<span${k.acc && st !== 'statement' ? ` style="color:${F.acc}"` : ''}>${k.s}</span>`).join('')); let last; e.ts = l.map((k, i) => (last = k.t ?? (last ?? (x.t || b.t) + 0.25) + 0.1 * (i > -1))); return e; });
   let last = 0; box.lines.forEach((e) => (e.ts = e.ts.map((t) => (last = Math.max(last, t)))));
-  const g = { wall: [0, 0, 1180, 210, 'c', 400], logo: [0, 0, 1180, 92, 'c', 530], ring: [0, 0, 1180, 74, 'c', 690], statement: [0, 0, 1160, 116, 'c', b.icon ? 440 : 400], end: [0, 0, 1180, 124, 'c', 500], pill: [0, 0, 1100, 64, 'c', 250] }[st] || (side === 'top' ? [0, 0, 1180, 72, 'c', 82] : side === 'left' ? [620, 0, 600, 100, 'l', 400] : [84, 0, 560, 100, 'l', 400]);
+  const cardG = st === 'cards' ? (side === 'top' || (!side && b.layout === 'shelf') ? [0, 0, 1140, 70, 'c', 124] : side === 'left' ? [680, 0, 530, 88, 'l', 400] : [72, 0, 480, 88, 'l', 400]) : null;
+  const g = cardG || { wall: [0, 0, 1180, 210, 'c', 400], logo: [0, 0, 1180, 92, 'c', 530], ring: [0, 0, 1180, 74, 'c', 690], statement: [0, 0, 1160, 116, 'c', b.icon ? 440 : 400], end: [0, 0, 1180, 124, 'c', 500], pill: [0, 0, 1100, 64, 'c', 250] }[st] || (side === 'top' ? [0, 0, 1180, 72, 'c', 82] : side === 'left' ? [620, 0, 600, 100, 'l', 400] : [84, 0, 560, 100, 'l', 400]);
   box.g = g; box.out = out; box.size = x.size || b.size || g[3]; if (b.count && x === b) box.g = [84, 0, 560, 84, 'l', 560], (box.size = x.size || 84); if (b.text && typeof b.text === 'object') textPos(box, b.text, b); box.style.color = st === 'statement' ? F.onAccent || '#fff' : ''; if (st === 'end') box.lines.forEach((e, i) => i && (e.style.cssText = `font-size:${i === 1 ? 0.38 : 0.2}em;font-weight:500;letter-spacing:-.02em;margin-top:${i === 1 ? 0.55 : 0.9}em${i > 1 ? `;color:${F.acc}` : ''}`)); if (st === 'logo') box.lines.forEach((e, i) => i && (e.style.cssText = 'font-size:.42em;font-weight:500;letter-spacing:-.02em;margin-top:.4em;opacity:.75')); return box; }
-function fit(e) { const [x, , w, , al, cy] = e.g; e.style.fontSize = e.size + 'px'; e.style.textAlign = al === 'c' ? 'center' : 'left'; const k = Math.min(1, w / e.offsetWidth); e.style.fontSize = e.size * k + 'px'; const cx = e.cx ?? 640; e.style.left = al === 'c' ? cx - e.offsetWidth / 2 + 'px' : x + 'px'; e.style.top = cy - e.offsetHeight / 2 + 'px'; }
+function fit(e) { const [x, , w, , al, cy] = e.g; e.style.fontSize = e.size + 'px'; e.style.textAlign = al === 'c' ? 'center' : 'left'; const k = Math.min(1, w / e.offsetWidth); e.style.fontSize = e.size * k + 'px'; const cx = e.cx ?? 640; e.style.left = al === 'c' ? cx - e.offsetWidth / 2 + 'px' : x + 'px'; e.style.top = (al === 'c' && cy < 180 ? Math.max(32, cy - e.offsetHeight / 2) : cy - e.offsetHeight / 2) + 'px'; }
 
 function seek(t) {
   afterSeek(t);
   const { T, C } = N, x = T.x.at(t), y = T.y.at(t), w = Math.max(2, T.w.at(t)), h = Math.max(2, T.h.at(t)), r = clamp(T.r.at(t), 0, Math.min(w, h) / 2), bz = Math.max(0, T.b.at(t));
   cam.style.transform = `translate(${C.px.at(t)}px,${C.py.at(t)}px) scale(${C.k.at(t)}) rotateX(${C.rx.at(t)}deg) rotateY(${C.ry.at(t)}deg) rotateZ(${C.rz.at(t)}deg)`;
-  let blue = 0, tap = null, cur = null; const idx = t >= LOOP ? 0 : B.findLastIndex((b) => t >= b.t0);
+  let blue = 0, tap = null, cur = null; const idx = t >= LOOP ? 0 : Math.max(0, B.findLastIndex((b) => t >= b.t0));
   B.forEach((b) => { if (b.type === 'statement') blue = Math.max(blue, clamp((t - b.t0) / 0.35) * (1 - clamp((t - b.end - 0.1) / 0.3))); });
   N.s.style.cssText = `overflow:hidden;left:${x - w / 2}px;top:${y - h / 2}px;width:${w}px;height:${h}px;border-radius:${r}px;background:color-mix(in srgb,${F.acc} ${blue * 100}%,var(--card));transform:translateZ(1px);box-shadow:0 0 0 ${bz}px ${dark ? '#34363f' : '#1c1d23'},0 1px 3px #0002,0 ${mix(18, 50, clamp(w / 900))}px ${mix(44, 110, clamp(w / 900))}px -${mix(18, 34, clamp(w / 900))}px var(--sh)`;
-  if (HAS_PRIM) N.s.style.opacity = 1 - B.reduce((m, b) => (PRIM[b.type] ? Math.max(m, clamp((t - b.t0) / 0.18) * (1 - clamp((t - b.end) / 0.18))) : m), 0);
+  if (HAS_PRIM) {
+    const ab = B[idx], isPrim = !!PRIM[ab?.type];
+    let sop = isPrim ? 0 : 1;
+    if (!ab?.tr && t < LOOP) {
+      if (isPrim && idx > 0) sop = 1 - clamp((t - ab.t0) / 0.16);
+      else if (!isPrim && idx > 0 && PRIM[B[idx - 1]?.type]) sop = clamp((t - ab.t0) / 0.16);
+    }
+    N.s.style.opacity = sop;
+    N.s.style.visibility = sop > 0.004 ? 'visible' : 'hidden';
+  }
   const used = new Map(); let stand = 0;
   B.forEach((b, i) => {
-    const again = i === 0 && t >= LOOP, a = again ? LOOP + 0.12 : i ? b.t0 + 0.1 : -9, z = again ? 1e9 : b.end + 0.02, on = again || (t > b.t0 - 0.1 && t < b.end + 0.7);
-    if (PRIM[b.type]) { b.root.style.visibility = on ? 'visible' : 'hidden'; if (on) PRIM[b.type].draw(b, t, api); }
-    if (b.layers) drawLayers(b.layers, t, on);
-    if (b.L) { const v = vis(t, a, z); v.y *= b.type === 'screen' || b.type === 'pill' ? 0 : 0.4; const p = used.get(b.L); if (!p || v.o > p.o) used.set(b.L, v); }
-    if (b.tiles) { const nx = B[i + 1] ? rect(B[i + 1]) : [640, 400]; b.tiles.forEach((e, j) => { const s = step(t - b.t0 - e.D * 0.0009, 8.5, 0.8), g = smooth((t - b.end - (700 - e.D) * 0.0003) / 0.5), k = s * (1 - g); if (s < 0.002 || g > 0.995) return hide(e); e.style.visibility = 'visible'; const X = mix(640, e.X + (t - b.t0) * (e.k % 2 ? 11 : -11), k), Y = mix(mix(400, nx[1], g), e.Y, k); e.style.left = X - 116 + 'px'; e.style.top = Y - 24 + 'px'; e.style.opacity = clamp(s * 3) * (1 - clamp((g - 0.75) * 4)) * (Math.abs(e.Y - 400) < 210 && Math.abs(e.X - 640) < 480 ? 0.24 : 0.75); e.style.transform = `translateZ(${-1 - 160 * (1 - k)}px) rotate(${(1 - k) * (j % 2 ? 40 : -40) * g}deg) scale(${mix(0.35, 1, k)})`; }); }
-    if (b.sats) b.sats.forEach((e, j) => { const s = step(t - e.t, 13, 0.7), g = smooth((t - b.end + 0.1 - j * 0.02) / 0.55); if (s < 0.002 || g > 0.99) return hide(e); const n = b.sats.length, an = (j / n) * Math.PI * 2 - Math.PI / 2 + (t - b.t0) * 0.42, R = 410 * (1 - g) * mix(0.35, 1, s), X = 640 + R * Math.cos(an), Z = R * Math.sin(an) * 0.55, Y = 330 + R * 0.36 * Math.sin(an) - 60 * Math.sin(g * Math.PI); e.style.visibility = 'visible'; e.style.left = X - e.offsetWidth / 2 + 'px'; e.style.top = Y - 33 + 'px'; e.style.opacity = clamp(s * 2) * (1 - clamp((g - 0.8) * 5)); e.style.transform = `translateZ(${Z < 0 ? Z - 5 : Z + 5}px) scale(${mix(0.3, 1, s) * mix(1, 0.6, g)})`; e.style.filter = Z < 0 ? `blur(${(-Z / 110).toFixed(2)}px)` : ''; });
-    if (b.lock) { show(b.lock, vis(t, b.t + 0.1, b.end)); b.lock.querySelector('path').setAttribute('transform', `translate(0 ${-13 * (1 - step(t - b.snap, 22, 0.55))})`); }
+    const again = i === 0 && t >= LOOP, cutIn = !!b.tr, cutOut = !!B[i + 1]?.tr;
+    const a = again ? LOOP + 0.12 : i ? (cutIn ? b.t0 : b.t0 + 0.1) : -9, z = again ? 1e9 : cutOut ? b.end : b.end + 0.02;
+    const on = again || (t >= (cutIn ? b.t0 : b.t0 - 0.1) && t < (cutOut ? b.end : b.end + 0.7));
+    if (PRIM[b.type]) {
+      const primOn = i === idx;
+      b.root.style.display = primOn ? '' : 'none';
+      b.root.style.visibility = primOn ? 'visible' : 'hidden';
+      b.root.style.opacity = primOn ? 1 : 0;
+      if (primOn) PRIM[b.type].draw(b, t, api);
+    }
+    if (b.layers) drawLayers(b.layers, t, cutIn || cutOut ? i === idx : on);
+    if (b.L) {
+      let v;
+      if (cutIn || cutOut) {
+        const active = again || (t >= b.t0 && t < b.end);
+        v = active ? (cutIn ? { o: 1, b: 0, y: 0 } : vis(t, a, 1e9)) : (!cutOut && t >= b.end && t < b.end + 0.35 ? vis(t, a, z) : { o: 0, b: 0, y: 0 });
+      } else v = vis(t, a, z);
+      v.y *= b.type === 'screen' || b.type === 'pill' ? 0 : 0.4;
+      const p = used.get(b.L); if (!p || v.o > p.o) used.set(b.L, v);
+    }
+    if (b.tiles) { const nx = B[i + 1] ? rect(B[i + 1]) : [640, 400]; b.tiles.forEach((e, j) => { if (cutOut && t >= b.end) return hide(e); const s = step(t - b.t0 - e.D * 0.0009, 8.5, 0.8), g = smooth((t - b.end - (700 - e.D) * 0.0003) / 0.5), k = s * (1 - g); if (s < 0.002 || g > 0.995) return hide(e); e.style.visibility = 'visible'; const X = mix(640, e.X + (t - b.t0) * (e.k % 2 ? 11 : -11), k), Y = mix(mix(400, nx[1], g), e.Y, k); e.style.left = X - 116 + 'px'; e.style.top = Y - 24 + 'px'; e.style.opacity = clamp(s * 3) * (1 - clamp((g - 0.75) * 4)) * (Math.abs(e.Y - 400) < 210 && Math.abs(e.X - 640) < 480 ? 0.24 : 0.75); e.style.transform = `translateZ(${-1 - 160 * (1 - k)}px) rotate(${(1 - k) * (j % 2 ? 40 : -40) * g}deg) scale(${mix(0.35, 1, k)})`; }); }
+    if (b.sats) b.sats.forEach((e, j) => { if (cutOut && t >= b.end) return hide(e); const s = step(t - e.t, 13, 0.7), g = smooth((t - b.end + 0.1 - j * 0.02) / 0.55); if (s < 0.002 || g > 0.99) return hide(e); const n = b.sats.length, an = (j / n) * Math.PI * 2 - Math.PI / 2 + (t - b.t0) * 0.42, R = 410 * (1 - g) * mix(0.35, 1, s), X = 640 + R * Math.cos(an), Z = R * Math.sin(an) * 0.55, Y = 330 + R * 0.36 * Math.sin(an) - 60 * Math.sin(g * Math.PI); e.style.visibility = 'visible'; e.style.left = X - e.offsetWidth / 2 + 'px'; e.style.top = Y - 33 + 'px'; e.style.opacity = clamp(s * 2) * (1 - clamp((g - 0.8) * 5)); e.style.transform = `translateZ(${Z < 0 ? Z - 5 : Z + 5}px) scale(${mix(0.3, 1, s) * mix(1, 0.6, g)})`; e.style.filter = Z < 0 ? `blur(${(-Z / 110).toFixed(2)}px)` : ''; });
+    if (b.lock) { show(b.lock, cutOut && t >= b.end ? { o: 0, b: 0, y: 0 } : vis(t, b.t + 0.1, b.end)); b.lock.querySelector('path').setAttribute('transform', `translate(0 ${-13 * (1 - step(t - b.snap, 22, 0.55))})`); }
     if (b.type === 'pill' && !again && t < b.end + 0.3) cur = { x: new Track(930).to(b.click - 0.75, 800, 9, 1).at(t), y: new Track(560).to(b.click - 0.75, 404, 9, 1).at(t), o: 1 - clamp((t - b.click - 0.15) / 0.2), c: b.click };
     if (b.type !== 'screen') return;
     if (b.num) { show(b.num, on ? vis(t, b.ca, (b.steps[0]?.lines ? b.steps[0].t : b.end) - 0.2) : { o: 0, b: 0, y: 0 }); const c = b.count, v = Math.round(mix(c.from || 0, c.to, smooth((t - b.ca) / (b.cz - b.ca + 0.08)))); b.num.textContent = (c.prefix || '') + v.toLocaleString('en-US') + (c.suffix || ''); if (!b.nf) { b.num.style.fontSize = '260px'; const o = b.num.textContent; b.num.textContent = (c.prefix || '') + c.to.toLocaleString('en-US') + (c.suffix || ''); b.nf = Math.min(260, (260 * 540) / b.num.offsetWidth); b.num.textContent = o; } b.num.style.cssText += `;font-size:${b.nf}px;left:78px;top:${480 - b.nf}px;font-variant-numeric:tabular-nums;letter-spacing:-.06em`; }

@@ -60,7 +60,7 @@ function logoFx(t) {
   const name = F.style?.logo, b = B.find((x) => x.type === 'logo');
   if (!name || !b?.L) return;
   if (!LOGO[name]) throw Error(`style.logo: unknown effect "${name}"`);
-  const on = t >= b.t0 - 0.1;
+  const on = t >= b.t0 - 0.1 && t < b.end + 0.1;
   if (name === 'lastlight') q('#stage').style.filter = on ? `brightness(${1 - 0.85 * smooth(clamp((t - b.t0) / 0.5))})` : '';
   if (!on) return;
   const s = step(t - b.t0, name === 'bounce' ? 9 : 9.5, name === 'bounce' ? 0.4 : 0.86), k = name === 'approach' ? s : smooth(clamp((t - b.t0) / 0.5)), p = clamp((t - b.t0) / 0.3);

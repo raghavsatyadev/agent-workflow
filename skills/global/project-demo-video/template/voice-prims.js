@@ -83,11 +83,13 @@ PRIM.split = {
 function makeLoupe(b, s) {
   const L = s.loupe, until = s.until ? when(s.until) : b.end, kind = L.kind || 'glass', r = L.r ?? 170, zoom = L.zoom ?? 2.4;
   const e = el('loupe', cam);
-  e.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none';
+  e.style.cssText = 'position:absolute;left:0;top:0;display:none;visibility:hidden;pointer-events:none';
   b.extras = (b.extras || []).concat({
-    hide: () => { e.style.visibility = 'hidden'; },
+    hide: () => { e.style.display = 'none'; e.style.visibility = 'hidden'; },
     draw(t, [x, y, w, h]) {
-      const on = t >= s.t - 0.1 && t < until + 0.2, o = clamp((t - s.t) / 0.2) * (1 - clamp((t - until) / 0.2));
+      const stop = Math.min(until, b.end);
+      const on = t >= s.t - 0.1 && t < stop + 0.2 && t < b.end, o = clamp((t - s.t) / 0.2) * (1 - clamp((t - stop) / 0.2));
+      e.style.display = on ? '' : 'none';
       e.style.visibility = on ? 'visible' : 'hidden'; e.style.opacity = o;
       if (!on) return;
       const path = L.path || [[0.5, 0.5]], p = smooth(clamp((t - s.t) / Math.max(0.01, until - s.t))) * (path.length - 1), i = Math.min(path.length - 2, Math.floor(p)), f = p - i;

@@ -90,8 +90,8 @@ function drawArt(o, t) {
 // Any layer: art, or a primitive (P3 to P9) drawn with its init and draw. "under" goes behind the beat.
 function makeLayer(o, parent) {
   if (o.type && !PRIM[o.type]) throw Error(`layer: unknown type "${o.type}"`);
-  if (o.type) { o.root = el('', parent); o.t0 ??= -9; o.end ??= 1e9; PRIM[o.type].init(o, api); }
-  else makeArt(o, parent);
+  if (o.type) { o.root = el('', parent); o.root.style.cssText = 'position:absolute;left:0;top:0;width:1280px;height:800px;display:none'; o.t0 ??= -9; o.end ??= 1e9; PRIM[o.type].init(o, api); }
+  else { makeArt(o, parent); o.root.style.display = 'none'; }
   if (o.z === 'under' && parent === cam) cam.prepend(o.root);
   return o;
 }
@@ -105,7 +105,9 @@ function initFilmLayers() {
 function drawFilmLayers(t) {
   for (const o of FILM_LAYERS) {
     const on = t >= rt(o.from, -9) && t <= rt(o.until, 1e9);
+    o.root.style.display = on ? '' : 'none';
     o.root.style.visibility = on ? 'visible' : 'hidden';
+    o.root.style.opacity = on ? 1 : 0;
     if (!on) continue;
     if (o.type) PRIM[o.type].draw(o, t, api); else drawArt(o, t);
   }
@@ -113,7 +115,9 @@ function drawFilmLayers(t) {
 // Beat-level layers: shown while their beat is on.
 function drawLayers(list, t, on) {
   for (const o of list) {
+    o.root.style.display = on ? '' : 'none';
     o.root.style.visibility = on ? 'visible' : 'hidden';
+    o.root.style.opacity = on ? 1 : 0;
     if (!on) continue;
     if (o.type) PRIM[o.type].draw(o, t, api); else drawArt(o, t);
   }
