@@ -39,6 +39,15 @@ const WORDS = {
 // Plain fade-and-rise (no "words" key), the old look.
 function showWord(c, t, ts, out) { const name = F.style?.words; if (!name || name === 'fade') return show(c, vis(t, ts, out)); WORDS[name](c, t, ts, out); }
 
+// The icon that fills its tile: an empty rim in the file is cut off, and a round icon colours the tile, so no second border shows.
+function logoTile(im) {
+  const n = 100, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, n, n);
+  const at = (x, y) => g.getImageData(x, y, 1, 1).data, rim = Array.from({ length: 15 }, (_, i) => i).find((i) => at(50, i)[3] > 200) ?? 0;
+  const p = rim > 1 ? rim : 0, k = 100 / (100 - 2 * p), round = !p && at(9, 9)[3] < 20, col = round ? at(50, 4) : null;
+  return `<img src="${url(F.logo)}" style="position:absolute;left:${-p * k}%;top:${-p * k}%;width:${100 * k}%;height:${100 * k}%;object-fit:cover${col ? `;background:rgb(${col[0]},${col[1]},${col[2]})` : ''}">`;
+}
+
 // Logo beat: the logo's own move in, from the logo beat's start.
 const LOGO = {
   turn: (k) => ({ tf: `rotateY(${-(1 - k) * 180}deg)`, o: k > 0.5 ? 1 : k * 2 }),
@@ -63,16 +72,16 @@ function logoFx(t) {
   const on = t >= b.t0 - 0.1 && t < b.end + 0.1;
   if (name === 'lastlight') q('#stage').style.filter = on ? `brightness(${1 - 0.85 * smooth(clamp((t - b.t0) / 0.5))})` : '';
   if (!on) return;
-  const s = step(t - b.t0, name === 'bounce' ? 9 : 9.5, name === 'bounce' ? 0.4 : 0.86), k = name === 'approach' ? s : smooth(clamp((t - b.t0) / 0.5)), p = clamp((t - b.t0) / 0.3);
+  const s = step(t - b.t0, name === 'bounce' ? 11 : 9.5, name === 'bounce' ? 0.6 : 0.86), k = name === 'approach' ? s : smooth(clamp((t - b.t0) / 0.5)), p = clamp((t - b.t0) / 0.3);
   const o = LOGO[name](k, s, p), e = b.L.firstElementChild || b.L;
   e.style.opacity = o.o ?? 1; e.style.transform = o.tf || ''; e.style.clipPath = o.clip || ''; e.style.transformOrigin = '50% 50%';
 }
 
-// End card layouts: the shape (rect), the text box (text) and a backdrop decoration drawn on #back (deco).
+// End card layouts: the shape (rect), the text box (text), where the logo sits when it must not fill the shape (logo: left, top, size) and a backdrop decoration drawn on #back (deco).
 const END = {
   receipt: { rect: [640, 330, 420, 560, 8, 2], text: { x: 640, y: 380, w: 360, align: 'c' } },
   disc: { rect: [400, 400, 520, 520, 260, 0], text: { x: 720, y: 400, w: 360, align: 'l' } },
-  scoreboard: { rect: [640, 400, 1040, 360, 20, 0], text: { x: 640, y: 330, w: 980, align: 'c' } },
+  scoreboard: { rect: [640, 400, 1040, 360, 20, 0], text: { x: 440, y: 400, w: 670, align: 'l' }, logo: [60, 70, 220] },
   list: { rect: [640, 400, 760, 480, 28, 0], text: { x: 520, y: 400, w: 560, align: 'l' } },
   bridge: { rect: [640, 400, 1100, 280, 24, 0], text: { x: 640, y: 400, w: 900, align: 'c' } },
   baseline: { rect: [640, 330, 1040, 100, 0, 0], text: { x: 640, y: 300, w: 1000, align: 'c' },

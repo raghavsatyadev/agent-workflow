@@ -144,7 +144,9 @@ BACKS.finder = (c, t, o, p) => {
   for (const [x, y, sx, sy] of [[40, 40, 1, 1], [1240, 40, -1, 1], [40, 760, 1, -1], [1240, 760, -1, -1]]) { c.beginPath(); c.moveTo(x, y + 60 * sy); c.lineTo(x, y); c.lineTo(x + 60 * sx, y); c.stroke(); }
   c.globalAlpha = 0.07; c.lineWidth = 1; for (const x of [427, 853]) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 800); c.stroke(); }
   for (const y of [267, 533]) { c.beginPath(); c.moveTo(0, y); c.lineTo(1280, y); c.stroke(); }
-  c.globalAlpha = 0.5; c.strokeRect(1150, 716, 34, 16); c.fillRect(1184, 721, 3, 6); c.globalAlpha = 1;
+  // Camera battery mark: body, tip and three of four bars.
+  c.globalAlpha = 0.5; c.lineWidth = 3; c.beginPath(); c.roundRect(1150, 706, 56, 26, 6); c.stroke(); c.fillStyle = p.ink; c.beginPath(); c.roundRect(1209, 714, 5, 10, 2); c.fill();
+  for (let i = 0; i < 3; i++) c.fillRect(1156 + i * 11.5, 712, 9, 14); c.globalAlpha = 1;
 };
 BACKS.road = (c, t, o, p) => {
   // speed: a number, or [{at, v}] changing by word.

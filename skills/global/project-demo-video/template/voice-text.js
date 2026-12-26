@@ -17,6 +17,7 @@ PRIM.words = {
       b.rowEls = b.rows.map((r) => { const e = el('', b.wrap); e.style.cssText = 'position:relative;height:' + size * 1.25 + 'px'; return e; });
       b.strikeEls = b.strikes.map(() => el('', b.wrap));
     } else if (b.mode === 'score') {
+      b.wrap.style.cssText += ';line-height:1;letter-spacing:0;font-variant-numeric:tabular-nums'; // One digit row is exactly 1em.
       b.vals = (b.value || []).map((v) => ({ t: when(v.at), v: v.v }));
       b.shakeT = b.shake ? when(b.shake.at) : null;
       if (b.shakeT !== null) CUES.land.push(b.shakeT);
@@ -76,7 +77,7 @@ function drawScore(b, t) {
     if (!/\d/.test(c)) return c;
     const to = +c, from = /\d/.test(pchars[i]) ? +pchars[i] : to;
     const d = idx === 0 ? to : mix(from, to, k);
-    return `<span style="display:inline-block;height:1em;overflow:hidden;vertical-align:top"><span style="display:block;transform:translateY(${-d * 1}em)">${[...Array(10).keys()].join('<br>')}</span></span>`;
+    return `<span style="display:inline-block;margin:0;width:.62em;height:1em;line-height:1;overflow:hidden;vertical-align:top"><span style="display:block;text-align:center;transform:translateY(${-d * 1}em)">${[...Array(10).keys()].join('<br>')}</span></span>`;
   }).join('');
   const sh = b.shakeT !== null && t >= b.shakeT ? 14 * Math.sin((t - b.shakeT) * 40) * Math.exp(-(t - b.shakeT) * 9) : 0;
   b.wrap.style.transform = `translateX(${sh}px)`;

@@ -16,7 +16,15 @@ function makePiece(src, crop = [0, 0, 1, 1], w = 300, parent = cam) {
     `background-image:url("${url(src)}");background-size:${fw * HI}px ${fh * HI}px;background-position:${-x * fw * HI}px ${-y * fh * HI}px;` +
     `transform-origin:50% 50%;transform:scale(${1 / HI})`;
   e.W = w; e.H = h; e.hi = HI;
+  if (seeThrough(im, crop)) e.art = im;
   return e;
+}
+
+// Flat art with see-through corners: it is drawn without a card behind it, and its shadow follows its own shape.
+function seeThrough(im, [x, y, w, h]) {
+  const c = document.createElement('canvas'); c.width = c.height = 1;
+  const g = c.getContext('2d', { willReadFrequently: true }), at = (u, v) => { g.clearRect(0, 0, 1, 1); g.drawImage(im, Math.min(im.width - 1, u * im.width), Math.min(im.height - 1, v * im.height), 1, 1, 0, 0, 1, 1); return g.getImageData(0, 0, 1, 1).data[3]; };
+  return [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].some(([u, v]) => at(u, v) < 20);
 }
 
 // The shot showing at time t in a screen beat: the last step with a shot that has started.
@@ -65,8 +73,19 @@ function drawFly(p, t, box, end) {
 const CARD_CSS = `.cardlbl{background:var(--card);border-radius:18px;display:grid;place-items:center;font:700 26px G;box-shadow:0 1px 2px #0002,0 14px 30px -12px var(--sh);white-space:nowrap;position:absolute;left:0;top:0}`;
 let cardCSS = false;
 
+// Cards under a text move down, and shrink if they must, until they clear the lowest line of the beat. Called once the text is laid out.
+function cardRoom(b, boxes) {
+  if (cardRegion(b).mode !== 'bottom' || !boxes.length) return;
+  const top = Math.max(...boxes.map((e) => e.offsetTop + e.offsetHeight)) + 28, H = Math.max(...b.items.map((e) => e.H)), cy = 525;
+  if (cy - H / 2 >= top) return;
+  const k = Math.min(1, (772 - top) / H);
+  if (k < 0.45) throw Error(`cards: ${boxes.length > 1 ? 'the text leaves' : 'this much text leaves'} no room for the cards; split "say" with "steps"`);
+  b.room = { cy: Math.max(top + (H * k) / 2, Math.min(cy, 772 - (H * k) / 2)), k };
+}
+
 // Region where cards sit so they never overlap on-screen `say` text.
 function cardRegion(b) {
+  if (b.room) return { cx: 640, cy: b.room.cy, maxW: 1160, mode: 'bottom', k: b.room.k };
   if (Array.isArray(b.at)) return { cx: b.at[0], cy: b.at[1], maxW: 1160, mode: 'custom' };
   const hasSay = !!(b.say || b.steps?.some((s) => s.say));
   if (!hasSay) return { cx: 640, cy: 400, maxW: 1160, mode: 'full' };
@@ -81,6 +100,9 @@ function cardRegion(b) {
   return { cx: 930, cy: 400, maxW: 600, mode: 'right' };
 }
 
+// "at" of a cards beat is a place [x, y] or a spoken word; only the first one says where the cards go.
+const spot = (b) => (Array.isArray(b.at) ? b.at : []);
+
 const LAYOUT = {
   // Fan: cards on an arc in the region opposite on-screen text, each flies in from the top right and turns into place.
   fan(b, e, t, s) {
@@ -91,18 +113,18 @@ const LAYOUT = {
     if (span0 > reg.maxW) { const k = reg.maxW / span0; R *= k; sc = clamp(k, 0.55, 1); }
     const a = (e.i - (n - 1) / 2) * gap, r = (a * Math.PI) / 180, drop = R * (1 - Math.cos(maxR));
     const x = reg.cx + R * Math.sin(r), y = reg.cy - drop * 0.4 + R * (1 - Math.cos(r));
-    return { x: mix(reg.cx + 520, x, s), y: mix(reg.cy - 480, y, s), rot: mix(40, a, s), sc };
+    return { x: mix(reg.cx + 520, x, s), y: mix(reg.cy - 480, y, s), rot: mix(40, a, s), sc: sc * (reg.k ?? 1) };
   },
-  // Shelf: a row of covers with the focused one in the middle, the others turn away.
+  // Shelf: a row of covers with the focused one in the middle, the others turn away ("turn" degrees per place, 64 at most).
   shelf(b, e, t, s) {
     const reg = cardRegion(b), d = e.i - (b.focusT?.at(t) ?? 0), W = e.W;
     const maxSpan = (b.items.length - 1) * 0.78 * W + W;
-    const sc0 = reg.maxW < maxSpan ? clamp(reg.maxW / maxSpan, 0.55, 1) : 1;
-    const x = reg.cx + d * 0.78 * W * sc0;
+    const sc0 = reg.maxW < maxSpan ? clamp(reg.maxW / maxSpan, 0.55, 1) : 1, k = reg.k ?? 1;
+    const x = reg.cx + d * 0.78 * W * sc0 * k;
     let op = 1;
     if (reg.mode === 'right') op = clamp((x - (e.W * sc0) / 2 - 570) / 60);
     else if (reg.mode === 'left') op = clamp((690 - (x + (e.W * sc0) / 2)) / 60);
-    return { x, y: reg.cy, rotY: -32 * d, sc: sc0 * (1 - 0.14 * Math.min(Math.abs(d), 2)), z: -Math.abs(d), op };
+    return { x, y: reg.cy, rotY: clamp(-(b.turn ?? 32) * d, -64, 64), sc: k * sc0 * (1 - 0.14 * Math.min(Math.abs(d), 2)), z: -Math.abs(d), op };
   },
   // Pile: items fall into a box and stack in columns.
   pile(b, e, t, s) {
@@ -112,18 +134,18 @@ const LAYOUT = {
   },
   // River: rows move up at a constant speed; a row's picture opens when it reaches the middle.
   river(b, e, t, s) {
-    const sp = b.speed ?? 90, rh = e.H + 16, span = b.items.length * rh, cy = b.at?.[1] ?? 400;
+    const sp = b.speed ?? 90, rh = e.H + 16, span = b.items.length * rh, cy = spot(b)[1] ?? 400;
     const y = cy + ((((e.i * rh - (t - b.t0) * sp) % span) + span) % span) - span / 2;
-    return { x: b.at?.[0] ?? 640, y, rot: 0, sc: 1 };
+    return { x: spot(b)[0] ?? 640, y, rot: 0, sc: 1 };
   },
   // Rows: stacked under each other.
   rows(b, e, t, s) {
-    const n = b.items.length, rh = e.H + (b.gap ?? 9), cy = b.at?.[1] ?? 400;
-    return { x: b.at?.[0] ?? 640, y: cy + (e.i - (n - 1) / 2) * rh, sc: 1, rot: 0 };
+    const n = b.items.length, rh = e.H + (b.gap ?? 9), cy = spot(b)[1] ?? 400;
+    return { x: spot(b)[0] ?? 640, y: cy + (e.i - (n - 1) / 2) * rh, sc: 1, rot: 0 };
   },
   // Lanes: two columns; an item that moves crosses to the right and the left ones close the gap.
   lanes(b, e, t, s) {
-    const cx = b.at?.[0] ?? 640, cy = b.at?.[1] ?? 400, rh = e.H + (b.gap ?? 9), moved = e.moveT !== undefined && t >= e.moveT;
+    const cx = spot(b)[0] ?? 640, cy = spot(b)[1] ?? 400, rh = e.H + (b.gap ?? 9), moved = e.moveT !== undefined && t >= e.moveT;
     const left = b.items.filter((o) => o.moveT === undefined || t < o.moveT), idx = left.indexOf(e);
     const top = cy - (b.items.length / 2) * rh;
     if (!moved) return { x: cx - e.W * 0.6, y: top + (idx >= 0 ? idx : 0) * rh, sc: 1, rot: 0 };
@@ -132,13 +154,13 @@ const LAYOUT = {
   },
   // Fall: a grid; out = free fall into a counter at the bottom.
   fall(b, e, t, s) {
-    const n = b.items.length, cols = Math.ceil(Math.sqrt(n)), cx = b.at?.[0] ?? 640, cy = b.at?.[1] ?? 360;
+    const n = b.items.length, cols = Math.ceil(Math.sqrt(n)), cx = spot(b)[0] ?? 640, cy = spot(b)[1] ?? 360;
     const c = e.i % cols, r = Math.floor(e.i / cols), x = cx + (c - (cols - 1) / 2) * (e.W + 16), y = cy + (r - (Math.ceil(n / cols) - 1) / 2) * (e.H + 16);
     const dt = e.outT !== undefined ? Math.max(0, t - e.outT) : 0;
     return { x: x + (e.outT !== undefined ? rnd(e.i, 5) * 80 * dt : 0), y: y + 1300 * dt * dt, rot: e.outT !== undefined ? (rnd(e.i, 7) * 2 - 1) * 90 * dt : 0, sc: 1 };
   },
   // Sleeve: a cover over a record; out slides the record out and turns it, stop brings it back.
-  sleeve(b, e, t, s) { return { x: b.at?.[0] ?? 640, y: b.at?.[1] ?? 400, sc: 1, rot: 0 }; },
+  sleeve(b, e, t, s) { const reg = cardRegion(b); return { x: reg.cx, y: reg.cy, sc: 1, rot: 0 }; },
 };
 
 PRIM.cards = {
@@ -153,11 +175,13 @@ PRIM.cards = {
       if (it.img) e = makePiece(it.img, it.crop || [0, 0, 1, 1], W0, b.root);
       else if (it.logo) e = makePiece(F.logo, [0, 0, 1, 1], W0, b.root);
       else { e = el('cardlbl', b.root, it.label); e.W = W0; e.H = it.h ?? Math.round(W0 * 0.62); e.style.width = W0 + 'px'; e.style.height = e.H + 'px'; }
-      e.style.borderRadius = (it.r ?? 18) * (e.hi || 1) + 'px';
+      e.style.borderRadius = e.art ? 0 : (it.r ?? 18) * (e.hi || 1) + 'px';
       e.style.transformOrigin = '50% 50%';
-      e.style.boxShadow = e.className.includes('cardlbl') ? '' : `0 ${2 * (e.hi || 1)}px ${4 * (e.hi || 1)}px #0002,0 ${16 * (e.hi || 1)}px ${34 * (e.hi || 1)}px -${12 * (e.hi || 1)}px var(--sh)`;
+      e.shadow = e.art ? `drop-shadow(0 ${3 * HI}px ${4 * HI}px #0002) drop-shadow(0 ${16 * HI}px ${18 * HI}px color-mix(in srgb,var(--sh) 55%,transparent))` : '';
+      e.style.boxShadow = e.art || e.className.includes('cardlbl') ? '' : `0 ${2 * (e.hi || 1)}px ${4 * (e.hi || 1)}px #0002,0 ${16 * (e.hi || 1)}px ${34 * (e.hi || 1)}px -${12 * (e.hi || 1)}px var(--sh)`;
       Object.assign(e, { i, inT: it.in !== undefined ? when(it.in) : b.t0 + 0.1 + i * 0.08, outT: it.out !== undefined ? when(it.out) : undefined, moveT: it.move !== undefined ? when(it.move) : undefined });
       const col = i % Math.max(1, Math.floor((b.box?.[2] ?? 1e9) / (W0 + 10)));
+      if ((it.states || []).some((st) => st.face)) { e.back = el('', e); e.back.style.cssText = 'position:absolute;inset:0;border-radius:inherit;visibility:hidden;background:linear-gradient(var(--card) 14%,color-mix(in srgb,var(--ink) 78%,var(--card)) 14% 34%,var(--card) 34%)'; }
       e.stackH = colH[col] ?? 0; colH[col] = e.stackH + e.H + 10;
       for (const k of ['grey', 'face', 'o', 'rot']) { const tr = new Track(k === 'o' ? 1 : 0); (it.states || []).forEach((st) => st[k] !== undefined && tr.to(when(st.at), st[k], 9.5, 0.86)); e['T' + k] = tr; }
       CUES.pop.push(e.inT); CUES.land.push(e.inT + 0.35);
@@ -172,13 +196,14 @@ PRIM.cards = {
       const s = step(t - e.inT, 9.5, 0.86), v = layout(b, e, t, s), g = e.Tgrey.at(t), face = e.Tface.at(t), o0 = e.To.at(t), rot0 = e.Trot.at(t);
       let { x, y, rot = 0, sc = 1, rotY = 0, z = 0, op = 1 } = v;
       if (b.pick && e.i === b.pick.i) { const q = smooth(clamp((t - b.pick.t) / 0.5)); x = mix(x, b.pick.to?.[0] ?? reg.cx, q); y = mix(y, b.pick.to?.[1] ?? reg.cy - 30, q); sc = mix(sc, b.pick.scale ?? 1.35, q); rot = mix(rot, 0, q); z += 10 * q; }
-      else if (b.pick) { const q = smooth(clamp((t - b.pick.t) / 0.5)); y += 220 * q; op *= 1 - 0.55 * q; }
+      else if (b.pick) { const q = smooth(clamp((t - b.pick.t) / 0.5)); y += 260 * q; op *= 1 - q; } // Half-clear cards would show each other's labels.
       const vis = t >= e.inT - 0.05 && (e.outT === undefined || t < e.outT + 0.6), hi = e.hi || 1;
       e.style.visibility = vis ? 'visible' : 'hidden';
       e.style.opacity = op * o0;
-      e.style.filter = g > 0.01 ? `grayscale(${g})` : '';
+      e.style.filter = [g > 0.01 ? `grayscale(${g})` : '', e.shadow].filter(Boolean).join(' ');
       e.style.transform = `translate(${x - (e.W * hi) / 2}px,${y - (e.H * hi) / 2}px) perspective(1200px) rotateY(${rotY + 180 * face}deg) rotate(${rot + rot0}deg) scale(${sc / hi})`;
       e.style.zIndex = Math.round(1000 + z * 10);
+      if (e.back) e.back.style.visibility = vis && Math.cos(((rotY + 180 * face) * Math.PI) / 180) < 0 ? 'inherit' : 'hidden'; // A turned card shows its plain back, not a mirrored front.
     });
     if (b.cnt) { const n = b.items.filter((e) => t >= e.inT).length; b.cnt.style.visibility = 'visible'; b.cnt.textContent = (b.count.prefix || '') + n; }
   },

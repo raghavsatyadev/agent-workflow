@@ -12,6 +12,7 @@ from urllib.parse import unquote
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render import HOST, KIT, ff
 from voice_audio import mix
+from voice_check import beat_times, check_layout, lift_sheet
 
 
 def clip_uses(node):
@@ -112,19 +113,29 @@ def run(a, theme):
         base, film, words, clips = load(a.config, theme, work)
         job = (str(base), film, words, clips, theme)
         with sync_playwright() as pw:
-            b, _, info = open_film(pw, job, 1)
+            b, page, info = open_film(pw, job, 1)
+            name, frames, total, faults = film.get("file", "film"), Path(work) / "f", info["TOTAL"], []
+            frames.mkdir()
+            if a.check:
+                faults, lifts = check_layout(page)
+                beats = beat_times(page) if a.beats else []
+                if lifts and not a.at:
+                    lift_sheet(page, lifts, work, a.out / f"{name}-{theme}-lifts.jpg")
             b.close()
-        name, frames, total = film.get("file", "film"), Path(work) / "f", info["TOTAL"]
-        frames.mkdir()
         if a.check:
             n = 24
-            times = [float(x) for x in a.at.split(",")] if a.at else [0.8 + k * (total - 1.2) / (n - 1) for k in range(n)]
-            shoot((job, list(enumerate(times)), str(frames), 0.5))
+            times = [float(x) for x in a.at.split(",")] if a.at else beats or [0.8 + k * (total - 1.2) / (n - 1) for k in range(n)]
+            shoot((job, list(enumerate(times)), str(frames), a.shot_scale))
             if ERRORS:
                 sys.exit(f"{theme}: {len(ERRORS)} browser error(s):\n" + "\n".join(ERRORS[:20]))
             out = a.out / f"{name}-{theme}-sheet.jpg"
             ff("-framerate", 1, "-i", frames / "%05d.jpg", "-vf", f"tile=4x{-(-len(times) // 4)}:padding=6", "-frames:v", 1, out)
-            return print(f"{theme}: {total:.1f}s, 0 console errors, {out}, frames at " + " ".join(f"{t:.1f}" for t in times))
+            if a.keep:
+                for i, t in enumerate(times):
+                    shutil.copy(frames / f"{i:05d}.jpg", a.out / f"{name}-{theme}-{t:06.2f}.jpg")
+            for _, m in faults:
+                print(f"{theme}: LAYOUT {m}")
+            return print(f"{theme}: {total:.1f}s, {len(faults)} layout warning(s), 0 console errors, {out}, frames at " + " ".join(f"{t:.1f}" for t in times))
         n = round(total * 60) * a.blur
         times = [(i, max(0, (i // a.blur + ((i % a.blur) - (a.blur - 1) / 2) / a.blur * 0.5) / 60)) for i in range(n)]
         size = -(-n // a.workers)
@@ -152,6 +163,9 @@ if __name__ == "__main__":
     p.add_argument("--theme", default="both", choices=["light", "dark", "both"])
     p.add_argument("--check", action="store_true")
     p.add_argument("--at", help="with --check: comma separated film seconds")
+    p.add_argument("--beats", action="store_true", help="with --check: start, middle and end of every beat and step")
+    p.add_argument("--keep", action="store_true", help="with --check: also keep every frame as its own picture")
+    p.add_argument("--shot-scale", type=float, default=0.5, help="with --check: 2 shows edges and corners as the full film has them")
     p.add_argument("--blur", type=int, default=3)
     p.add_argument("--scale", type=float, default=2, help="2 renders the full film at 2560x1600")
     p.add_argument("--crf", type=int, default=20, help="quality of the web copy, lower is sharper")

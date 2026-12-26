@@ -22,8 +22,8 @@ function planEnter(b, i, all) {
   b.t0 = e.tb;
 }
 
-// Where the old beat's text stops: at the middle of its transition minus half of it.
-function endOf(b, i) { const n = B[i + 1]; return n?.tr ? n.tr.tb - n.tr.d / 2 : b.end - 0.02; }
+// Where the old beat's text starts to leave. It is gone when the new beat shows (tb), so it never lies over the new picture.
+function endOf(b, i) { const n = B[i + 1]; return n?.tr ? n.tr.tb - (F.style?.words === 'slam' ? 0 : Math.max(0.16, n.tr.d / 2)) : b.end - 0.02; }
 
 function pushWhoosh(b) {
   const tr = b.tr;
