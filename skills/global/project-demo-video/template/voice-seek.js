@@ -23,7 +23,7 @@ function seek(t) {
     const ab = B[idx], isPrim = !!PRIM[ab?.type];
     let sop = isPrim ? 0 : 1;
     if (!ab?.tr && t < LOOP) {
-      if (isPrim && idx > 0) sop = 1 - clamp((t - ab.t0) / 0.16);
+      if (isPrim && idx > 0 && !ab.same) sop = 1 - clamp((t - ab.t0) / 0.16);
       else if (!isPrim && idx > 0 && PRIM[B[idx - 1]?.type]) sop = clamp((t - ab.t0) / 0.16);
     }
     N.s.style.opacity = sop;

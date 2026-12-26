@@ -249,6 +249,25 @@ Who speaks is lit, the other waits in the dark. A `pic` takes `on`, `off` and `v
 
 `pos` puts each device where you want it (centre and height). The second line is a step in a `screen`: one spot walks over the picture.
 
+### `troupe`: shapes as actors (look `shapes`)
+
+`"look": { "name": "shapes", "ground": { "light": "#c9b6ff", "dark": "#1c0c38" } }`: bright flat Material 3 Expressive shapes, no gradient, no shadow. One `troupe` beat holds the whole film; a later one with `"same": true` goes on in the same scene (use it for the sign-off, so the music ends in time). Every colour is `"#rrggbb"` or `{ light, dark }`. Works at film speed: about 200 shapes per frame. Full example: the Bulk YouTube Search film.
+
+```json
+{ "type": "troupe", "bpm": 122, "say": ["Dear", "*cousin*"], "place": { "x": 70, "y": 230, "w": 600, "size": 148 }, "color": "#1d0a33", "pop": "#c81900",
+  "ground": [{ "color": "#c9b6ff" }, { "at": "sent-0.4", "color": "#ffb3d1", "from": [200, 200], "shape": "burst" }],
+  "actors": [{ "id": "me", "shape": "cookie9", "color": "#ff4b33", "x": 980, "y": 410, "s": 430, "eyes": {}, "lid": 0.6, "moves": [{ "at": "cousin", "do": "nod" }, { "at": "slept", "shape": "squircle", "open": 0, "w": 8 }] }],
+  "crowd": { "shapes": ["circle", "heart"], "colors": { "light": ["#1048f5"], "dark": ["#4d7dff"] }, "list": [[0, 0], [1, 0]], "moves": [{ "form": "off", "side": "right" }, { "at": "two", "form": "grid", "box": [660, 34, 586, 732], "cols": 13, "size": 42, "by": 0.5 }] },
+  "windows": [{ "id": "app", "shot": "home-{theme}.jpg", "from": "Bulk-0.3", "shape": "cookie9", "x": 965, "y": 420, "w": 2, "h": 2, "view": [0.02, 0.2, 0.98], "moves": [{ "at": "Bulk-0.3", "shape": "rect", "wide": 550, "h": 480, "r": 26 }] }] }
+```
+
+- **Shapes**: circle, squircle, cookie4/6/7/9/12, clover4/8, flower, sunny, burst, boom, tri, pent, gem, diamond, heart, shield, pill, rect, arch, cup, slant. A move with another `shape` morphs there.
+- **Moves** are springs to `x y s wide h r rot open lid gx gy` (`gx`/`gy`: where the eyes look) and `color`: `w` is the speed (8), `damp` 1 has no bounce. `do` is a gesture: hop, shake, squash, thump, nod, sway, breathe, dance, look, spin, turning.
+- **Ground**: the next colour grows out of `from` as a `shape`. Start it at the text and before its first word, or white letters stand on the old colour.
+- **Crowd**: forms grid (`hole`, `jitter`, `brick`), lines, row, queue (`gate`, `passed`), points, point, ring, off. Moods idle, hop, dance, sway, sleep, look, search, still; `acts` wave, bump, nod. `sort`: id, hue, mix. An actor with `of` and `hold` is crowd member number `of`, taken out by hand.
+- **Windows**: `view` is `[x0, y0, x1]` of the picture (0 to 1), the height follows from the window. A move may have a new `shot` with `from` (where it opens), a new `view`, or `tap`. Changing `shot` and `view` together scrolls over the new picture; for a clean cut use `dur` 0.01 and `w` 400, and give the new height in a second move with its own `w`. A window with `z` above the crowd's (2) hides the crowd behind it.
+- **Words** `"style": { "words": "voice" }`: every word swells in weight and width while it is spoken. A 4th value in `words.json` (0 to 1) is its loudness. A swollen word is wider than `place.w`; `--check` measures it.
+
 ### Transitions
 
 ```json
