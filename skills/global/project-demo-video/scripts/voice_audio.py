@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from voice_levels import levels, tone
+
 R, LEAD = 48000, 0.6
 tt = lambda d: np.arange(int(d * R)) / R
 
@@ -71,6 +73,30 @@ def level(bed, keep=0.12):
     lv = 10 * np.log10(glide((bed[:m * h] ** 2).mean(1).reshape(m, h).mean(1), 1.1, 50) + 1e-9)
     g = glide(np.clip((np.median(lv) - lv) * (1 - keep), -10, 14), 0.5, 50)
     return bed * (10 ** (np.interp(np.arange(len(bed)), np.arange(m) * h + h / 2, g) / 20))[:, None]
+
+
+def voice_and_bed(base, film, info, n, T):
+    """The voice in its place, its dip for the effects, and the music bed under it: what mix() writes and what voice_levels.py measures."""
+    v = read(Path(base) / film.get("voice", "voice.mp3"), 1)[:, 0]
+    v = v / np.abs(v).max()
+    vo = np.zeros(n)
+    i = int(LEAD * R)
+    vo[i:i + len(v)] = v[:n - i]
+    w = np.hanning(int(0.18 * R))
+    size = 2 ** int(np.ceil(np.log2(n + len(w))))
+    env = np.fft.irfft(np.fft.rfft(np.abs(vo), size) * np.fft.rfft(w / w.sum(), size), size)[len(w) // 2:len(w) // 2 + n]
+    on, duck = env > 0.05, 1 - 0.5 * np.clip(env / 0.09, 0, 1)
+    db = lambda x: 20 * np.log10(np.sqrt((x[on] ** 2).mean()) + 1e-9)
+    folder = film.get("music", "~/.agents/film-music")
+    folder = Path(base, Path(folder).expanduser()) if folder else None
+    bed = np.zeros((n, 2))
+    if folder and (folder / "music.json").is_file():
+        track = tone(music(folder, n, info["CUES"]), info["CUES"].get("tone"), R)
+        h = R // 50                                                # The dip under the voice is slow: it holds between words instead of pumping.
+        slow = np.interp(np.arange(n), np.arange(0, n, h), glide(duck[::h], 1.6, 50))
+        bed = (track if film.get("dynamics") else level(track)) * slow[:, None] * (np.clip((T - np.arange(n) / R) / 1.3, 0, 1) ** 1.3)[:, None]
+        bed *= 10 ** ((db(vo * 0.85) - 12.5 - db(bed)) / 20)       # Music sits 12.5 dB under the voice.
+    return vo, duck, bed, db
 
 
 def mix(base, film, words, info, wav):
@@ -146,26 +172,15 @@ def mix(base, film, words, info, wav):
     imp = [band(rng.normal(size=len(ir)), 200, 6000) * np.exp(-ir * 3.6) for _ in (0, 1)]
     fx += np.stack([np.fft.irfft(np.fft.rfft(wet[:, k], m) * np.fft.rfft(imp[k], m), m)[:n] for k in (0, 1)], 1) * 0.014
 
-    v = read(Path(base) / film.get("voice", "voice.mp3"), 1)[:, 0]
-    v = v / np.abs(v).max()
-    vo = np.zeros(n)
-    i = int(LEAD * R)
-    vo[i:i + len(v)] = v[:n - i]
-    w = np.hanning(int(0.18 * R))
-    size = 2 ** int(np.ceil(np.log2(n + len(w))))
-    env = np.fft.irfft(np.fft.rfft(np.abs(vo), size) * np.fft.rfft(w / w.sum(), size), size)[len(w) // 2:len(w) // 2 + n]
-    on, duck = env > 0.05, 1 - 0.5 * np.clip(env / 0.09, 0, 1)
-    db = lambda x: 20 * np.log10(np.sqrt((x[on] ** 2).mean()) + 1e-9)
-    folder = film.get("music", "~/.agents/film-music")
-    folder = Path(base, Path(folder).expanduser()) if folder else None
-    bed = np.zeros((n, 2))
-    if folder and (folder / "music.json").is_file():
-        track = music(folder, n, c)
-        h = R // 50                                                # The dip under the voice is slow: it holds between words instead of pumping.
-        slow = np.interp(np.arange(n), np.arange(0, n, h), glide(duck[::h], 1.6, 50))
-        bed = (track if film.get("dynamics") else level(track)) * slow[:, None] * (np.clip((T - np.arange(n) / R) / 1.3, 0, 1) ** 1.3)[:, None]
-        bed *= 10 ** ((db(vo * 0.85) - 12.5 - db(bed)) / 20)       # Music sits 12.5 dB under the voice.
+    vo, duck, bed, db = voice_and_bed(base, film, info, n, T)
     out = bed + fx * 0.55 * (1 - 0.3 * (1 - duck) / 0.5)[:, None] + vo[:, None] * 0.85
     raw = (out * 0.5).astype(np.float32).tobytes()
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(R), "-ac", "2", "-i", "-", "-af", "loudnorm=I=-15:TP=-1.5:LRA=9", "-ar", str(R), str(wav)], input=raw, check=True)
     return f"voice {db(vo * 0.85):.1f} dB, music {db(bed):.1f} dB under it" if bed.any() else "no music file, voice and effects only"
+
+
+def film_levels(base, film, info):
+    """Loudness per frame for films that listen to their own sound ("aurora")."""
+    T = info["TOTAL"]
+    vo, _, bed, _ = voice_and_bed(base, film, info, int(T * R), T)
+    return levels(vo, bed, T, R)

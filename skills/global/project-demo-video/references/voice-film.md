@@ -99,6 +99,7 @@ It drives the shape, camera, devices, cards, layers, curves, lifts, text and tra
 | `draft` | Millimetre paper, thin arrows to the device | `grid`, `corners`, `arrows` (`false` hides them) |
 | `real` | A quiet colour taken from the first clip | `ground` |
 | `studio` | A coloured sweep with one soft lamp, real depth and shadows; made for the [`stage`](#stage-real-things-on-a-set) beat | `floor`, `wall` (each `{light, dark}`), `lamp: {pos, key, fill, size}`, `shine` (gloss of the floor), `pool`, `passes` |
+| `aurora` | Slow flowing colour with depth, drawn on the graphics card; deep at night, daylight in the light theme. Made for the [`aurora`](#aurora-one-line-that-listens) beat | |
 
 `style` keys win over the look. `place` on a beat or step puts its text elsewhere:
 
@@ -170,6 +171,29 @@ Set `"look": "studio"` on the film. One beat, one continuous scene: cards, phone
 - `crowd: [{at, x, s, r, until}]` throws shadows of up to 6 people on the wall.
 - Keep the camera's opening (`ap`) small, 0.12 or less, so card faces stay sharp. Pan between two places on one sweep instead of cutting.
 - Needs a graphics card with Vulkan: the script starts Chrome with it when a film has a `stage`. Blur comes from the 24 passes per picture, so leave `--blur` at 1.
+
+### `aurora`: one line that listens
+
+Set `"look": "aurora"` on the film. One beat, one continuous scene: a line of light is the character. It has a pose, moves with the voice and the music (read from the film's own sound, the same in every render), carries small earphones and lights the edges of phones near it.
+
+```json
+{ "type": "aurora",
+  "line": [{ "y": 520 }, { "at": "much", "y": 545, "bumps": [[330, -185, 135]], "w": 11, "z": 0.4, "from": 330 }],
+  "sing": [{ "v": 60 }, { "at": "Nobody", "v": 7 }], "voice": [{ "v": 10 }], "tremble": [{ "v": 0 }, { "at": "hard", "v": 5 }],
+  "buds": [{ "id": "l", "ring": "left", "x": 330, "yaw": 28, "size": 92, "moves": [{ "at": "earphones", "do": "drop" }, { "at": "back", "do": "fling" }] }],
+  "things": [{ "id": "p", "img": "app-{theme}.jpg", "x": 1010, "w": 344, "yaw": -9 },
+    { "id": "g", "kind": "piece", "of": "p", "img": "graph-{theme}.jpg", "box": [0.06, 0.25, 0.89, 0.16], "r": 0.05, "at": "shows", "until": "Find", "x": 905, "y": 418, "w": 590 }],
+  "tone": [{ "at": "much", "low": 8, "high": -9 }, { "at": "back" }],
+  "steps": [{ "say": "This is a *song.*", "place": { "x": 640, "y": 190, "w": 1100, "size": 128, "align": "c" } }] }
+```
+
+- `line`: poses. `bumps: [[x, dy, width]]` push it up (negative) or down, `w` is the speed, `z` 1 has no bounce; the change starts at x = `from` and runs outward.
+- Life on top, as keys `[{at, v, w}]`: `sing` px with the music (bass left, treble right), `voice` px with the voice, `tremble` nerves. `pulses` (`x`, `dy`, `w`, `d`) are single shoves, `run` a light along the line, `heat` a hot stretch.
+- `ghost` is a dashed second line, `strands` splits the line in three (`split`, `focus`), `pull` puts a handle on it, `ceil` a soft ceiling that it cannot pass.
+- `things`: phones and pieces. A piece leaves its phone's screen and goes back; `box` and `r` are shares of the picture and of the piece, `dim` darkens the phone behind it. `moves` take `img` (with `from` it opens from that point), `tap` and the pose. `frames: [{img}]` follow `pull`, so a real drag plays under the handle.
+- `buds` stand on the line and lean with it. `yaw` 0 looks right, 90 at the viewer, 180 left. `under: true` lets one pass behind the phones. Gestures: `drop`, `fling`, `fall`, `hop`, `nod`, `shake`, `tremble`.
+- `tone` makes the music itself sound wrong from a word on (`low`, `mid`, `high` in dB) and right again later. `count` is a number that counts up.
+- Needs a graphics card with Vulkan, like `stage`.
 
 ### `talk`: two speakers
 

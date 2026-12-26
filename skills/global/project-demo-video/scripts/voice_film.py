@@ -11,7 +11,7 @@ from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render import HOST, KIT, ff
-from voice_audio import mix
+from voice_audio import film_levels, mix
 from voice_check import beat_times, check_layout, lift_sheet
 
 
@@ -92,7 +92,7 @@ ERRORS = []  # JS errors seen while rendering in this process; --check fails if 
 def open_film(pw, job, scale):
     base, film, words, clips, theme = job
     # The ray traced "stage" needs the GPU through Vulkan: Chrome's default (D3D11) loses the context on its long draws.
-    stage = any(x.get("type") == "stage" for x in film["beats"])
+    stage = any(x.get("type") in ("stage", "aurora") for x in film["beats"])
     b = pw.chromium.launch(channel="chrome", headless=True, args=["--use-angle=vulkan", "--ignore-gpu-blocklist"] if stage else [])
     page = b.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=scale)
     page.on("pageerror", lambda e: ERRORS.append(f"page error: {e}"))
@@ -144,6 +144,10 @@ def run(a, theme):
         job = (str(base), film, words, clips, theme)
         with sync_playwright() as pw:
             b, page, info = open_film(pw, job, 1)
+            if any(x.get("type") == "aurora" for x in film["beats"]):  # Its line moves with the sound, and the sound is known only now.
+                film["levels"] = film_levels(base, film, info)
+                b.close()
+                b, page, info = open_film(pw, job, 1)
             name, frames, total, faults = film.get("file", "film"), Path(work) / "f", info["TOTAL"], []
             frames.mkdir()
             if a.check:
