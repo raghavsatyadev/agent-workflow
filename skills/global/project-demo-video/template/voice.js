@@ -56,7 +56,7 @@ async function build(film, words, theme, clips) {
     b.t0 = i ? b.t - ({ statement: 0.34, logo: 0.5, end: 0.3 }[b.type] ?? 0.3) : -9; b.steps = (b.steps || []).map((s) => { s.lines = s.say ? speak(s.say) : null; s.t = s.at !== undefined ? when(s.at) : s.lines?.flat().find((x) => x.t)?.t; if (s.t === undefined) throw Error(`a step of beat ${i + 1} needs "at" or a spoken "say"`); return s; }); });
   HAS_PRIM = B.some((b) => PRIM[b.type]);
   B.forEach((b, i) => planEnter(b, i, B));
-  LOOP = W.at(-1)[2] + LEAD + 1.2; TOTAL = LOOP + 1.2;
+  LOOP = W.at(-1)[2] + LEAD + 1.2; TOTAL = LOOP + 1.2; if (F.loop === false) LOOP = TOTAL + 1; // "loop": false holds the end card instead of going back to the first beat.
   B.forEach((b, i) => { b.end = B[i + 1]?.t0 ?? LOOP; if (b.end <= b.t0) throw Error(`beat ${i + 2} starts before beat ${i + 1}`); });
   // Shape and camera tracks.
   const T = (N.T = {}), r0 = rect(B[0]); 'xywhrb'.split('').forEach((k, i) => (T[k] = new Track(r0[i]))); const C = (N.C = {}); for (const [k, v] of Object.entries({ k: 1, px: 0, py: 0, rx: 0, ry: 0, rz: 0 })) C[k] = new Track(v);

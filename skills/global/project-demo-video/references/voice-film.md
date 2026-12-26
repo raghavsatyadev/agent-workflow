@@ -10,6 +10,7 @@ Every move starts on a spoken word, so voice, motion and music stay together. Yo
 3. Fill `film.json`. Look at each screenshot first and measure `tap`, `lift` and `drop` boxes on it.
 4. `python scripts/voice_film.py film.json --out DIR --check` writes a sheet of 24 frames per theme in seconds. Look at it. Use `--at 12.1,12.4,12.7` for single moments.
 5. `python scripts/voice_film.py film.json --out DIR` renders light and dark with sound: `<file>-<theme>.mp4` at 1920x1200 for a website and `<file>-<theme>-full.mp4` at 2560x1600 to keep or share. Never publish at 1280x800: it looks blurry on phones and large screens. Render one film at a time.
+6. `python scripts/film_qa.py DIR/<file>-light.mp4 DIR/<file>-dark.mp4` must pass: no blank or frozen stretch, right loudness, right stream format.
 
 ## film.json
 
@@ -26,6 +27,8 @@ Every move starts on a spoken word, so voice, motion and music stay together. Yo
 ```
 
 **Time.** `at` is a spoken word: `"sync"`, `"one#2"` (second use), `"sync-0.2"` (0.2 s earlier). Without `at`, a beat or step starts on its first shown word.
+
+**Loop.** The film ends by going back to its first beat, which suits a `pill`. If the first beat starts empty, the end would be blank: set `"loop": false` and the end card stays.
 
 **`say`** is text on screen, one string or one per line. Each word appears when the voice says it, in spoken order. `*word*` uses the accent colour, `13=thirteen` shows 13 when "thirteen" is said, `~word` is shown but not spoken. Skip words freely, but keep the order.
 
@@ -55,8 +58,17 @@ All positions are 0 to 1 of the screenshot. `accent` needs white text to stay re
 
 `~/.agents/film-music/music.json` names one track and its sections (`intro`, `full`, `calm`, in seconds, on the beat). The drop lands on the film's main word: the counter, or `"drop": "word"` in `film.json`. No folder means voice and effects only. Do not commit the track. Credits go into the file's metadata.
 
+## AI clips and music (Google Vids or Flow)
+
+- Music: good for a track of your own. Instrumental, plain words for mood and instruments. Vids exports MP4 only, so take the sound out with ffmpeg, then measure `bpm` and the sections for `music.json`.
+- Clips: 1080p at most, so never full frame in a 2560x1600 film. Small insert or background only, and never in place of the real app screen.
+- Clip prompt: one beat, one camera move (`static shot` for none), one light, and "No dialogue, ambient sound only". A model does not see your other clips, so repeat place, clothes and props each time.
+- Voice: keep the current one. Vids gives no word timings, and every move here needs them.
+- Read the current terms before you publish anything generated.
+
 ## Check before you call it done
 
+- Mute the first 3 seconds: a stranger can tell what the problem is, and frame 1 is not empty.
 - Every word on screen appears when it is spoken, and no text covers another text or the device.
 - Lift boxes cut no letters. The tap sits on the control that opens the next screen.
 - At least one tap, one lift or drop, and one change of device or camera. No beat longer than 5 seconds without a move.
