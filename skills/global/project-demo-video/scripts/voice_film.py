@@ -27,6 +27,23 @@ def clip_uses(node):
             yield from clip_uses(v)
 
 
+def footage(node, base, theme):
+    """Give every "footage" its clip keys, or "missing" when its file is not there: the engine then shows "art" instead."""
+    if isinstance(node, list):
+        for v in node:
+            footage(v, base, theme)
+    elif isinstance(node, dict):
+        if node.get("type") == "footage" and "src" in node:
+            name = node["src"].replace("{theme}", theme)
+            if (base / name).is_file():
+                node.update(clip=node["src"], from_s=node.get("start", 0), speed=node.get("rate", 1))
+            else:
+                node.update(missing=True, artImg=node.get("art"))
+                print(f"note: {name} is not there, using {node.get('art') or 'a plain drawn scene'}", file=sys.stderr)
+        for v in list(node.values()):
+            footage(v, base, theme)
+
+
 def load(path, theme, work):
     """Read the film and its words, and cut recordings into frames.
 
@@ -39,6 +56,7 @@ def load(path, theme, work):
     words = json.loads((base / film.get("words", "words.json")).read_text(encoding="utf-8"))
     words = [[w["text"], w["start"], w["end"]] if isinstance(w, dict) else w for w in words]
     clips = {}
+    footage(film, base, theme)
     for s in clip_uses(film):
         name = s["clip"].replace("{theme}", theme)
         dur, speed, crop, ramp = s.get("dur", 6), s.get("speed", 1), s.get("crop"), s.get("ramp")

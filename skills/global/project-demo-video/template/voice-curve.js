@@ -28,7 +28,10 @@ PRIM.curve = {
     b.n = n; b.box = b.box || [80, 200, 1120, 380];
     b.pts = lineTracks(n, keys);
     b.target = b.target ? Array.from({ length: n }, (_, i) => b.target[i] ?? 0) : null;
-    b.extra = (b.lines || []).map((ln) => ({ tr: lineTracks(n, ln.keys), o: ln.o ?? 0.5, dy: ln.dy ?? 0 }));
+    b.extra = (b.more || (b.steps ? [] : b.lines) || []).map((ln) => ({ tr: lineTracks(n, ln.keys), o: ln.o ?? 0.5, dy: ln.dy ?? 0, ln }));
+    // merge: { at, line: 0 }: that line comes to lie on the main one. bracket: [{ at, from, to }]: a time bracket that moves, 0 to 1 of the box.
+    if (b.merge) { const m = b.extra[b.merge.line ?? 0]; if (!m) throw Error('curve: "merge" needs a second line in "lines"'); m.join = new Track(0).to(when(b.merge.at), 1); CUES.sync.push(when(b.merge.at), when(b.merge.at) + 0.4); }
+    if (b.bracket) { const [k0, ...ks] = [].concat(b.bracket); b.br = { t: when(k0.at), a: new Track(k0.start ?? k0.to, true).to(when(k0.at), k0.from), z: new Track(k0.to, true) }; ks.forEach((k) => { b.br.a.to(when(k.at), k.from); b.br.z.to(when(k.at), k.to); }); }
     b.ampT = new Track(b.amp0 ?? 1); (b.amp || []).forEach((a) => b.ampT.to(when(a.at), a.v, 9.5, 0.86));
     b.spike = b.spike ? { t: when(b.spike.at), h: b.spike.h ?? 0.5 } : null;
     b.svg = el('', b.root);
@@ -38,7 +41,7 @@ PRIM.curve = {
       `<path class="lock" fill="none" stroke="var(--accent)" stroke-width="3"/>` +
       `<g class="nodes"></g></svg>`;
     b.lockT = b.lock ? { at: when(b.lock.at), before: b.lock.before ?? 0.6, after: b.lock.after ?? 0.6 } : null;
-    b.extraEls = b.extra.map(() => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'var(--accent)'); p.setAttribute('stroke-width', '3'); b.svg.querySelector('svg').append(p); return p; });
+    b.extraEls = b.extra.map((x) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', x.ln.color || 'var(--accent)'); p.setAttribute('stroke-width', x.ln.sw ?? '3'); if (x.ln.dash) p.setAttribute('stroke-dasharray', '3 11'); if (x.ln.dash) p.setAttribute('stroke-linecap', 'round'); b.svg.querySelector('svg').append(p); return p; });
   },
   draw(b, t) {
     const [bx, by, bw, bh] = b.box, n = b.n, xs = Array.from({ length: n }, (_, i) => bx + (i * bw) / (n - 1));
@@ -61,11 +64,13 @@ PRIM.curve = {
       b.svg.querySelector('.tg').setAttribute('d', curvePath(tp));
       b.svg.querySelector('.fill').setAttribute('d', curvePath(pts) + ' ' + curvePath(tp.slice().reverse()).replace(/^M/, 'L') + ' Z');
     }
-    b.extra.forEach((x, j) => { const p = curvePath(xs.map((xx, i) => [xx, by + bh / 2 - x.tr[i].at(t) * bh / 2 + x.dy]));
+    b.extra.forEach((x, j) => { const m = x.join ? x.join.at(t) : 0, line = xs.map((xx, i) => [xx, by + bh / 2 - x.tr[i].at(t) * bh / 2 + x.dy]);
+      const p = curvePath(x.join ? pts.map(([px, py]) => { const q = ((px - bx) / bw) * (n - 1), i0 = Math.min(n - 2, Math.floor(q)); return [px, mix(mix(line[i0][1], line[i0 + 1][1], q - i0), py, m)]; }) : line);
       b.extraEls[j].setAttribute('d', p); b.extraEls[j].setAttribute('opacity', x.o); });
     if (b.nodes) { const g = b.svg.querySelector('.nodes'); g.innerHTML = pts.map((p) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="6" fill="var(--accent)"/>`).join(''); }
     const lk = b.svg.querySelector('.lock');
     if (b.lockT && t >= b.lockT.at) { const x1 = bx + bw * 0.4, x2 = bx + bw * 0.6, y = by - 30; lk.setAttribute('d', `M${x1} ${y + 14} V${y} H${x2} V${y + 14}`); }
+    else if (b.br && t >= b.br.t) { const x1 = bx + bw * b.br.a.at(t), x2 = bx + bw * b.br.z.at(t), y1 = by - 10, y2 = by + bh + 10; lk.setAttribute('d', `M${x1 + 16} ${y1}H${x1}V${y2}H${x1 + 16}M${x2 - 16} ${y1}H${x2}V${y2}H${x2 - 16}`); }
     else lk.setAttribute('d', '');
   },
 };

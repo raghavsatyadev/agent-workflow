@@ -37,7 +37,8 @@ const WORDS = {
     putWord(c, { vis: t >= ts - 0.02, o: k * (1 - x), tf: `translateX(${-120 * (1 - k) - 120 * x}px) translateY(${40 * (1 - k)}px)` }); },
 };
 // Plain fade-and-rise (no "words" key), the old look.
-function showWord(c, t, ts, out) { const name = F.style?.words; if (!name || name === 'fade') return show(c, vis(t, ts, out)); WORDS[name](c, t, ts, out); }
+const wordsName = () => F.style?.words ?? MV?.words;
+function showWord(c, t, ts, out) { const name = wordsName(); if (!name || name === 'fade') return show(c, vis(t, ts, out)); WORDS[name](c, t, ts, out); }
 
 // The icon that fills its tile: an empty rim in the file is cut off, and a round icon colours the tile, so no second border shows.
 function logoTile(im) {

@@ -1,4 +1,5 @@
 """Layout checks for voice films, used by voice_film.py --check: text over pictures, cut lift boxes, and sheets to look at."""
+import base64
 from pathlib import Path
 
 from render import ff
@@ -8,6 +9,27 @@ LIFT = """([src, box, rad]) => { const im = Object.entries(IMG).find(([n]) => ur
 const pad = Math.max(24, 0.12 * w), k = Math.min(620 / (w + 2 * pad), 420 / (h + 2 * pad)), c = document.createElement('canvas'); c.width = 640; c.height = 440; const g = c.getContext('2d');
 g.fillStyle = '#808080'; g.fillRect(0, 0, 640, 440); g.translate(320, 220); g.scale(k, k); g.translate(-x - w / 2, -y - h / 2); g.drawImage(im, 0, 0);
 g.lineWidth = 1.5 / k; g.strokeStyle = '#f0f'; g.beginPath(); g.roundRect(x, y, w, h, rad * im.width); g.stroke(); return c.toDataURL('image/jpeg', 0.92); }"""
+
+
+def check_signoffs(page):
+    """Time, size and contrast (4.5:1 or better, measured on the picture itself) of every signoff."""
+    out = []
+    for s in page.evaluate("signoffs()"):
+        bad, (x, y, w, h) = list(s["bad"]), s["box"]
+        page.evaluate("t => seek(t)", s["at"])
+        if w > 1 and h > 1 and x >= 0 and y >= 0 and x + w <= 1280 and y + h <= 800:
+            clip = {"x": x, "y": y, "width": w, "height": h}
+            shot = "data:image/png;base64," + base64.b64encode(page.screenshot(clip=clip)).decode()
+            ratio = page.evaluate("""async (src) => { const im = new Image(); im.src = src; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+              const g = c.getContext('2d'); g.drawImage(im, 0, 0); const D = g.getImageData(0, 0, c.width, c.height).data, L = [], f = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+              for (let i = 0; i < D.length; i += 4) L.push(0.2126 * f(D[i]) + 0.7152 * f(D[i + 1]) + 0.0722 * f(D[i + 2])); L.sort((a, b) => a - b);
+              const mid = L[L.length >> 1], ends = [L[Math.floor(L.length * 0.01)], L[Math.floor(L.length * 0.99)]]; return Math.max(...ends.map((e) => (Math.max(e, mid) + 0.05) / (Math.min(e, mid) + 0.05))); }""", shot)
+            if ratio < 4.5:
+                bad.append(f"has contrast {ratio:.1f}:1, want 4.5")
+        else:
+            bad.append("is outside the frame")
+        out += [(s["at"], f"beat {s['beat']} signoff {b}") for b in bad]
+    return out
 
 
 def check_layout(page):
@@ -21,7 +43,7 @@ def check_layout(page):
     for e in lifts:
         if e["bad"]:
             out.append((e["peak"], f"beat {e['beat']} {e['kind']} {e['box']} at {e['t']:.1f}s, look at it: " + "; ".join(e["bad"])))
-    return out, lifts
+    return out + check_signoffs(page), lifts
 
 
 def beat_times(page):
@@ -34,7 +56,6 @@ def beat_times(page):
 
 def lift_sheet(page, lifts, work, out):
     """Each lift and drop box drawn on its own screenshot: the pink line must follow the element's edge."""
-    import base64
     for i, e in enumerate(lifts):
         data = page.evaluate(LIFT, [e["src"], e["box"], e["rad"]])
         (Path(work) / f"lift{i:03d}.jpg").write_bytes(base64.b64decode(data.split(",")[1]))

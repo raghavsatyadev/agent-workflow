@@ -49,7 +49,7 @@ function makeFly(b, s) {
 function drawFly(p, t, box, end) {
   const { f, s, e, t0, cnt } = p, [x, y, w, h] = box, from = f.from || [0.5, 0.5], to = f.to || [0.5, 0.5];
   const A = [x - w / 2 + from[0] * w, y - h / 2 + from[1] * h], Bp = [x - w / 2 + to[0] * w, y - h / 2 + to[1] * h];
-  const u = clamp((t - t0) / 0.55), v = smooth(u), dist = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), arc = f.arc ?? 0.35;
+  const u = clamp((t - t0) / 0.55), v = tween(t - t0, 0.55), dist = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), arc = f.arc ?? 0.35;
   const C = [(A[0] + Bp[0]) / 2, (A[1] + Bp[1]) / 2 - arc * dist];
   const X = (1 - v) ** 2 * A[0] + 2 * (1 - v) * v * C[0] + v * v * Bp[0], Y = (1 - v) ** 2 * A[1] + 2 * (1 - v) * v * C[1] + v * v * Bp[1];
   const sc = v < 0.5 ? mix(1, 1.15, v / 0.5) : mix(1.15, 0.6, (v - 0.5) / 0.5), W = e.W ?? 34, H = e.H ?? 34, hi = e.hi || 1;
@@ -89,9 +89,10 @@ function cardRegion(b) {
   if (Array.isArray(b.at)) return { cx: b.at[0], cy: b.at[1], maxW: 1160, mode: 'custom' };
   const hasSay = !!(b.say || b.steps?.some((s) => s.say));
   if (!hasSay) return { cx: 640, cy: 400, maxW: 1160, mode: 'full' };
-  if (b.text && typeof b.text === 'object') {
-    if (b.text.y < 260) return { cx: 640, cy: 525, maxW: 1160, mode: 'bottom' };
-    if (b.text.x >= 560) return { cx: 330, cy: 400, maxW: 580, mode: 'left' };
+  const P = b.place || (typeof b.text === 'object' && b.text);
+  if (P) {
+    if (P.y < 260) return { cx: 640, cy: 525, maxW: 1160, mode: 'bottom' };
+    if (P.x >= 560 && P.align !== 'c') return { cx: 330, cy: 400, maxW: 580, mode: 'left' };
     return { cx: 930, cy: 400, maxW: 600, mode: 'right' };
   }
   const layout = b.layout || 'fan';
@@ -170,7 +171,7 @@ PRIM.cards = {
     if (!LAYOUT[layout]) throw Error(`cards: unknown layout "${layout}"`);
     if (!cardCSS) { const st = document.createElement('style'); st.textContent = CARD_CSS; document.head.append(st); cardCSS = true; }
     b.focusT = new Track(b.focus?.[0]?.i ?? 0); (b.focus || []).forEach((f) => b.focusT.to(when(f.at), f.i, 9.5, 0.86));
-    const colH = []; b.items = b.items.map((it, i) => {
+    const colH = [], src = [...b.items]; b.items = b.items.map((it, i) => {
       let e;
       if (it.img) e = makePiece(it.img, it.crop || [0, 0, 1, 1], W0, b.root);
       else if (it.logo) e = makePiece(F.logo, [0, 0, 1, 1], W0, b.root);
@@ -179,29 +180,34 @@ PRIM.cards = {
       e.style.transformOrigin = '50% 50%';
       e.shadow = e.art ? `drop-shadow(0 ${3 * HI}px ${4 * HI}px #0002) drop-shadow(0 ${16 * HI}px ${18 * HI}px color-mix(in srgb,var(--sh) 55%,transparent))` : '';
       e.style.boxShadow = e.art || e.className.includes('cardlbl') ? '' : `0 ${2 * (e.hi || 1)}px ${4 * (e.hi || 1)}px #0002,0 ${16 * (e.hi || 1)}px ${34 * (e.hi || 1)}px -${12 * (e.hi || 1)}px var(--sh)`;
+      if (LK?.flat && e.className.includes('cardlbl')) e.style.boxShadow = LK.line;
+      e.lie = e.style.boxShadow;
       Object.assign(e, { i, inT: it.in !== undefined ? when(it.in) : b.t0 + 0.1 + i * 0.08, outT: it.out !== undefined ? when(it.out) : undefined, moveT: it.move !== undefined ? when(it.move) : undefined });
       const col = i % Math.max(1, Math.floor((b.box?.[2] ?? 1e9) / (W0 + 10)));
       if ((it.states || []).some((st) => st.face)) { e.back = el('', e); e.back.style.cssText = 'position:absolute;inset:0;border-radius:inherit;visibility:hidden;background:linear-gradient(var(--card) 14%,color-mix(in srgb,var(--ink) 78%,var(--card)) 14% 34%,var(--card) 34%)'; }
       e.stackH = colH[col] ?? 0; colH[col] = e.stackH + e.H + 10;
       for (const k of ['grey', 'face', 'o', 'rot']) { const tr = new Track(k === 'o' ? 1 : 0); (it.states || []).forEach((st) => st[k] !== undefined && tr.to(when(st.at), st[k], 9.5, 0.86)); e['T' + k] = tr; }
-      CUES.pop.push(e.inT); CUES.land.push(e.inT + 0.35);
+      CUES.pop.push(e.inT); CUES.land.push(e.inT + landAt(0.35));
       b.items[i] = e; return e;
     });
+    cardExtras(b, src);
     if (b.pick) { b.pick.t = when(b.pick.at); CUES.whoosh.push(b.pick.t); }
     if (b.count) { b.cnt = el('big', b.root); b.cnt.style.cssText += ';left:560px;top:620px;width:160px;text-align:center;font-size:72px'; }
   },
   draw(b, t) {
     const layout = LAYOUT[b.layout || 'fan'], reg = cardRegion(b);
     b.items.forEach((e) => {
-      const s = step(t - e.inT, 9.5, 0.86), v = layout(b, e, t, s), g = e.Tgrey.at(t), face = e.Tface.at(t), o0 = e.To.at(t), rot0 = e.Trot.at(t);
+      const s = prog(t - e.inT, 9.5, 0.86, 480), v = cardMoves(b, e, t, layout(b, e, t, MV && b.layout !== 'pile' ? 1 : s)), g = e.Tgrey.at(t), face = e.Tface.at(t), o0 = e.To.at(t), rot0 = e.Trot.at(t);
       let { x, y, rot = 0, sc = 1, rotY = 0, z = 0, op = 1 } = v;
-      if (b.pick && e.i === b.pick.i) { const q = smooth(clamp((t - b.pick.t) / 0.5)); x = mix(x, b.pick.to?.[0] ?? reg.cx, q); y = mix(y, b.pick.to?.[1] ?? reg.cy - 30, q); sc = mix(sc, b.pick.scale ?? 1.35, q); rot = mix(rot, 0, q); z += 10 * q; }
-      else if (b.pick) { const q = smooth(clamp((t - b.pick.t) / 0.5)); y += 260 * q; op *= 1 - q; } // Half-clear cards would show each other's labels.
+      if (b.pick && e.i === b.pick.i) { const q = tween(t - b.pick.t, 0.5, true); x = mix(x, b.pick.to?.[0] ?? reg.cx, q); y = mix(y, b.pick.to?.[1] ?? reg.cy - 30, q); sc = mix(sc, b.pick.scale ?? 1.35, q); rot = mix(rot, 0, q); z += 10 * q; }
+      else if (b.pick) { const q = tween(t - b.pick.t, 0.5); y += 260 * q; op *= 1 - q; } // Half-clear cards would show each other's labels.
       const vis = t >= e.inT - 0.05 && (e.outT === undefined || t < e.outT + 0.6), hi = e.hi || 1;
       e.style.visibility = vis ? 'visible' : 'hidden';
       e.style.opacity = op * o0;
       e.style.filter = [g > 0.01 ? `grayscale(${g})` : '', e.shadow].filter(Boolean).join(' ');
       e.style.transform = `translate(${x - (e.W * hi) / 2}px,${y - (e.H * hi) / 2}px) perspective(1200px) rotateY(${rotY + 180 * face}deg) rotate(${rot + rot0}deg) scale(${sc / hi})`;
+      if (MV && !e.art) e.style.boxShadow = v.air > 0.002 ? [airShadow(v.air, e.hi || 1), LK?.flat && e.lie].filter(Boolean).join(',') : e.lie;
+      if (e.rec) drawRecord(b, e, t, { ...v, op: op * o0 }, vis);
       e.style.zIndex = Math.round(1000 + z * 10);
       if (e.back) e.back.style.visibility = vis && Math.cos(((rotY + 180 * face) * Math.PI) / 180) < 0 ? 'inherit' : 'hidden'; // A turned card shows its plain back, not a mirrored front.
     });

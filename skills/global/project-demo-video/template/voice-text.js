@@ -7,7 +7,8 @@ PRIM.words = {
     b.wrap = el('big', b.root);
     b.wrap.style.cssText += `;left:${x}px;top:${y - size / 2}px;font-size:${size}px;white-space:nowrap;line-height:1.1`;
     b.last = '';
-    if (b.mode === 'edit') {
+    if (b.mode === 'edit' && liveEdit(b)) { b.live = true; initEdit(b); }
+    else if (b.mode === 'edit') {
       b.toks = b.text.split(' ');
       b.edits = (b.edits || []).map((e) => ({ ...e, t: when(e.at), i: b.toks.findIndex((w) => w.replace(/[^\p{L}\p{N}']/gu, '') === e.find) }));
       b.edits.forEach((e) => { if (e.i < 0) throw Error(`words: "${e.find}" is not in the sentence`); });
@@ -33,6 +34,7 @@ PRIM.words = {
     } else throw Error(`words: unknown mode "${b.mode}"`);
   },
   draw(b, t) {
+    if (b.live) return drawLiveEdit(b, t);
     if (b.mode === 'edit') return drawEdit(b, t);
     if (b.mode === 'list') return drawList(b, t);
     if (b.mode === 'score') return drawScore(b, t);
@@ -64,7 +66,7 @@ function drawList(b, t) {
     e.style.visibility = t >= r.t ? 'visible' : 'hidden';
   });
   b.strikes.forEach((s, j) => {
-    const e = b.strikeEls[j], k = smooth(clamp((t - s.t) / 0.3)), row = b.rowEls[s.row];
+    const e = b.strikeEls[j], k = tween(t - s.t, 0.3), row = b.rowEls[s.row];
     e.style.cssText = `position:absolute;height:4px;background:var(--accent);left:0;top:${row ? row.offsetTop + (b.size ?? 84) * 0.6 : 0}px;width:${k * 100}%;visibility:${k > 0 ? 'visible' : 'hidden'}`;
   });
 }
@@ -72,7 +74,7 @@ function drawList(b, t) {
 // Score: digits roll, only the ones that change, over 0.22 s; the board shakes once.
 function drawScore(b, t) {
   const cur = b.vals.filter((v) => t >= v.t).at(-1) ?? b.vals[0], idx = b.vals.indexOf(cur), prev = b.vals[idx - 1] ?? cur;
-  const chars = [...cur.v], pchars = [...prev.v], k = smooth(clamp((t - cur.t) / 0.22));
+  const chars = [...cur.v], pchars = [...prev.v], k = tween(t - cur.t, 0.22);
   b.wrap.innerHTML = chars.map((c, i) => {
     if (!/\d/.test(c)) return c;
     const to = +c, from = /\d/.test(pchars[i]) ? +pchars[i] : to;

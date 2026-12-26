@@ -7,7 +7,7 @@ Every move starts on a spoken word, so voice, motion and music stay together. Yo
 
 1. Write 60 to 75 words: the problem, the app's name, two or three real features, one trust line, name again with "Free, and open source." Short sentences. Every claim must be true in the current build.
 2. Make the voice once, with word timings. ElevenLabs returns `words` with `start` and `end`. Put `voice.mp3` and `words.json` (`[["Looking", 0.33, 0.4], ...]`) next to `film.json`. Every take costs credits: never repeat one because of a timing problem, change the JSON.
-3. Fill `film.json`. Look at each screenshot first and measure `tap`, `lift` and `drop` boxes on it.
+3. Pick a look, a motion and a way to end that no other film of yours has ([Make each film its own](#make-each-film-its-own)). Fill `film.json`. Look at each screenshot first and measure `tap`, `lift` and `drop` boxes on it.
 4. `python scripts/voice_film.py film.json --out DIR --check` writes a sheet of 24 frames per theme in seconds. Look at it. Use `--at 12.1,12.4,12.7` for single moments.
    - It also prints `LAYOUT` lines: beat number (the first is 1), seconds, the line and how far it lies over a device, a card, a logo or another text. Fix every one. Text on its own card or pill is not reported.
    - A `lift` line ending in "look at it" is a hint: open `<file>-<theme>-lifts.jpg`, which draws each box on its screenshot.
@@ -58,6 +58,153 @@ Every move starts on a spoken word, so voice, motion and music stay together. Yo
 `pair` on a phone screen shows two devices working together: `{device, shot, at, after, afterAt, from}`. The second device slides out on `at` and changes to `after` on `afterAt`.
 
 All positions are 0 to 1 of the screenshot. `accent` needs white text to stay readable on it, else set `onAccent` (and `onAccentDark`). Image paths are relative to `film.json`; `../` works.
+
+## Make each film its own
+
+Without these keys a film looks as it always did. Two films must not share the same look, motion and transition. Pick all three first, then write the beats. Numbers are px in a 1280x800 frame, unless they are 0 to 1 of a picture. `at` and other times are spoken words.
+
+### `motion`: one way to move, for everything
+
+```json
+{ "motion": "weight" }
+{ "motion": { "name": "string", "z": 0.3 } }
+```
+
+| Name | Feels like |
+| --- | --- |
+| `snap` | Hard and fast, no overshoot |
+| `glide` | Slow, no visible start or stop |
+| `spring` | Jumps past its place and comes back |
+| `weight` | Falls, lands on the word, the shadow closes. `land`: strength of the landing |
+| `string` | Swings for a while, like a plucked string |
+| `mech` | Even speed, like a motor. `steps`: ticks, `speed`: faster or slower |
+
+It drives the shape, camera, devices, cards, layers, curves, lifts, text and transitions. `w` (speed) and `z` (1 = no bounce) change a preset. A preset also picks the text effect; `style.words` overrides it with `slide`, `pop`, `print`, `drop` or an older one.
+
+### `look`: the ground, colours, type and place of the text
+
+```json
+{ "look": "paper" }
+{ "look": { "name": "night", "curtain": true, "lights": [{ "x": 900, "y": 300, "r": 600, "on": "awake", "off": "goodnight" }] } }
+```
+
+| Name | Ground | Own keys |
+| --- | --- | --- |
+| `paper` | Paper with fibres, ink frames, no shadows | `rule`: `none`, `lines`, `table` (with `columns: [x]`); `border`: `true` or `{open: word}` |
+| `night` | Dark stage with lamps, lit bezels | `lights: [{x, y, r, v, color, on, off, moves}]`, `curtain` |
+| `desk` | Wood or felt seen from above | `wood: false` with `color`, `lamp: [x, y]` or `false`, `tilt` |
+| `field` | One flat strong colour, huge narrow type | `color`, `dark`, `second`, `pop`, `split: {dir, at}`, `splitColor`, `strip: {h, color, side}` |
+| `draft` | Millimetre paper, thin arrows to the device | `grid`, `corners`, `arrows` (`false` hides them) |
+| `real` | A quiet colour taken from the first clip | `ground` |
+
+`style` keys win over the look. `place` on a beat or step puts its text elsewhere:
+
+```json
+{ "type": "screen", "say": "One *thumb*", "place": { "x": 60, "y": 590, "w": 1100, "align": "l", "size": 110, "rot": -2 } }
+```
+
+### `signoff`: the end without an end card
+
+The maker's line, "Name · link · free, open source", printed on something already in the film. It is not spoken. Use it instead of an `end` beat; the film then does not loop.
+
+```json
+{ "signoff": { "link": "github.com/owner/app", "at": "nobody", "on": "sheet", "x": 76, "y": 745 } }
+```
+
+- `at` must come before the last word ends. On the film it belongs to the last beat; it can also sit on one beat.
+- `on`: `sheet`, `card:0`, `back:0`, `footage` or `layer:<id>`. It then moves with that thing and `x`, `y` count from its corner. Without `on` it stands on the ground.
+- Also: `w` (longest width), `align`, `size` (13 to 16, default 15), `rot`, `color`, `do: "type"`, `name`, `note`, `text` (replaces the whole line).
+- `--check` reports it when it is late, too small or too weak in contrast. On a clip it needs a calm area.
+
+### `sheet`: a form that fills itself in
+
+```json
+{ "type": "sheet", "look": "register", "title": "Class 4B", "say": "the *register*", "rows": [
+  { "text": "KeePassDX", "note": "2.1", "do": "tick", "at": "register" },
+  { "text": "Travel twice a week", "do": "strike", "at": "week", "fix": "once" },
+  { "text": "NewPipe", "do": "type", "at": "again", "then": [{ "do": "question", "at": "missing" }] } ] }
+```
+
+- `look`: `letter`, `diary`, `register`, `recipe`, `leaflet`, `memo`, `guide` (times go in `note`).
+- `do`: `write`, `type`, `scribble` (`n` lines), `tick`, `cross`, `strike` (`fix`), `underline`, `empty`, `tap`, `question`, `tally` (`n`), `dots`, `double` (closing line).
+- Also: `box`, `sub`, `foot`, `rot`, `radius`, `top` (y of the first row).
+
+### `footage`: a real clip, never full frame by default
+
+```json
+{ "type": "footage", "src": "clips/drawer.mp4", "art": "art/drawer.svg", "shape": "window", "start": 1.2, "dur": 4,
+  "say": "in the *drawer*", "push": 1.08, "crop": [0, 0, 1, 0.9], "moves": [{ "at": "drawer", "h": 120, "dim": 0.8 }] }
+```
+
+- `shape`: `window`, `circle`, `strip`, `full`; `x`, `y` (centre), `w`, `h`, `radius` change it. `moves` animates these and `dim`.
+- `rate`, `reverse`, `hold` (a word where it stops), `grade` (brightness or CSS filter), `focus: [x, y]`.
+- No file at `src`: `art` stands in, or a plain scene, and the script prints a note. The film still renders.
+- Generated clips can carry a mark in a corner: cut it off with `crop` and look at the frame.
+- Works as a layer too: `"layers": [{ "type": "footage", ... }]`.
+
+### `talk`: two speakers
+
+```json
+{ "type": "talk", "a": { "x": 760, "y": 560, "w": 440, "pic": { "device": "phone", "shot": "p-{theme}.jpg", "x": 1090, "y": 400, "h": 520 } },
+  "b": { "x": 84, "y": 120, "w": 520, "pic": { "device": "desktop", "shot": "d-{theme}.jpg", "x": 330, "y": 420, "h": 300 } },
+  "lines": [{ "by": "a", "say": ["Are you", "*awake?*"] }, { "by": "b", "say": "I am locked" }] }
+```
+
+Who speaks is lit, the other waits in the dark. A `pic` takes `on`, `off` and `views: [{shot, at}]`.
+
+### `cards`: records, lists and card tricks
+
+```json
+{ "type": "cards", "layout": "sleeve", "blend": "together", "items": [
+  { "img": "a.jpg", "play": "track", "stop": "flip", "back": { "title": "Side one", "lines": ["1 Morning"] }, "states": [{ "at": "back", "face": 1 }] } ] }
+{ "type": "cards", "layout": "rows", "items": [{ "label": "A" }, { "label": "B" }, { "label": "C" }], "order": [{ "at": "match", "order": [2, 0, 1] }] }
+{ "type": "cards", "layout": "fan", "back": "pattern", "items": [{ "img": "a.jpg" }, { "img": "b.jpg" }], "hop": [{ "at": "any" }],
+  "pick": [{ "at": "difficult", "i": 1, "refuse": true, "times": 2 }, { "at": "this", "i": 0, "to": [930, 300], "keep": true }] }
+```
+
+- `play` slides the record out and turns it, `stop` puts it back, `blend` brings two records together.
+- `order` lists the items from the top. `back`: `plain`, `card`, `pattern` or `{title, lines}`; `states: [{at, face: 1}]` turns a card face down.
+- `pick`: `refuse` pulls the card back, `keep` leaves it out, `until` ends it. `hop` without `i` makes all of them jump.
+
+### `words` with `edit`: a sentence that gets corrected
+
+```json
+{ "type": "words", "mode": "edit", "text": "I love this alot", "x": 640, "y": 300, "align": "c", "size": 52,
+  "edits": [{ "at": "typo", "find": "alot", "mark": true }, { "at": "fixed", "find": "alot", "to": "a lot" }],
+  "shake": { "at": "harm", "find": "alot" }, "dot": { "at": "count" } }
+```
+
+`find` can be several words. `mark` draws a wavy pen line, `dot` drops the full stop. `w` allows line breaks.
+
+### `curve`: two lines become one
+
+```json
+{ "type": "curve", "box": [112, 330, 1056, 300], "keys": [{ "at": "song", "y": [0, 0.4, -0.2, 0.1] }],
+  "lines": [{ "dash": true, "keys": [{ "at": "song", "y": [0.3, -0.4, 0.2, 0] }] }],
+  "merge": { "at": "same" }, "bracket": [{ "at": "before", "from": 0.1, "to": 0.5 }] }
+```
+
+`merge` lays a second line (`line`, default 0) on the first. `bracket` marks a stretch and can move. A line takes `color`, `sw`, `dash`.
+
+### `split` and spot
+
+```json
+{ "type": "split", "a": { "device": "phone", "shot": "p-{theme}.jpg", "pos": { "x": 300, "y": 420, "h": 600 } },
+  "b": { "device": "desktop", "shot": "d-{theme}.jpg", "pos": { "x": 860, "y": 360, "h": 400 } } }
+{ "at": "thinks", "loupe": { "kind": "spot", "boxes": [{ "box": [0.03, 0.2, 0.3, 0.3] }, { "at": "builds", "box": [0.35, 0.2, 0.3, 0.3] }] } }
+```
+
+`pos` puts each device where you want it (centre and height). The second line is a step in a `screen`: one spot walks over the picture.
+
+### Transitions
+
+```json
+{ "enter": { "mode": "flip", "axis": "top" } }
+{ "enter": { "mode": "gate", "look": "curtain", "color": "#7a1f2b" } }
+{ "enter": { "mode": "wave", "dir": "left", "height": 60 } }
+```
+
+On a beat, or for all beats as `"style": { "enter": ... }`. `flip` turns a page at the side, `x` over the middle or `top` like a calendar. A transition needs a short pause in the voice before it; the script says how long when it is missing.
 
 ## Music
 

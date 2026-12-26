@@ -15,7 +15,7 @@ function ckOpacity(e) {
 // Every visible word as { s, line, box, r: [left, top, right, bottom] }, r being the ink, not the line box.
 function ckWords() {
   const out = [];
-  document.querySelectorAll('.big').forEach((box) => {
+  document.querySelectorAll('.big, .srow, .signoff').forEach((box) => {
     if (getComputedStyle(box).display === 'none') return;
     const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     for (let n; (n = walk.nextNode());) {
@@ -40,6 +40,9 @@ function ckWords() {
 // What a hit element belongs to: [name, kind]. kind: "pic" (never under text), "panel" (text may sit inside, not across its edge).
 function ckOwner(e, b) {
   if (!e || e === document.body || e === document.documentElement || e.closest('.big, #bg, #back, #under, #cover, #cur, #tap, .dot, .tile')) return null;
+  const tag = e.closest('[data-ck]')?.dataset.ck;                                         // New blocks say what they are: "pic:name", "panel:name" or "none".
+  if (e.closest('.srow, .signoff')) return null;
+  if (tag) return tag === 'none' ? null : tag.split(':').reverse();
   if (e.id === 'cam' || e.id === 'persp' || e.id === 'txt' || e.id === 'stage' || e.id === 'over') return null;
   if (N.s.contains(e)) {
     if (b.type === 'statement') return ['panel', 'panel'];
@@ -115,6 +118,15 @@ function checkText() {
   });
   css.remove();
   return found.map((o) => ({ ...o, words: [...o.words].join(' ') }));
+}
+
+// The maker's line: on screen before the voice ends, 13 to 16 px, and inside its host.
+function signoffs() {
+  return SIGN.map((e) => { const at = Math.min(e.last ? TOTAL - 0.4 : e.b.end - 0.4, Math.max(e.t + 1.2, e.last ? voiceEnd() : 0)); seek(at); const r = e.getBoundingClientRect(), bad = [];
+    if (e.last && e.t + 0.3 > voiceEnd()) bad.push('is not fully there when the last word ends');
+    if (e.last && TOTAL - Math.max(e.t + 0.3, voiceEnd()) < 2) bad.push('stands less than 2 s after the voice');
+    if (e.size < 12.9 || e.size > 16.1) bad.push(`is ${(e.size * 2).toFixed(0)} px at 2560, want 26 to 32`);
+    return { beat: e.i + 1, at, box: [r.left, r.top, r.width, r.height], bad }; });
 }
 
 // Lift and drop boxes against the pixels of the screenshot they are cut from.

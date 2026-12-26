@@ -5,7 +5,7 @@ description: Make a smooth, futuristic 60 fps product demo film (light + dark) f
 
 # Project demo video
 
-**Two kinds.** With a voiceover (preferred for launch and portfolio films): read [references/voice-film.md](references/voice-film.md) and use `scripts/voice_film.py`. Silent and short: the rest of this page.
+**Two kinds.** With a voiceover (preferred for launch and portfolio films): read [references/voice-film.md](references/voice-film.md) and use `scripts/voice_film.py`. Making more than one film: give each its own `motion`, `look` and `signoff`, so they do not look like one template. Silent and short: the rest of this page.
 
 One template, one JSON per project. Do not write animation code per film.
 

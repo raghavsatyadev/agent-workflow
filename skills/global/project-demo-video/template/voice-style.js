@@ -7,8 +7,11 @@ let BACK_SHIFT = 0;                                    // Horizon offset from th
 
 function setupStyle() {
   const S = F.style || {};
+  setupMotion(); setupLook();
+  // google-sans-flex-latin.woff2 has no capital A (a system font fills in). Old films keep it as it was; new ones take the complete file.
+  if (MV || LK || F.signoff || F.beats.some((b) => b.signoff || ['sheet', 'talk', 'footage'].includes(b.type))) { const f = document.createElement('style'); f.textContent = '@font-face{font-family:G;src:url(google-sans-flex-wide.woff2);font-weight:100 1000}'; document.head.append(f); }
   Object.assign(EASE, S.ease || {});
-  if (S.type) applyType(S.type);
+  if (S.type && !LK) applyType(S.type);
   if (S.backdrop && !BACKS[S.backdrop.kind]) throw Error(`style.backdrop: unknown kind "${S.backdrop.kind}"`);
   if (S.words && S.words !== 'fade' && !WORDS[S.words]) throw Error(`style.words: unknown effect "${S.words}"`);
   if (S.end) { const L = endLayout(); F.beats.forEach((b) => { if (b.type === 'end' && !b.text) b.text = L.text; }); }
@@ -22,7 +25,7 @@ function buildDom(S) {
   const body = document.body, persp = q('#persp'), txt = q('#txt'), mk = (id, css) => { const e = document.createElement('div'); e.id = id; e.style.cssText = css; return e; };
   const needStage = F.loop === 'dip' || !!S.enter || F.beats.some((b) => b.enter) || S.logo === 'lastlight';
   const needLayers = needStage || (F.layers || []).length > 0;
-  if (S.backdrop || S.end) {
+  if (S.backdrop || S.end || LK) {
     const c = document.createElement('canvas'); c.id = 'back'; c.width = 2560; c.height = 1600;
     c.style.cssText = 'position:absolute;left:0;top:0;width:1280px;height:800px';
     body.insertBefore(c, persp); BACK_CTX = c.getContext('2d');
@@ -52,14 +55,14 @@ function applyType(ty) {
 // Text box position for "text": {x, y, w, align, size, rot}. x is the left edge, or the centre when align is "c".
 function textPos(box, T, b) {
   const c = T.align === 'c' || T.align === 'center';
-  box.g = [T.x, 0, T.w, b.text.h ?? box.g[3], c ? 'c' : 'l', T.y];
+  box.g = [T.x, 0, T.w, T.h ?? box.g[3], c ? 'c' : 'l', T.y];
   box.cx = T.x;
   if (T.size) box.size = T.size;
   if (T.rot) box.style.transform = `rotate(${T.rot}deg)`;
 }
 
 // Colours for the backdrop, from the theme.
-const pal = () => ({ ink: dark ? '#f3f3f8' : '#1c1d23', bg: dark ? '#0d0e13' : '#efeef6', acc: F.acc });
+const pal = () => ({ ink: LK?.v.ink ?? (dark ? '#f3f3f8' : '#1c1d23'), bg: LK?.v.bg ?? (dark ? '#0d0e13' : '#efeef6'), acc: F.acc });
 
 // Value of a list of {at, v} keys over time, starting at v0 (a Track per call).
 function sweep(list, v0, t) { const tr = new Track(v0); (list || []).forEach((k) => tr.to(when(k.at), k.v, 9.5, 0.9)); return tr.at(t); }
@@ -69,9 +72,9 @@ function drawBack(t) {
   const c = BACK_CTX, eb = F.beats.find((b) => b.type === 'end');
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 2560, 1600);
   const bd = F.style?.backdrop, endOn = eb && endLayout() && t >= (eb.t0 ?? 0) - 0.2;
-  if (!bd && !endOn) return;
+  if (!bd && !endOn && !LK) return;
   c.setTransform(2, 0, 0, 2, 0, 0); c.save();
-  if (bd) BACKS[bd.kind](c, t, bd, pal());
+  if (bd) BACKS[bd.kind](c, t, bd, pal()); else if (LK) { GROUND[LK.name](c, t, LK.o, pal()); c.globalAlpha = 1; drawLeader(c, t); }
   if (endOn) endDeco(c, pal());
   c.restore();
 }
