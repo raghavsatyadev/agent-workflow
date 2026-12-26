@@ -19,7 +19,7 @@ Each app/UI project keeps `<ArchiveRoot>\<Project>\` (resolve `<ArchiveRoot>` fr
 │   ├── ic_launcher-playstore.png  # 512x512 store icon (with background)
 │   └── Feature_Graphic.png        # 1024x500 store banner
 ├── Screenshots/Dark/ and Light/
-├── Videos/                        # demo-dark.mp4, demo-light.mp4, desktop/phone variants
+├── Videos/                        # final films only (voice-film-long-light.mp4, -dark.mp4); replace on re-render, drafts and old demos go to the Recycle Bin
 └── Keystore/                      # <release-keystore>.jks (or root <release-keystore>.jks if already there)
 ```
 
