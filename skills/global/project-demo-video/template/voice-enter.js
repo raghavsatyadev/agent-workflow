@@ -23,7 +23,9 @@ function planEnter(b, i, all) {
 }
 
 // Where the old beat's text starts to leave. It is gone when the new beat shows (tb), so it never lies over the new picture.
-function endOf(b, i) { const n = B[i + 1]; return n?.tr ? n.tr.tb - (wordsName() === 'slam' ? 0 : Math.max(0.16, n.tr.d / 2)) : b.end - 0.02; }
+// When the whole frame moves away (a page, a card, a camera), the words lie on it and leave with it.
+const CARRIES = ['flip', 'tuck', 'pan', 'stack', 'channel', 'power', 'drive', 'grow', 'cut'];
+function endOf(b, i) { const n = B[i + 1]; return n?.tr ? n.tr.tb + (CARRIES.includes(n.tr.mode) ? 0.5 : 0) - (wordsName() === 'slam' ? 0 : Math.max(0.16, n.tr.d / 2)) : b.end - 0.02; }
 
 function pushWhoosh(b) {
   const tr = b.tr;
@@ -61,7 +63,7 @@ function applyEnter(st, t) {
         if (e.axis === 'x') { tf = `perspective(1500px) rotateX(${(half ? -90 : 90) * x}deg) scale(${1 - 0.1 * x})`; break; }
         tf = half ? `perspective(1500px) rotateY(${90 * x}deg) scale(${1 - 0.1 * x})` : `perspective(1500px) rotateY(${-90 * x}deg) scale(${1 - 0.1 * x})`; break;
       case 'tuck': if (half) tf = `translateX(${-1280 * x}px) rotate(${-4 * x}deg)`; else { tf = `translateY(${30 * x}px) scale(${1 - 0.06 * x})`; op = 1 - x; } break;
-      case 'cut': if (!half) tf = `scale(${1 + 0.05 * x})`; break;
+      case 'cut': if (!half && (!MV || OWN_MOVE.includes(B.find((b) => b.tr === e).type))) tf = `scale(${1 + 0.05 * x})`; break;
       case 'strips': show = 'strips'; cv.querySelectorAll('.row').forEach((row, k) => {
         const ck = clamp(x * 1.3 - k * 0.04), dir = (k % 2 ? 1 : -1) * (half ? 1 : -1);
         row.style.transform = `translateX(${dir * (1 - ck) * 100}%)`; }); break;
@@ -76,9 +78,9 @@ function applyEnter(st, t) {
       case 'stack': if (half) { tf = `translateY(${90 * x}px) scale(${1 - 0.14 * x})`; fl = `brightness(${1 - 0.3 * x})`; op = 1 - clamp((x - 0.75) / 0.25); }
         else tf = `translateY(${-820 * x}px)`; break;
       case 'iris': show = 'iris'; cv.querySelector('circle').setAttribute('r', (1 - x) * 1500); break;
-      case 'grow': { show = 'grow'; const g = cv.querySelector('[data-m="grow"]'), a = st.e.box || [0.4, 0.4, 0.2, 0.2], A = [a[0] * 1280, a[1] * 800, a[2] * 1280, a[3] * 800];
-        const R = half ? A.map((v, i) => mix(v, [0, 0, 1280, 800][i], p)) : [0, 0, 1280, 800];
-        Object.assign(g.style, { left: R[0] + 'px', top: R[1] + 'px', width: R[2] + 'px', height: R[3] + 'px', opacity: half ? clamp(p * 6) : r }); break; }
+      // The camera goes into the box until it fills the frame; the new picture is there from that moment. No empty panel in between.
+      case 'grow': { const [bx, by, bw, bh] = e.box || [0.4, 0.4, 0.2, 0.2], k = 1 / Math.max(bw, bh); if (!half) { tf = `scale(${1 + 0.05 * x})`; break; }
+        const g = x * x, z = k ** g, cx = (bx + bw / 2) * 1280, cy = (by + bh / 2) * 800, u = (z - 1) / Math.max(1e-6, k - 1); tf = `translate(${(640 - cx) * u}px,${(400 - cy) * u}px) scale(${z})`; org = `${cx}px ${cy}px`; fl = `blur(${(5 * g).toFixed(2)}px)`; break; }
       case 'drive': org = '640px 330px'; fl = `blur(${8 * x}px)`; if (half) { tf = `scale(${1 + 5 * x * x})`; op = 1 - x; } else { tf = `scale(${0.12 + 0.88 * (1 - x)})`; op = clamp((1 - x) * 2.5); } break;
       case 'channel': show = 'channel'; tf = `translateY(${(half ? -800 : 800) * x}px)`; drawNoise(t, 0.6 * x); break;
     }
@@ -97,7 +99,6 @@ function initEnterDOM() {
     `<div class="cv" data-m="strips" style="position:absolute;inset:0;visibility:hidden">${rows}</div>` +
     `<div class="cv" data-m="gate" style="position:absolute;inset:0;visibility:hidden"><div class="gl" style="position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent)"></div><div class="gr" style="position:absolute;right:0;top:0;bottom:0;width:0;background:var(--accent)"></div></div>` +
     `<svg class="cv" data-m="iris" viewBox="0 0 1280 800" style="position:absolute;left:0;top:0;width:1280px;height:800px;visibility:hidden"><defs><mask id="irisM"><rect width="1280" height="800" fill="#fff"/><circle cx="640" cy="400" r="1500" fill="#000"/></mask></defs><rect width="1280" height="800" fill="#0b0b0f" mask="url(#irisM)"/></svg>` +
-    `<div class="cv" data-m="grow" style="position:absolute;background:var(--card);visibility:hidden"></div>` +
     `<div class="cv" data-m="trace" style="position:absolute;inset:0;visibility:hidden"><div class="tl" style="position:absolute;top:0;bottom:0;width:3px;background:var(--accent);box-shadow:0 0 18px 4px var(--accent)"></div></div>` +
     `<canvas class="cv" data-m="channel" width="160" height="100" style="position:absolute;left:0;top:0;width:1280px;height:800px;visibility:hidden"></canvas>` +
     ['curtain', 'wave'].filter((m) => F.beats.some((b) => (b.enter ?? F.style?.enter)?.mode === m || (b.enter ?? F.style?.enter) === m || (m === 'curtain' && (b.enter ?? F.style?.enter)?.look === m))).map((m) => `<canvas class="cv" data-m="${m}" width="1280" height="800" style="position:absolute;left:0;top:0;width:1280px;height:800px;visibility:hidden"></canvas>`).join('');

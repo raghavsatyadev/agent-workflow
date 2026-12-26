@@ -39,6 +39,12 @@ const LOOKS = {
     type: { wght: 420, wdth: 110, track: -0.01 }, dev: { b: 2, r: 0.9, ink: true }, flat: true, k: 0.98,
     text: { right: [112, 420, 40, 'l', 250], left: [760, 420, 40, 'l', 250], top: [112, 1050, 36, 'l', 88], mid: [112, 1000, 54, 'l', 250], cap: [112, 1050, 36, 'l', 690] },
   },
+  // A coloured sweep under product light. floor, wall: { light, dark }; lamp: { pos, key, fill, size }, pool, shine, passes: see voice-studio.js.
+  studio: {
+    vars: (o, acc) => { const c = (v, d) => full6((typeof v === 'string' ? v : v?.[dark ? 'dark' : 'light']) || d), floor = c(o.floor, dark ? mixHex(full6(acc), '#08090c', 0.8) : mixHex(full6(acc), '#ffffff', 0.72)), wall = c(o.wall, floor); return { bg: c(o.text, wall), floor, wall, card: dark ? '#1b1e22' : '#ffffff', ink: readable(wall) === '#ffffff' ? '#f7f7f4' : '#17181b' }; },
+    type: { wght: 640, wdth: 104, rond: 100, track: -0.035 }, dev: { b: 7, r: 1 },
+    text: { right: [84, 540, 84, 'l', 400], left: [680, 520, 84, 'l', 400], top: [0, 1120, 66, 'c', 84], mid: [0, 1100, 104, 'c', 400], cap: [0, 1100, 62, 'c', 700] },
+  },
   real: {
     vars: (o, acc) => { const g = o.ground || mixHex(full6(acc), dark ? '#14161b' : '#eef0f2', dark ? 0.86 : 0.86); return { bg: g, card: dark ? '#22252c' : '#ffffff', ink: readable(g) === '#ffffff' ? '#f5f6f8' : '#1b1d22' }; },
     type: { wght: 540, wdth: 100, track: -0.025 }, dev: { b: 9, r: 1 },
@@ -163,6 +169,8 @@ const GROUND = {
       g.globalAlpha = 1;
     });
   },
+  // Under the 2D blocks: the same sweep, painted. A "stage" beat covers it with the real one.
+  studio(c, t, o, p) { painted(c, 'studio', (g) => { const v = LK.v, l = g.createLinearGradient(0, 0, 0, 800); l.addColorStop(0, v.wall); l.addColorStop(0.62, v.wall); l.addColorStop(1, v.floor); g.fillStyle = l; g.fillRect(0, 0, 1280, 800); const r = g.createRadialGradient(600, 330, 60, 640, 400, 900); r.addColorStop(0, `rgba(255,255,255,${dark ? 0.09 : 0.34})`); r.addColorStop(0.5, 'rgba(255,255,255,0)'); r.addColorStop(1, `rgba(0,0,0,${dark ? 0.42 : 0.13})`); g.fillStyle = r; g.fillRect(0, 0, 1280, 800); }); },
   real(c, t, o, p) { const g = c.createLinearGradient(0, 0, 0, 800); g.addColorStop(0, mixHex(p.bg, '#ffffff', dark ? 0.04 : 0.25)); g.addColorStop(1, mixHex(p.bg, '#000000', dark ? 0.2 : 0.05)); c.fillStyle = g; c.fillRect(0, 0, 1280, 800); },
 };
 // Hanging cloth with folds (stage sides and the "gate" curtain).

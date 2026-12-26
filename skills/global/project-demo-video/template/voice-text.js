@@ -79,7 +79,7 @@ function drawScore(b, t) {
     if (!/\d/.test(c)) return c;
     const to = +c, from = /\d/.test(pchars[i]) ? +pchars[i] : to;
     const d = idx === 0 ? to : mix(from, to, k);
-    return `<span style="display:inline-block;margin:0;width:.62em;height:1em;line-height:1;overflow:hidden;vertical-align:top"><span style="display:block;text-align:center;transform:translateY(${-d * 1}em)">${[...Array(10).keys()].join('<br>')}</span></span>`;
+    return `<span style="display:inline-block;margin:0;width:1ch;height:1em;line-height:1;overflow:hidden;vertical-align:top"><span style="display:block;text-align:center;transform:translateY(${-d * 1}em)">${[...Array(10).keys()].join('<br>')}</span></span>`;
   }).join('');
   const sh = b.shakeT !== null && t >= b.shakeT ? 14 * Math.sin((t - b.shakeT) * 40) * Math.exp(-(t - b.shakeT) * 9) : 0;
   b.wrap.style.transform = `translateX(${sh}px)`;

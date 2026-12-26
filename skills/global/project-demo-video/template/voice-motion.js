@@ -84,7 +84,7 @@ const arriveTf = (a, h = 300) => `translate(${a.x.toFixed(2)}px,${a.y.toFixed(2)
 
 // After a transition (all but "morph") the shape stands in its place at once: the device arrives by the preset instead.
 let AIR = 0;
-const OWN_MOVE = ['statement', 'cards', 'curve', 'words', 'talk'];
+const OWN_MOVE = ['statement', 'cards', 'curve', 'words', 'talk', 'stage'];
 function beatArrival(b, t) {
   AIR = 0;
   if (!MV || !b?.tr || OWN_MOVE.includes(b.type) || b.a?.full || b.b?.full || b.shape === 'full') return '';
@@ -97,6 +97,8 @@ const airShadow = (air, k = 1) => (air > 0.002 ? `0 ${(12 + 130 * air) * k}px ${
 
 // Text effects made for the presets. Text never swings and never passes its place.
 Object.assign(WORDS, {
+  // A short rise out of a soft fade, one word after another: calm enough to read while things move.
+  soft: (c, t, ts, out) => { const k = step(t - ts, 15, 1), x = outK(t, out, 0.18); putWord(c, { vis: t >= ts - 0.02, o: clamp(k * 1.15) * (1 - x), tf: `translateY(${(0.34 * (1 - k)).toFixed(4)}em)` }); },
   slide: (c, t, ts, out) => { const k = step(t - ts, 5.5, 1), x = outK(t, out, 0.22); putWord(c, { vis: t >= ts - 0.02, o: clamp((t - ts) / 0.35) * (1 - x), tf: `translateX(${26 * (1 - k)}px)` }); },
   pop: (c, t, ts, out) => { const k = step(t - ts, 17, 1), x = outK(t, out, 0.18); putWord(c, { vis: t >= ts - 0.02, o: clamp(k * 3) * (1 - x), tf: `translateY(${(1 - k) * 16}px) scale(${mix(0.55, 1, k) * (1 - 0.2 * x)})` }); },
   print: (c, t, ts, out) => { const n = Math.max(1, c.textContent.length), k = Math.ceil(clamp((t - ts) / 0.2) * n) / n; putWord(c, { vis: t >= ts - 0.02 && t < out + 0.1, clip: k < 1 ? `inset(-20% ${(1 - k) * 100}% -20% 0)` : '' }); },

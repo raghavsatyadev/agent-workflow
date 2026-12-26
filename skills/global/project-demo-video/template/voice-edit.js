@@ -17,7 +17,7 @@ function initEdit(b) {
   }
   b.wrap.innerHTML = ''; b.groups = [];
   for (let i = 0; i < words.length; i++) {
-    const g = groups.find((x) => x.i === i), o = document.createElement('span'); o.style.cssText = 'position:relative;display:inline-block;white-space:nowrap;text-align:left'; b.wrap.append(o, ' ');
+    const g = groups.find((x) => x.i === i), o = document.createElement('span'); o.style.cssText = 'margin:0;position:relative;display:inline-block;white-space:nowrap;text-align:left'; b.wrap.append(o, ' ');
     if (!g) { o.textContent = words[i]; continue; }
     g.o = o; g.states.forEach((st, j) => { st.e = document.createElement('span'); st.e.textContent = st.s; st.e.style.cssText = `display:block;margin:0;${j ? 'position:absolute;left:0;top:0;' : ''}`; o.append(st.e); });
     if (g.marks.length) { g.svg = svgEl('svg', o, { width: 10, height: 16, style: 'position:absolute;left:0;bottom:-.02em;overflow:visible' }); g.svg.dataset.ck = 'none'; g.p = svgEl('path', g.svg, { fill: 'none', stroke: '#e5484d', 'stroke-width': 4, 'stroke-linecap': 'round', pathLength: 1, 'stroke-dasharray': '1 1' }); }

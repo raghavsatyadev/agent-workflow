@@ -57,6 +57,22 @@ def music(folder, n, c):
     return out
 
 
+def glide(x, sec, rate):
+    """Moving average of x over sec seconds, x has rate values a second."""
+    k = int(sec * rate)
+    w = np.hanning(k + 2)[1:-1]
+    return np.convolve(np.pad(x, (k, k), "edge"), w / w.sum(), "same")[k:-k]
+
+
+def level(bed, keep=0.12):
+    """Bring the loud and quiet parts of a track together, so the music never falls away or jumps. keep: share of the difference that stays."""
+    h = R // 50
+    m = len(bed) // h
+    lv = 10 * np.log10(glide((bed[:m * h] ** 2).mean(1).reshape(m, h).mean(1), 1.1, 50) + 1e-9)
+    g = glide(np.clip((np.median(lv) - lv) * (1 - keep), -10, 14), 0.5, 50)
+    return bed * (10 ** (np.interp(np.arange(len(bed)), np.arange(m) * h + h / 2, g) / 20))[:, None]
+
+
 def mix(base, film, words, info, wav):
     c, T = info["CUES"], info["TOTAL"]
     n, rng = int(T * R), np.random.default_rng(7)
@@ -108,6 +124,10 @@ def mix(base, film, words, info, wav):
             add(t, np.sin(2 * np.pi * hz * s) * np.exp(-s * dec), 0.34, 0.1, 0.12)
             continue
         add(t, np.sin(2 * np.pi * (95 * s + 1.1 * (1 - np.exp(-s * 50)))) * np.exp(-s * 30) + 0.15 * rng.normal(size=len(s)) * np.exp(-s * 160), 0.34, 0.1, 0.12)
+    for i, (t, g) in enumerate(zip(c.get("tock", [])[::2], c.get("tock", [])[1::2])):  # A stiff card's edge on the table: (time, loudness).
+        s = tt(0.09)
+        f = 640 * (1 + 0.09 * np.sin(i * 2.4))
+        add(t, (np.sin(2 * np.pi * f * s) * np.exp(-s * 95) + 0.5 * np.sin(2 * np.pi * 2.76 * f * s) * np.exp(-s * 170) + 0.35 * rng.normal(size=len(s)) * np.exp(-s * 420)) * np.minimum(1, s / 0.0008), 0.42 * g, 0.35 * np.sin(i * 1.3), 0.2)
     for t in c["lock"]:
         s = tt(0.22)
         add(t, (np.sin(2 * np.pi * 1720 * s) * 0.4 + np.sin(2 * np.pi * 2610 * s) * 0.25) * np.exp(-s * 42) + np.sin(2 * np.pi * 150 * s) * np.exp(-s * 36), 0.42, 0, 0.3)
@@ -119,7 +139,8 @@ def mix(base, film, words, info, wav):
         add(b, pluck(86), 0.2, -0.5, 0.5)
         add(b + 0.05, pluck(93), 0.2, -0.5, 0.5)
     s = tt(1.0)
-    add(c["main"] - 1, band(rng.normal(size=len(s)), 1200, 6000) * s**2.4, 0.35, 0, 0.3)
+    if c["main"] - 1 > LEAD + words[0][1] + 1:                 # A riser needs a drop to lead to; never over the first words.
+        add(c["main"] - 1, band(rng.normal(size=len(s)), 1200, 6000) * s**2.4, 0.35, 0, 0.3)
     ir = tt(1.7)
     m = 2 ** int(np.ceil(np.log2(n + len(ir))))
     imp = [band(rng.normal(size=len(ir)), 200, 6000) * np.exp(-ir * 3.6) for _ in (0, 1)]
@@ -139,7 +160,10 @@ def mix(base, film, words, info, wav):
     folder = Path(base, Path(folder).expanduser()) if folder else None
     bed = np.zeros((n, 2))
     if folder and (folder / "music.json").is_file():
-        bed = music(folder, n, c) * duck[:, None] * (np.clip((T - np.arange(n) / R) / 1.3, 0, 1) ** 1.3)[:, None]
+        track = music(folder, n, c)
+        h = R // 50                                                # The dip under the voice is slow: it holds between words instead of pumping.
+        slow = np.interp(np.arange(n), np.arange(0, n, h), glide(duck[::h], 1.6, 50))
+        bed = (track if film.get("dynamics") else level(track)) * slow[:, None] * (np.clip((T - np.arange(n) / R) / 1.3, 0, 1) ** 1.3)[:, None]
         bed *= 10 ** ((db(vo * 0.85) - 12.5 - db(bed)) / 20)       # Music sits 12.5 dB under the voice.
     out = bed + fx * 0.55 * (1 - 0.3 * (1 - duck) / 0.5)[:, None] + vo[:, None] * 0.85
     raw = (out * 0.5).astype(np.float32).tobytes()

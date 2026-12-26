@@ -1,5 +1,6 @@
-// Signoff: the maker's line, "Name · link · free, open source", small, printed on something that is already in the film. Nobody speaks it.
+// Signoff: the maker's line, "Name · link · free, open source", printed on something that is already in the film, large enough for a phone. Nobody speaks it.
 // "signoff" on the film (last beat) or on a beat: { link, at, x, y, w, align, size, rot, on, name, note, text, color, do }.
+// size: px of a 1280 px frame, 26 unless it must shrink to fit "w" (the room to the frame edge). icon: true or a size puts the app icon before the line.
 // on: the thing it is printed on ("sheet", "back:0", "card:0", "footage", "layer:<id>"); it moves with it and x, y are px inside it.
 const SIGN = [];
 
@@ -20,11 +21,13 @@ function makeSignoff(b, s, i, parent) {
   const box = el('', host.e), e = el('signoff', box, parts.map((p, j) => `<span${j === 1 ? ' style="font-weight:680"' : ''}>${p}</span>`).join('<span style="margin:0 .5em">·</span>'));
   box.style.cssText = `position:absolute;left:0;top:0;width:${host.w}px;height:${host.h}px;transform-origin:0 0;transform:scale(${host.k});pointer-events:none;z-index:5`;
   const al = s.align || 'l', x = s.x ?? (s.on ? 28 : LK?.name === 'draft' ? 112 : 84), y = s.y ?? host.h - (s.on ? 26 : LK?.name === 'draft' ? 52 : 34);
-  e.style.cssText = `position:absolute;left:${x}px;top:${y}px;white-space:nowrap;font:520 ${s.size ?? 15}px/1.2 G,sans-serif;letter-spacing:.005em;color:${s.color || (host.ink ?? 'var(--ink)')};visibility:hidden`;
-  return Object.assign(e, { b, s, al, t, last, i });
+  e.style.cssText = `position:absolute;left:${x}px;top:${y}px;white-space:nowrap;font:520 ${s.size ?? 26}px/1.2 G,sans-serif;letter-spacing:.005em;color:${s.color || (host.ink ?? 'var(--ink)')};visibility:hidden`;
+  if (s.icon) { const k = s.icon === true ? 2.4 : s.icon, m = document.createElement('img'); m.src = url(F.logo); m.style.cssText = `position:absolute;right:calc(100% + .7em);top:50%;transform:translateY(-50%);height:${k}em;border-radius:${k * 0.235}em`; e.append(m); }
+  const room = al === 'c' ? 2 * Math.min(x, host.w - x) - 48 : al === 'r' ? x - 24 : host.w - x - 24;
+  return Object.assign(e, { b, s, al, t, last, i, room });
 }
 // Called once the fonts are there: a line wider than "w" gets smaller.
-function fitSignoffs() { SIGN.forEach((e) => { const n = e.offsetWidth; e.size = (e.s.size ?? 15) * Math.min(1, (e.s.w ?? 1e9) / n); e.style.fontSize = e.size + 'px'; }); }
+function fitSignoffs() { SIGN.forEach((e) => { const n = e.offsetWidth; e.size = (e.s.size ?? 26) * Math.min(1, (e.s.w ?? e.room) / n); e.style.fontSize = e.size + 'px'; }); }
 function drawSignoffs(t) {
   for (const e of SIGN) {
     const on = t >= e.t && t >= e.b.t0 && (e.last ? t < LOOP : t < e.b.end), k = clamp((t - e.t) / 0.3), ax = { c: -50, r: -100 }[e.al] ?? 0, typed = e.s.do === 'type';

@@ -31,6 +31,8 @@ Every move starts on a spoken word, so voice, motion and music stay together. Yo
 
 **Time.** `at` is a spoken word: `"sync"`, `"one#2"` (second use), `"sync-0.2"` (0.2 s earlier). Without `at`, a beat or step starts on its first shown word.
 
+**Until.** A step's text stays until the next step. `"until"` on a step (or on a `stage` beat) takes it away earlier, for example before the camera moves on.
+
 **Loop.** The film ends by going back to its first beat, which suits a `pill`. If the first beat starts empty, the end would be blank: set `"loop": false` and the end card stays.
 
 **`say`** is text on screen, one string or one per line. Each word appears when the voice says it, in spoken order. `*word*` uses the accent colour, `13=thirteen` shows 13 when "thirteen" is said, `~word` is shown but not spoken. Skip words freely, but keep the order.
@@ -96,6 +98,7 @@ It drives the shape, camera, devices, cards, layers, curves, lifts, text and tra
 | `field` | One flat strong colour, huge narrow type | `color`, `dark`, `second`, `pop`, `split: {dir, at}`, `splitColor`, `strip: {h, color, side}` |
 | `draft` | Millimetre paper, thin arrows to the device | `grid`, `corners`, `arrows` (`false` hides them) |
 | `real` | A quiet colour taken from the first clip | `ground` |
+| `studio` | A coloured sweep with one soft lamp, real depth and shadows; made for the [`stage`](#stage-real-things-on-a-set) beat | `floor`, `wall` (each `{light, dark}`), `lamp: {pos, key, fill, size}`, `shine` (gloss of the floor), `pool`, `passes` |
 
 `style` keys win over the look. `place` on a beat or step puts its text elsewhere:
 
@@ -113,7 +116,8 @@ The maker's line, "Name · link · free, open source", printed on something alre
 
 - `at` must come before the last word ends. On the film it belongs to the last beat; it can also sit on one beat.
 - `on`: `sheet`, `card:0`, `back:0`, `footage` or `layer:<id>`. It then moves with that thing and `x`, `y` count from its corner. Without `on` it stands on the ground.
-- Also: `w` (longest width), `align`, `size` (13 to 16, default 15), `rot`, `color`, `do: "type"`, `name`, `note`, `text` (replaces the whole line).
+- `size` is 26 by default and shrinks only when the line does not fit `w` or the room. Under 25 px it cannot be read on a phone and `--check` reports it. `icon` puts the app icon in front.
+- Also: `w` (longest width), `align`, `rot`, `color`, `do: "type"`, `name`, `note`, `text` (replaces the whole line).
 - `--check` reports it when it is late, too small or too weak in contrast. On a clip it needs a calm area.
 
 ### `sheet`: a form that fills itself in
@@ -138,9 +142,34 @@ The maker's line, "Name · link · free, open source", printed on something alre
 
 - `shape`: `window`, `circle`, `strip`, `full`; `x`, `y` (centre), `w`, `h`, `radius` change it. `moves` animates these and `dim`.
 - `rate`, `reverse`, `hold` (a word where it stops), `grade` (brightness or CSS filter), `focus: [x, y]`.
+- `px`: width of the frames taken from the clip (default 1400). Raise it for a large picture.
 - No file at `src`: `art` stands in, or a plain scene, and the script prints a note. The film still renders.
-- Generated clips can carry a mark in a corner: cut it off with `crop` and look at the frame.
+- Generated clips carry a mark in a corner. Keep it visible, nothing over it, and credit the tool in `credit`.
 - Works as a layer too: `"layers": [{ "type": "footage", ... }]`.
+
+### `stage`: real things on a set
+
+Set `"look": "studio"` on the film. One beat, one continuous scene: cards, phones and panels stand on a sweep, are lit by a real lamp and act on spoken words. Lengths are cm, turns are degrees.
+
+```json
+{ "type": "stage", "say": "Two cards", "until": "argue",
+  "camera": [{ "x": 0, "y": 8, "z": 0, "dist": 60, "pitch": 4, "fov": 24 }, { "at": "phone", "x": 54, "dist": 45, "w": 6 }],
+  "actors": [
+    { "id": "a", "img": "a.png", "back": { "img": "a-back.png" }, "x": -6, "moves": [
+      { "at": "first", "z": 10, "yaw": 0, "w": 8 }, { "at": "first", "do": "hop", "n": 2 }, { "at": "says", "do": "talk", "until": "back" } ] },
+    { "id": "p", "kind": "phone", "shot": "home-{theme}.png", "x": 60, "moves": [
+      { "at": "opens", "shot": "pay-{theme}.png", "from": [0.5, 0.3] }, { "at": "cards", "lift": [0.04, 0.37, 0.92, 0.45], "radius": 0.117, "until": "and" } ] } ],
+  "sweep": [{ "at": "phone", "floor": { "light": "#8fd3a5", "dark": "#14563a" } }],
+  "steps": [{ "say": "The first says", "place": { "x": 84, "y": 170, "w": 640, "size": 76 } }] }
+```
+
+- `kind`: `card` (default, 8.56 x 5.4), `phone`, `panel` (a `clip` from second `play`, or `still`), `block`, `light` (a glowing bar). `w`, `h`, `d`, `r`, `edge`, `gloss` change it, `from` and `until` say when it is there. 16 pieces at most, lifted parts included; one panel plays at a time.
+- A move springs to `x`, `y`, `z`, `yaw`, `pitch`, `roll`, `s`; `w` is the speed, `damp: 1` has no bounce. The film's `motion` does not change it.
+- Gestures (`do`) lie on top: `hop` (`n`, `d`, `h`, `lean`), `waddle` (`by`, `bz`, `n`, `tilt`, `turn`), `talk` (`until`, `hz`, `amp`, `freeze` with `thaw`), `shake`, `nod`. They make a small table sound; `quiet` turns it off.
+- `lift` takes a part of the screen out toward the viewer: `zoom`, `out`, `dx`, `dy`, `dim` (how dark the rest gets). Keep `zoom` at 1.02 to 1.1: nearness already makes it larger. Measure the box and the corner `radius` (share of the picture's width) on the screenshot. A piece at the right of the frame drifts right when it comes closer: pull it back with a negative `dx`.
+- `crowd: [{at, x, s, r, until}]` throws shadows of up to 6 people on the wall.
+- Keep the camera's opening (`ap`) small, 0.12 or less, so card faces stay sharp. Pan between two places on one sweep instead of cutting.
+- Needs a graphics card with Vulkan: the script starts Chrome with it when a film has a `stage`. Blur comes from the 24 passes per picture, so leave `--blur` at 1.
 
 ### `talk`: two speakers
 
@@ -208,7 +237,7 @@ On a beat, or for all beats as `"style": { "enter": ... }`. `flip` turns a page 
 
 ## Music
 
-`~/.agents/film-music/music.json` names one track and its sections (`intro`, `full`, `calm`, in seconds, on the beat). The drop lands on the film's main word: the counter, or `"drop": "word"` in `film.json`. No folder means voice and effects only. Do not commit the track. Credits go into the file's metadata.
+`~/.agents/film-music/music.json` names one track and its sections (`intro`, `full`, `calm`, in seconds, on the beat). The drop lands on the film's main word: the counter, or `"drop": "word"` in `film.json`; it works without a `hit` too. The track is levelled, so it never falls away or jumps, and the dip under the voice is slow. `"dynamics": true` keeps the loud and quiet parts of the track. No folder means voice and effects only. Do not commit the track. Credits go into the file's metadata.
 
 ## AI clips and music (Google Vids or Flow)
 
@@ -225,4 +254,6 @@ On a beat, or for all beats as `"style": { "enter": ... }`. `flip` turns a page 
 - No line of the backdrop runs through a text. A phone picture shows the state the voice describes.
 - Lift boxes cut no letters. The tap sits on the control that opens the next screen.
 - At least one tap, one lift or drop, and one change of device or camera. No beat longer than 5 seconds without a move.
+- Watch the finished films in 0.1 s steps at every change of place: things cut at the frame edge show only there.
+- The music alone changes less than 4 dB within 2 seconds.
 - It still makes sense muted, and the claims match the current build.

@@ -91,7 +91,7 @@ function makeLoupe(b, s) {
   b.extras = (b.extras || []).concat({
     hide: () => { e.style.display = 'none'; e.style.visibility = 'hidden'; },
     draw(t, [x, y, w, h]) {
-      const stop = Math.min(until, b.end);
+      const stop = Math.min(until, b.end - 0.22); // Gone before the next beat stands.
       const on = t >= s.t - 0.1 && t < stop + 0.2 && t < b.end, o = clamp((t - s.t) / 0.2) * (1 - clamp((t - stop) / 0.2));
       e.style.display = on ? '' : 'none';
       e.style.visibility = on ? 'visible' : 'hidden'; e.style.opacity = o;
