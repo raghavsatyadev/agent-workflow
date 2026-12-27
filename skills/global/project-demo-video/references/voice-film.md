@@ -456,6 +456,25 @@ Set `"look": "flatpack"` and one beat of type `flatpack`. Real 3D like `clay`, b
 - `C.mark(name, part)` gives the layout check a box. Beat options: `passes` (24), `steps3d` (12 places a frame, fewer show copies), `tex`, `letters`, `shadows`.
 - `"riser": false` in film.json (any look) drops the noise that swells before the main word.
 
+### `flatlay`: a table filmed from straight above
+
+Set `"look": "flatlay"` and one beat of type `flatlay`: a cooking video, or any table top. The camera hangs over one endless tiled table and walks along it without a cut; things that belong on a wall (cupboard, fridge, shelf) are shown from the front, as in a flat-lay picture. Same renderer idea as `flatpack` (24 passes for soft shadows, depth and motion blur; needs WebGL2). First used by Media Server Setup Kit.
+
+```json
+{ "look": { "name": "flatlay", "passes": 24 }, "style": { "words": "flatlay" }, "scripts": ["set.js", "story.js", "sound.js"], "riser": false, "loop": false,
+  "beats": [{ "type": "flatlay", "scene": "kitchen", "at": 0, "pics": [{ "img": "src/logo.png" }], "say": ["..."] }] }
+```
+
+`SCENES.kitchen = { build(C), draw(C, t) }`. cm, degrees, x right, z down the picture, y up to the camera. Numbers in `C.track` and `C.walk` are seconds of the voice here (add `LEAD` yourself when you compare with `t`).
+
+- **Parts**: `C.part(mesh, { mat, col, col2, rough, gloss, metal, lum, alpha, cast })`. `mat`: `plain`, `wood`, `dough` (`alpha`: how often it was folded, `k2`: 0..1 of the ribbon in `col2`), `linen`, `speckle` (enamel), `crumb` (biscuit, popcorn), `smoke` (soft puff, `alpha`), `film` (a picture out of focus; `lum` 0..1 turns it on, `env.film` paints it). Upright meshes (`FP.slab`, `CM.plate`) are put down with `C.lay(p, { x, y, z, ry })`.
+- **Prints**: `C.sheet(w, h, (P) => { P.fill(..); P.text(s, x, y, size, { font: 'mono', wght, align }); P.img(..) }, { curl, r })`. Every line is written down in `p.sheet.ink`, so a script can measure margins at full size. Type of 1.5 cm is about 30 px of 1280 at `dist` 100.
+- **Kit**: `C.spoon()` is the actor (`put({ x, z, y, yaw, pitch, look: [x, z], open, wide, mood })`; the handle is 21 cm and points down at yaw 0), `C.blink`, `C.bowl(R, H)`, `C.jar(label, w, h)`, `C.tag(text, size, { to, hole: 'r' | false })`, `C.towel(w, h, heightUnder)`, `C.heap(n, R, H)` and `FT.corn` (popcorn), `C.group([[part, offset, flat]])`.
+- **Camera**: `C.walk([{ x, z, dist }, { at, x, z, dist, w, d }])`. `dist` 100 shows 62 x 39 cm. Parts more than `C.far` (85 cm) from the camera are left out; keep places 60 to 80 cm apart and close tall doors before you leave, they throw long shadows.
+- **Light**: `C.env = { key, dome, bounce, room, window: [strength, time, offset, turn], pool: [x, z, r, strength], lamps: [up to 2], film, exposure, bloom, vignette }`. It can change in `draw`.
+- **Words** are dusted on the table and move with it. A step can have `ink`, `pop` (colours) and `blend: "normal"` when it stands on something dark, and `plain` for clean edges.
+- **Sound**: one beat is the whole film, so set `CUES.musicEnd`.
+
 ### Transitions
 
 ```json
