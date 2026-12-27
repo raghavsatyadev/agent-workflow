@@ -94,6 +94,9 @@ def voice_and_bed(base, film, info, n, T):
         track = tone(music(folder, n, info["CUES"]), info["CUES"].get("tone"), R)
         h = R // 50                                                # The dip under the voice is slow: it holds between words instead of pumping.
         slow = np.interp(np.arange(n), np.arange(0, n, h), glide(duck[::h], 1.6, 50))
+        for a, b in zip(info["CUES"].get("hush", [])[::2], info["CUES"].get("hush", [])[1::2]):  # Real silence, for a word that needs it: out in 0.35 s, back in 0.5 s.
+            t = np.arange(n) / R
+            slow = slow * np.clip(np.maximum((a - t) / 0.35, (t - b) / 0.5), 0, 1)
         bed = (track if film.get("dynamics") else level(track)) * slow[:, None] * (np.clip((T - np.arange(n) / R) / 1.3, 0, 1) ** 1.3)[:, None]
         bed *= 10 ** ((db(vo * 0.85) - 12.5 - db(bed)) / 20)       # Music sits 12.5 dB under the voice.
     return vo, duck, bed, db
@@ -157,6 +160,13 @@ def mix(base, film, words, info, wav):
     for t in c.get("bell", []):                                # The ring bell: a hard strike, partials of a cast bell.
         s = tt(1.6)
         add(t, sum(g * np.sin(2 * np.pi * f * s) * np.exp(-s * d) for f, g, d in ((784, 1, 3), (1571, 0.6, 4.2), (2093, 0.45, 5.5), (3280, 0.3, 8), (4870, 0.16, 13))) * np.minimum(1, s / 0.001), 0.2, 0, 0.35)
+    for t in c.get("shutter", []):                             # A camera shutter: two curtains and a little body.
+        for dt, f, g in ((0, 1900, 0.55), (0.018, 900, 0.35), (0.085, 1500, 0.5), (0.105, 700, 0.3)):
+            s = tt(0.05)
+            add(t + dt, (band(rng.normal(size=len(s)), f * 0.6, f * 2.4) * 2.2 + 0.3 * np.sin(2 * np.pi * f * s)) * np.exp(-s * 130) * np.minimum(1, s / 0.0006), g, 0, 0.12)
+    for t in c.get("buzz", []):                                # A watch that taps the wrist.
+        s = tt(0.11)
+        add(t, (np.sin(2 * np.pi * 172 * s) + 0.35 * np.sin(2 * np.pi * 344 * s)) * np.sin(np.pi * s / 0.11) ** 0.6, 0.3, 0.1, 0.05)
     for t in c["lock"]:
         s = tt(0.22)
         add(t, (np.sin(2 * np.pi * 1720 * s) * 0.4 + np.sin(2 * np.pi * 2610 * s) * 0.25) * np.exp(-s * 42) + np.sin(2 * np.pi * 150 * s) * np.exp(-s * 36), 0.42, 0, 0.3)

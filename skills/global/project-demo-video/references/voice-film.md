@@ -173,6 +173,29 @@ Set `"look": "studio"` on the film. One beat, one continuous scene: cards, phone
 - Keep the camera's opening (`ap`) small, 0.12 or less, so card faces stay sharp. Pan between two places on one sweep instead of cutting.
 - Needs a graphics card with Vulkan: the script starts Chrome with it when a film has a `stage`. Blur comes from the 24 passes per picture, so leave `--blur` at 1.
 
+### `crew`: people, a wrist, a phone that sees, and the photos
+
+Set `"look": "studio"` on the film. One beat holds the whole film. People have no faces, only a nose: character comes from posture. Lengths are decimetres, a grown-up is about 17 high; `x` to the right, `z` to the viewer. Full example: the CameraButton film.
+
+```json
+{ "type": "crew", "at": 0,
+  "people": [{ "id": "a", "x": -6, "coat": "#f0792b", "wear": "beanie", "pose": "prop", "moves": [{ "at": "Nine", "pose": "shrug", "lean": -15, "w": 11, "damp": 0.5 }, { "at": "Walk", "walk": [9, 7], "d": 1.6, "steps": 8 }] }],
+  "wire": { "start": 10, "color": { "light": "#ffffff", "dark": "#fff3da" }, "bends": [{ "at": "Nine", "to": 9 }] },
+  "props": [{ "id": "phone", "kind": "phone", "x": 1, "y": 9, "z": 42, "w": 1.56, "h": 0.78, "live": "camera" },
+    { "id": "wrist", "kind": "wrist", "shot": "watch.png", "from": "Eight", "x": 1, "y": 9.6, "z": 44.6, "moves": [{ "at": "red", "tap": [0.5, 0.5] }, { "at": "Four", "run": [{ "shot": "c0.png" }, { "shot": "c1.png" }], "until": "so" }] }],
+  "shots": [{ "at": -1, "cam": { "x": -3, "y": 11, "dist": 62 }, "only": [], "wire": { "x": -14, "z": -3, "h": 16 } }],
+  "snaps": [{ "id": "one", "at": "That's" }], "flash": ["That's"], "still": [{ "from": "One", "to": "That's" }], "hush": [{ "from": "One", "to": "That's" }] }
+```
+
+- **People**: `size`, `build`, colours `coat legs shoes skin hair hat extra`, `scarf`, `watch`, `wear` (`short`, `long`, `bun`, `cap`, `beanie`). Poses: down, stiff, hips, cross, pockets, prop, watch, tap, chin, cup, wave, hold, shrug, sneeze, hug, hugL, hugR. A move may also set `yaw lean bow twist sway dip`, the head (`hy hp hr`), one hand (`lx ly lz rx ry rz`) or the hat (`hatx haty hatz hata`). `do`: toe, hop, nod, shake, bump, wave. `walk` goes there in `steps` steps.
+- **Wire**: one thin tube that bends from number to number (0 to 9, `line`; it can start as 10). Every shot places it (`x y z h yaw r color`), `"wire": false` hides it.
+- **Props**: `block` (`bag: true` adds a pocket and a handle), `phone` (from `live` on its screen is a real picture of the set, seen from `phoneCam`), `wrist` (a round watch: square app pictures, `run` plays a row of them, `lift`, `tap`, `do: "buzz"`), `print` (a photo from `snaps`).
+- **Snaps** are taken by the set itself at `at`, from `snapCam`, on white-edged paper. `old` fades it, `thumb` puts a thumb over the lens, `sign` and `note` print the app's icon, name and address on the edge: a sign-off inside the picture. Its text must be 25 px or more in the frame; `--check` cannot measure it.
+- **Shots** start with a hard cut; `keys` move the camera inside one. `only` lists the props in the shot, `hide` the people that are not there, `bare: true` says that the people are only a soft background, so text may lie over them.
+- `still` stops all breathing, `hush` takes the music out completely, `flash` lights the set and plays a shutter. For a longer silence than the voice has, put a pause into a copy of the voice and move its word times.
+- `pens`: `[{at, until, on, x, y, r, ry, color, dark}]` draw a ring on a print (`dark`: its colour in the dark film).
+- Limits: 16 slabs, 512 limbs (a person has about 25, the wire 44), 40 groups. About 80 ms for a 2560x1600 picture. Needs a graphics card with Vulkan, like `stage`.
+
 ### `aurora`: one line that listens
 
 Set `"look": "aurora"` on the film. One beat, one continuous scene: a line of light is the character. It has a pose, moves with the voice and the music (read from the film's own sound, the same in every render), carries small earphones and lights the edges of phones near it.
