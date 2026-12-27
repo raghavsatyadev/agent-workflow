@@ -100,6 +100,7 @@ It drives the shape, camera, devices, cards, layers, curves, lifts, text and tra
 | `real` | A quiet colour taken from the first clip | `ground` |
 | `studio` | A coloured sweep with one soft lamp, real depth and shadows; made for the [`stage`](#stage-real-things-on-a-set) beat | `floor`, `wall` (each `{light, dark}`), `lamp: {pos, key, fill, size}`, `shine` (gloss of the floor), `pool`, `passes` |
 | `aurora` | Slow flowing colour with depth, drawn on the graphics card; deep at night, daylight in the light theme. Made for the [`aurora`](#aurora-one-line-that-listens) beat | |
+| `glass` | A real room with soft window light and panes of frosted glass; made for the [`room`](#room-panes-of-glass-in-a-real-room) beat | |
 
 `style` keys win over the look. `place` on a beat or step puts its text elsewhere:
 
@@ -219,6 +220,28 @@ One beat is the whole film. It cuts between real clips that fill the frame, a cl
 - `label`: a paper label with icon, name and `link`, glued on a flat wall of the last clip. `quad` is its four corners in the 1280 x 800 frame; the shot needs `label: true`. Look at the corners in a still.
 - `sounds`: `[{ "kind", "at", "gain", "pan" }]` with `drawer`, `clack`, `creak`, `brake`, `rattle`, `card`, `slide`, `meow`. The hum of the road follows `drive` by itself; `quiet: true` on a shot that is not in the car (a drawer) keeps it out.
 - The words are light in both themes and lie on a dark foot, like subtitles: end no line in a comma and keep it clear of the mark of the clips. Needs a graphics card with Vulkan, like `stage`; `passes` (20) is the quality, `res` (1.5) the size of the car picture.
+
+### `room`: panes of glass in a real room
+
+Set `"look": "glass"` on the film. One beat, several places: a real clip or picture is the room, and pieces of frosted glass that carry real app screens sit, hop, nod and slouch in it. The glass blurs and bends what is behind it. Needs a graphics card with Vulkan, like `stage`.
+
+```json
+{ "type": "room", "plate": "src/plate/{n}.jpg", "track": [[1, 0, 0], [1.002, -1.4, -0.8]],
+  "shots": [{ "at": 0, "frames": [{ "at": 0, "f": 1 }, { "at": "seat", "f": 96, "ease": 1 }] },
+    { "at": "side", "frames": [{ "at": 0, "f": 1 }], "cam": [{ "at": 0, "x": 640, "y": 420, "z": 1.45 }], "blur": 17, "door": { "dir": "right", "d": 0.9 } }],
+  "light": { "light": [{ "at": 0, "amb": [1.4, 1.4, 1.5], "sun": [1, 0.9, 0.6], "sky": [1, 1, 1], "x": 470, "y": 60, "slant": -0.4, "soft": 0.1 }], "dark": [] },
+  "panes": [{ "id": "hero", "in": 0, "seat": "chair", "w": 371, "h": 395, "img": "src/card-{theme}.png", "x": 840,
+    "moves": [{ "at": "job", "walk": 0, "n": 3 }, { "at": "real", "do": "fidget" }],
+    "parts": [{ "id": "chip", "img": "src/chip-{theme}.png", "x": 0, "y": 112, "w": 300, "at": "Interesting", "how": "stamp" }] }] }
+```
+
+- `plate` + `track`: numbered frames of a clip and how its camera moved against frame 1 (`[scale, x, y]`). `frames` says which frame shows when, so a push of the clip can be stopped or run back. `cam` (px of the picture, `z` zoom) crops further and stays inside the picture; the clip's sparkle mark is then drawn again in its usual place. `img` instead of `frames` uses a still picture.
+- `door`: the place changes behind a frosted door that slides over the frame; `false` is a cut. `lamp: [x, y, radius, strength]` (or `{light, dark}`) makes a round part of the room lighter, or darker below 0: use it under a caption that is hard to read, `blur` in px, `shift` moves the patch of light.
+- `light`: keys of the day per theme. `amb` is the room, `sun` the patch the window throws, `sky` the window. `d` seconds to change, `linear` for quick days.
+- `panes`: `seat` is `chair`, `row` (x counts chairs; the seat positions belong to the JobFinder pictures and are constants in `PRIM.room`) or none, then `x`, `yb` (lower edge) in px. Pose: `yaw`, `pitch`, `roll`, `bend` (slouch), `head` (the top turns more), `lift`, `s`, `op`, `life` (0 holds still). `do`: `hop`, `land`, `nod`, `shake`, `fidget`, `shiver`, `bow`, `hit`. `walk` goes to x in `n` hops, `glint` runs light over it, `tap` shows a touch, `img` swaps the print.
+- `parts` lie on their pane and move with it. `view` shows that many px of a long picture, moved with `scroll` 0 to 1. `hold: 1` on the pane draws only its parts.
+- Glass: `frost` (blur), `tint`, `glass: [light, dark]`, `thick`, `fade`. Pictures are PNGs; where they are clear the glass shows. `ghost: 1` leaves a pane out of the text check: only for one that carries the text itself or stands behind other glass.
+- `pointer: [{at, x, y, o}]` is a mouse pointer.
 
 ### `talk`: two speakers
 
