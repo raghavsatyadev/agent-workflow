@@ -154,6 +154,9 @@ def mix(base, film, words, info, wav):
         s = tt(0.09)
         f = 640 * (1 + 0.09 * np.sin(i * 2.4))
         add(t, (np.sin(2 * np.pi * f * s) * np.exp(-s * 95) + 0.5 * np.sin(2 * np.pi * 2.76 * f * s) * np.exp(-s * 170) + 0.35 * rng.normal(size=len(s)) * np.exp(-s * 420)) * np.minimum(1, s / 0.0008), 0.42 * g, 0.35 * np.sin(i * 1.3), 0.2)
+    for t in c.get("bell", []):                                # The ring bell: a hard strike, partials of a cast bell.
+        s = tt(1.6)
+        add(t, sum(g * np.sin(2 * np.pi * f * s) * np.exp(-s * d) for f, g, d in ((784, 1, 3), (1571, 0.6, 4.2), (2093, 0.45, 5.5), (3280, 0.3, 8), (4870, 0.16, 13))) * np.minimum(1, s / 0.001), 0.2, 0, 0.35)
     for t in c["lock"]:
         s = tt(0.22)
         add(t, (np.sin(2 * np.pi * 1720 * s) * 0.4 + np.sin(2 * np.pi * 2610 * s) * 0.25) * np.exp(-s * 42) + np.sin(2 * np.pi * 150 * s) * np.exp(-s * 36), 0.42, 0, 0.3)

@@ -17,7 +17,7 @@ function makeSignoff(b, s, i, parent) {
   const host = s.on ? hostOf(b, s.on) : { e: parent, w: 1280, h: 800, k: 1 };
   if (!host) throw Error(`signoff: beat ${i + 1} has no "${s.on}"`);
   const last = i === B.length - 1, stop = voiceEnd() - 0.6, t = s.at === undefined ? Math.min(b.t0 + 0.5, stop) : rt(s.at, 0);
-  if (last && t > voiceEnd() - 0.35) throw Error(`signoff: "${s.at}" is too late, the line must stand before the last word ends (${(voiceEnd() - LEAD).toFixed(2)} s of the voice)`);
+  if (last && !F.tail && t > voiceEnd() - 0.35) throw Error(`signoff: "${s.at}" is too late, the line must stand before the last word ends (${(voiceEnd() - LEAD).toFixed(2)} s of the voice)`);
   const box = el('', host.e), e = el('signoff', box, parts.map((p, j) => `<span${j === 1 ? ' style="font-weight:680"' : ''}>${p}</span>`).join('<span style="margin:0 .5em">·</span>'));
   box.style.cssText = `position:absolute;left:0;top:0;width:${host.w}px;height:${host.h}px;transform-origin:0 0;transform:scale(${host.k});pointer-events:none;z-index:5`;
   const al = s.align || 'l', x = s.x ?? (s.on ? 28 : LK?.name === 'draft' ? 112 : 84), y = s.y ?? host.h - (s.on ? 26 : LK?.name === 'draft' ? 52 : 34);

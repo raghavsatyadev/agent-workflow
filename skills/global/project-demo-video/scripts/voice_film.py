@@ -107,6 +107,8 @@ def open_film(pw, job, scale):
 
     page.route(HOST + "**", serve)
     page.goto(HOST + "voice.html")
+    for s in film.get("scripts", []):                          # A film's own drawing code ("hud" scenes).
+        page.add_script_tag(content=(Path(base) / s).read_text(encoding="utf-8"))
     try:
         info = page.evaluate("([f, w, t, c]) => build(f, w, t, c)", [film, words, theme, clips])
     except Exception as e:

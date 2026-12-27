@@ -123,7 +123,7 @@ function checkText() {
 // The maker's line: on screen before the voice ends, 25 px or more, and inside its host.
 function signoffs() {
   return SIGN.map((e) => { const at = Math.min(e.last ? TOTAL - 0.4 : e.b.end - 0.4, Math.max(e.t + 1.2, e.last ? voiceEnd() : 0)); seek(at); const r = e.getBoundingClientRect(), bad = [];
-    if (e.last && e.t + 0.3 > voiceEnd()) bad.push('is not fully there when the last word ends');
+    if (e.last && !F.tail && e.t + 0.3 > voiceEnd()) bad.push('is not fully there when the last word ends');
     if (e.last && TOTAL - Math.max(e.t + 0.3, voiceEnd()) < 2) bad.push('stands less than 2 s after the voice');
     if (e.size < 24.9) bad.push(`is ${e.size.toFixed(1)} px of 1280, want 25 or more so a phone shows it`);
     return { beat: e.i + 1, at, box: [r.left, r.top, r.width, r.height], bad }; });

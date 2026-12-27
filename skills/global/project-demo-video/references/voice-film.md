@@ -293,6 +293,24 @@ Who speaks is lit, the other waits in the dark. A `pic` takes `on`, `off` and `v
 - **Windows**: `view` is `[x0, y0, x1]` of the picture (0 to 1), the height follows from the window. A move may have a new `shot` with `from` (where it opens), a new `view`, or `tap`. Changing `shot` and `view` together scrolls over the new picture; for a clean cut use `dur` 0.01 and `w` 400, and give the new height in a second move with its own `w`. A window with `z` above the crowd's (2) hides the crowd behind it.
 - **Words** `"style": { "words": "voice" }`: every word swells in weight and width while it is spoken. A 4th value in `words.json` (0 to 1) is its loudness. A swollen word is wider than `place.w`; `--check` measures it.
 
+### `hud`: a film drawn in lines of light
+
+Set `"look": "hud"` on the film. Everything is drawn on one canvas from the film's own code: glowing lines in the dark theme; saturated lines with white bodies and a sun shadow in the light one. Look `hud` options: `ground` and the two sides `a` and `b`, each `{ "light": ..., "dark": ... }`.
+
+```json
+{ "look": { "name": "hud", "a": { "light": "#d8112f", "dark": "#ff5f6d" } }, "scripts": ["actors.js", "fight.js"], "tail": 1.7,
+  "beats": [{ "type": "hud", "scene": "fight" }] }
+```
+
+- **`scripts`** (any look): the film's own code, next to `film.json`, loaded after the template. It registers `SCENES.fight = { ground(c, H), init(H, b), draw(P, t, H) }`. `ground` paints the 640x400 backdrop once, `init` finds the word times, `draw` makes one frame. Several workers draw different parts of the film, so a frame may depend on `t` only: use `rnd(i, j)`, never `Math.random`, and keep no state between frames.
+- **Pen `P`**: `path`, `line`, `box`, `dot`, `text`, `limb` (two bones with a joint), `at(x, y, scale, turn, draw, alpha)`, `only` (clip). `fill: H.bg` gives a thing a body, so lines behind it do not show through. `glow: 0` keeps a line out of the light. `text` with `out` is outlined.
+- **`P.screen(img, view, x, y, w, h, { spots })`**: part of an app picture in a target frame; `spots` lights rows. It returns `x(u)`, `y(v)`, so a hand can hit the real row. Pictures are named on the beat: `"pics": [{ "shot": "src/list-{theme}.png" }]`.
+- **`H` (HUD)**: `spring`, `ramp`, `bump`, `track` (values over time), `shake` (after a hit only), `ring`, `sparks`, `captions` and `caption` (spoken words at the foot), `play` (scenes with a slow push and a slanted cut; times must rise).
+- `--check` sees the app pictures only. Text on the canvas has to be checked by eye, in both themes.
+- An action must differ from film to film: make new actors, not the boxers of ADB Menu again.
+
+**`tail`** (any look): seconds to hold the last picture longer, for a `signoff` on the last word. **`bell`** is a sound cue: a ring bell (`CUES.bell = [times]` in a scene's `init`).
+
 ### Transitions
 
 ```json
