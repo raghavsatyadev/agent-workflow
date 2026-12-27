@@ -420,6 +420,23 @@ Set `"look": "clay"` and one beat of type `clay`. Real 3D: thumb marks, soft sha
 
 **`tail`** (any look): seconds to hold the last picture longer, for a `signoff` on the last word. **`bell`** is a sound cue: a ring bell (`CUES.bell = [times]` in a scene's `init`).
 
+### `flatpack`: a product studio for exact parts
+
+Set `"look": "flatpack"` and one beat of type `flatpack`. Real 3D like `clay`, but clean: matt and satin parts with crisp edges on an endless grey floor, soft contact shadows, softbox reflections, machine-like movement, real motion blur. Dark is the same studio at night with a rim light. Give one accent colour to one thing.
+
+```json
+{ "look": { "name": "flatpack", "passes": 24 }, "style": { "words": "flatpack" }, "scripts": ["set.js", "story.js"], "riser": false,
+  "beats": [{ "type": "flatpack", "scene": "bench", "at": 0, "pics": [{ "img": "src/home.png" }], "say": ["..."] }] }
+```
+
+- **Scene**: a script fills `SCENES.bench = { build(C), draw(C, t) }`. `dark` is known only inside `build`: choose colours and lights there, never at the top of a file.
+- **Parts**: `C.part(mesh, { col, rough, metal, gloss, lum })`, `C.plate(img, w)` for an app picture (`p.b`, `p.open`, `p.from`, `p.feather`: a second picture opens from a point), `C.print(text, h, { align })` for letters on a surface, `C.arrow(points)`. Meshes: `FP.box`, `FP.slab` (rounded, `hole: [w, h, r, up]`), `FP.turned`, `FP.roll`, `FP.dashes`, `FP.join`.
+- **Movement**: `FP.run(from, [start, end, to])` and `FP.ease` start and stop like a machine, without springs. Times are seconds of the voice.
+- **Camera**: `C.camera([{ at, x, y, z, dist, yaw, pitch, sx, sy, to: [[a, b, { dist }]] }])`; `sx`, `sy` move the picture in the frame to leave room for the words. A shot with `at` is a cut.
+- **The leaflet figure** (`voice-flatpack-man.js`): `C.man({ h })`, `.put({ x, z, yaw, lean, la, ra, lw, rw, ... })`; `C.path` walks, `C.pose` holds poses, `lw`/`rw` put a hand on a point.
+- `C.mark(name, part)` gives the layout check a box. Beat options: `passes` (24), `steps3d` (12 places a frame, fewer show copies), `tex`, `letters`, `shadows`.
+- `"riser": false` in film.json (any look) drops the noise that swells before the main word.
+
 ### Transitions
 
 ```json
