@@ -1,6 +1,6 @@
 """Sounds of a "cabin" or "lounge" film: what is really heard in the front of a car or in front of a TV. Called by voice_audio.mix() when the film has CUES.scene.
 
-A beat's "sounds": [{"kind", "at", "gain", "pan"}]. Kinds: drawer, clack, creak, brake, rattle, card, slide, meow, zap (a TV channel change), crunch (one piece of popcorn).
+A beat's "sounds": [{"kind", "at", "gain", "pan"}]. Kinds: needle, drawer, clack, creak, brake, rattle, card, slide, meow, zap (a TV channel change), crunch (one piece of popcorn).
 The hum of the road needs no entry: it follows CUES.road, the speed of the car ten times a second (0 to about 1).
 """
 import numpy as np
@@ -97,7 +97,17 @@ def crunch(rng, band):
     return 0.9 * band(out, 700, 6500) + 0.5 * band(out, 180, 700)
 
 
-KINDS = {"zap": zap, "crunch": crunch, "drawer": drawer, "clack": clack, "creak": creak, "brake": brake, "rattle": rattle, "card": card, "slide": slide, "meow": meow}
+def needle(rng, band):
+    """A needle comes down on a record: a soft bump, a breath of the groove, a few crackles."""
+    s = tt(1.1)
+    out = 0.9 * np.sin(2 * np.pi * (74 - 14 * s) * s) * np.exp(-s * 26) + 0.10 * band(rng.normal(size=len(s)), 900, 5200) * np.minimum(1, s / 0.05) * np.exp(-s * 2.4)
+    for a in np.sort(rng.uniform(0.05, 0.9, 13)):
+        j, k = int(a * R), int(0.004 * R)
+        out[j:j + k] += (rng.normal(size=k) * np.exp(-np.arange(k) / (0.0009 * R)) * rng.uniform(0.15, 0.5) * (1.1 - a))[:len(out) - j]
+    return out
+
+
+KINDS = {"needle": needle, "zap": zap, "crunch": crunch, "drawer": drawer, "clack": clack, "creak": creak, "brake": brake, "rattle": rattle, "card": card, "slide": slide, "meow": meow}
 
 
 def add_scene(c, n, add, band):

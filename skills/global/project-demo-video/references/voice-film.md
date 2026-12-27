@@ -437,7 +437,7 @@ Set `"look": { "name": "real" }` and one beat of type `tide`. Real 3D pieces sta
 - `T.mark(name, plate, set)` tells `--check` where a picture is.
 - The sea bed, the crab, the paper boat and the kitchen belong to PhoneBackup: build another place.
 
-**`tail`** (any look): seconds to hold the last picture longer, for a `signoff` on the last word. **`bell`** is a sound cue: a ring bell (`CUES.bell = [times]` in a scene's `init`).
+**`tail`** (any look): seconds to hold the last picture longer, for a `signoff` on the last word. **`bell`** is a sound cue: a ring bell (`CUES.bell = [times]` in a scene's `init`). `needle` (a scene sound) sets a needle on a record.
 
 ### `flatpack`: a product studio for exact parts
 
@@ -474,6 +474,21 @@ Set `"look": "flatlay"` and one beat of type `flatlay`: a cooking video, or any 
 - **Light**: `C.env = { key, dome, bounce, room, window: [strength, time, offset, turn], pool: [x, z, r, strength], lamps: [up to 2], film, exposure, bloom, vignette }`. It can change in `draw`.
 - **Words** are dusted on the table and move with it. A step can have `ink`, `pop` (colours) and `blend: "normal"` when it stands on something dark, and `plain` for clean edges.
 - **Sound**: one beat is the whole film, so set `CUES.musicEnd`.
+
+### `overprint`: a record sleeve that moves
+
+Set `"look": "overprint"` and one beat of type `overprint`. Flat 2D print of the sixties: a key ink and two inks on card. Inks mix where they overlap, sit a hair out of place, have grain and shade with dots. App pictures are not printed and stay crisp. Needs WebGL 2; about 5 minutes for both themes.
+
+```json
+{ "look": { "name": "overprint" }, "style": { "words": "overprint" }, "scripts": ["owl.js", "story.js"], "riser": false,
+  "beats": [{ "type": "overprint", "scene": "side", "at": 0, "pics": [{ "img": "src/home-{theme}.png" }], "say": ["Side A *track one*"] }] }
+```
+
+- **Scene**: a script fills `SCENES.side = { init(P), draw(P, t) }`; `draw` ends with `P.print([palette])`. A palette is `{ g ground, s card, k, a, b }`, each a colour or `{ light, dark }`. Read `dark` inside functions only.
+- **Layers**: `P.layer('under' | 'photo' | 'over')`. App pictures go on `photo`, all else on the other two. Inks: `K`, `A`, `B`, `AB`, `KA`, `KB`, `W` (bare card), or `[k, a, b]` from 0 to 255; `over: true` prints on top of what is there. On a dark ground print thin things in `W`, not `K`.
+- **Things**: `P.fill`, `line`, `text`, `img`, `shade(path, key, box, tone)` for dots, `record`, `cover`, `phone(shot, x, y, w, h, { next, k, from, slide })`, `tap`. `P.words(t, { ink, pop, span, hold })` prints the captions; `hold` (film seconds) keeps a caption while the next one joins it.
+- **Changes**: `P.wipe = [xa, xb, tilt, 1]` gives three palettes from left to right, so a sleeve can cross the picture between two scenes. `P.circ = [x, y, r, 1]` lets the second palette grow out of a cover.
+- **Checks**: set `P.log = []`, then `P.note(name, ink, card)` and all captions collect their boxes for a margin table. The owl and the sleeves belong to OpenPlayer: draw another host.
 
 ### Transitions
 
