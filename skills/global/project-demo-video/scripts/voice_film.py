@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from render import HOST, KIT, auto_workers, ff, launch_browser
+from render import HOST, KIT, GpuLimiter, auto_workers, ff, launch_browser
 from voice_audio import film_levels, mix
 from voice_check import beat_times, check_layout, lift_sheet
 
@@ -126,12 +126,17 @@ def open_film(pw, job, scale):
 def shoot(a):
     from playwright.sync_api import sync_playwright
     job, times, out, scale = a
-    with sync_playwright() as pw:
-        b, page, _ = open_film(pw, job, scale)
-        for i, t in times:
-            page.evaluate("t => seek(t)", t)
-            page.screenshot(path=f"{out}/{i:05d}.jpg", type="jpeg", quality=95)
-        b.close()
+    gpu = GpuLimiter()
+    try:
+        with sync_playwright() as pw:
+            b, page, _ = open_film(pw, job, scale)
+            for i, t in times:
+                page.evaluate("t => seek(t)", t)
+                page.screenshot(path=f"{out}/{i:05d}.jpg", type="jpeg", quality=95)
+                gpu.pace()
+            b.close()
+    finally:
+        gpu.close()
 
 
 def sub_time(i, blur, cuts):

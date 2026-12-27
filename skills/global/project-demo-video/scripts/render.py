@@ -3,7 +3,7 @@
 
 --check writes a contact sheet per theme instead of the video (a few seconds). Needs ffmpeg and Python Playwright.
 """
-import argparse, ctypes, json, mimetypes, os, re, shutil, subprocess, sys, tempfile
+import argparse, ctypes, json, mimetypes, os, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from urllib.parse import quote, unquote
@@ -117,9 +117,57 @@ def avail_ram_gb():
     return None
 
 
-def auto_workers(heavy=False, cap=10):
-    """Pick parallel browser count from CPU cores and available RAM (keeps >=6 GB headroom)."""
-    base = min(cap, os.cpu_count() or 2)
+class GpuLimiter:
+    """Keeps GPU utilization under max_pct (default 70%, leaving >=30% free) via in-process NVML."""
+    class _Util(ctypes.Structure):
+        _fields_ = [("gpu", ctypes.c_uint), ("memory", ctypes.c_uint)]
+
+    def __init__(self, max_pct=None):
+        self.max_pct = int(os.environ.get("VOICE_FILM_MAX_GPU", 70)) if max_pct is None else max_pct
+        self._nvml = self._handle = None
+        self._last = 0.0
+        self._jitter = (os.getpid() % 7) * 0.006
+        if self.max_pct >= 100:
+            return
+        try:
+            lib = ctypes.WinDLL("nvml.dll") if sys.platform == "win32" else ctypes.CDLL("libnvidia-ml.so.1")
+            if lib.nvmlInit_v2() == 0:
+                h = ctypes.c_void_p()
+                if lib.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(h)) == 0:
+                    self._nvml, self._handle = lib, h
+        except Exception:
+            pass
+
+    def gpu_pct(self):
+        if not self._nvml:
+            return 0
+        u = self._Util()
+        return u.gpu if self._nvml.nvmlDeviceGetUtilizationRates(self._handle, ctypes.byref(u)) == 0 else 0
+
+    def pace(self):
+        if not self._nvml:
+            return
+        now = time.monotonic()
+        if now - self._last < 0.08:
+            return
+        self._last = now
+        deadline = now + 0.6
+        while self.gpu_pct() > self.max_pct - 5 and time.monotonic() < deadline:
+            time.sleep(0.03 + self._jitter)
+
+    def close(self):
+        if self._nvml:
+            try:
+                self._nvml.nvmlShutdown()
+            except Exception:
+                pass
+            self._nvml = self._handle = None
+
+
+def auto_workers(heavy=False, cap=6):
+    """Pick parallel browser count from CPU cores, GPU headroom (>=30% free), and free RAM (>=6 GB headroom)."""
+    gpu_cap = 4 if heavy else 6
+    base = min(cap, gpu_cap, os.cpu_count() or 2)
     avail = avail_ram_gb()
     if avail is None:
         return base
@@ -146,12 +194,17 @@ def open_film(pw, cfg, scale):
 def shoot(job):
     from playwright.sync_api import sync_playwright
     cfg, times, out, scale = job
-    with sync_playwright() as pw:
-        b, page, _ = open_film(pw, cfg, scale)
-        for i, t in times:
-            page.evaluate("t => seek(t)", t)
-            page.screenshot(path=f"{out}/{i:05d}.jpg", type="jpeg", quality=95)
-        b.close()
+    gpu = GpuLimiter()
+    try:
+        with sync_playwright() as pw:
+            b, page, _ = open_film(pw, cfg, scale)
+            for i, t in times:
+                page.evaluate("t => seek(t)", t)
+                page.screenshot(path=f"{out}/{i:05d}.jpg", type="jpeg", quality=95)
+                gpu.pace()
+            b.close()
+    finally:
+        gpu.close()
 
 
 def run(a, theme):
