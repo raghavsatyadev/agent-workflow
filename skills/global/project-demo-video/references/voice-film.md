@@ -355,6 +355,25 @@ Set `"look": "hud"` on the film. Everything is drawn on one canvas from the film
 - `--check` sees the app pictures only. Text on the canvas has to be checked by eye, in both themes.
 - An action must differ from film to film: make new actors, not the boxers of ADB Menu again.
 
+### `clay`: a miniature made of modelling clay
+
+Set `"look": "clay"` and one beat of type `clay`. Real 3D: thumb marks, soft shadows, depth of field, lamps. Figures move 12 times a second as in stop motion; the camera and app pictures stay smooth. Look options: `sky`, `ink`, `pop` (each `{ "light", "dark" }`) and `passes` (soft light, default 24).
+
+```json
+{ "look": { "name": "clay", "pop": { "light": "#b3401b", "dark": "#ffb27d" } }, "style": { "words": "clay" }, "scripts": ["set.js", "story.js"],
+  "beats": [{ "type": "clay", "scene": "bakery", "at": 0, "pics": [{ "img": "src/shop-{theme}.png" }], "words": { "green": { "light": "#1f7d3c", "dark": "#63d383" } }, "say": ["Once upon a time"], "steps": [] }] }
+```
+
+- The film's own script registers `SCENES.bakery = { build(C), draw(C, t) }`. `build` makes every piece once, `draw` puts all of them in place for time `t` and keeps nothing between frames. Lengths are cm, turns are degrees, y is up.
+- **Pieces**: `C.part(mesh, { x, y, z, rx, ry, rz, col, top, spec, bump, lum })`, later `C.move(p, { ... })` and `p.on`. Meshes come from `CM`: `box`, `ball`, `lathe`, `roll`, `ring`, `plate`, `grid`, `join`. `lump` is how handmade it looks; keep it under 0.07 on a frame around a picture, or clay pokes through. `kind: 4` is the ground with a path.
+- **App pictures**: `C.plate(img, width, { ... })`. `p.b`, `p.open` and `p.from` open a second picture from a point; `p.hl = { box, col, k }` marks a row, in shares of the picture. Put the plate 0.8 cm in front of its board, keep the camera straight in front, and take narrow pictures so the text is large.
+- **Letters**: `C.sign('All is|well', w, h, { size, ink, col })`.
+- **Figures** (`voice-clay-folk.js`): `C.figure({ h, body, head, add })`, then `f.put({ x, z, yaw, lean, hyaw, hpitch, la, ra, sq, walk })`. The feeling is in the posture. `C.act(base, keys)` gives poses over time, `C.walk(keys)` a walk with steps.
+- **Camera**: `C.camera([{ at, x, y, z, dist, yaw, pitch, ap, to: [...] }])`: a cut at each entry, a glide at each `to`. Cut only in a pause. Keep feet above y 620, the words stand below. A cut belongs just before a step of 1/12 s of the film, else a figure changes a few frames before or after it.
+- **Light**: set `C.env` in `draw` (key light, sky, bounce, up to 9 lamps, exposure, bloom). For the night change these and the colour of the path: pale words need a dark path.
+- `C.mark(name, piece)` tells `--check` where a picture or a face is.
+- Look at stills with 16 pictures a sheet first; that takes seconds. The bakery, its people, the smug green test and the mouse belong to TestBench: build another place and other figures.
+
 **`tail`** (any look): seconds to hold the last picture longer, for a `signoff` on the last word. **`bell`** is a sound cue: a ring bell (`CUES.bell = [times]` in a scene's `init`).
 
 ### Transitions
