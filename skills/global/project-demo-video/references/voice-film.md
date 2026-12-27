@@ -100,6 +100,7 @@ It drives the shape, camera, devices, cards, layers, curves, lifts, text and tra
 | `real` | A quiet colour taken from the first clip | `ground` |
 | `studio` | A coloured sweep with one soft lamp, real depth and shadows; made for the [`stage`](#stage-real-things-on-a-set) beat | `floor`, `wall` (each `{light, dark}`), `lamp: {pos, key, fill, size}`, `shine` (gloss of the floor), `pool`, `passes` |
 | `aurora` | Slow flowing colour with depth, drawn on the graphics card; deep at night, daylight in the light theme. Made for the [`aurora`](#aurora-one-line-that-listens) beat | |
+| `bento` | Tiles on a cool ground, one loud colour, daylight through a window; made for the [`bento`](#bento-tiles-that-act) beat | `ground`, `a` (the loud colour), `pen` |
 | `glass` | A real room with soft window light and panes of frosted glass; made for the [`room`](#room-panes-of-glass-in-a-real-room) beat | |
 
 `style` keys win over the look. `place` on a beat or step puts its text elsewhere:
@@ -290,6 +291,23 @@ One beat is the whole film. A sofa with two people seen from behind, popcorn, a 
 - `still` stops breathing, camera and sway between two words. `hush` stops the music there, for a joke. `jump` makes popcorn fly. `sounds`: `crunch`, `zap` and the kinds of `cabin`.
 - Film key `riser: false` leaves out the noise that climbs into the main word.
 - Needs a graphics card with Vulkan. About 30 to 60 ms per frame with four workers.
+
+### `bento`: tiles that act
+
+Set `"look": "bento"` on the film. One beat, one canvas. The blocks are in `voice-bento.js`, the story is the film's own file, like `hud`: `"scripts": ["class.js"]`, and `{ "type": "bento", "scene": "class", "at": 0, "pics": [{ "img": "src/home-{theme}.png" }] }` calls `SCENES.class = { init(B, beat), draw(P, t, B) }`. Full example: the ReleaseDeck film.
+
+```js
+B.plan([{ t: -9, a: 'aKc/dOb' }, { t: when('Quiet'), a: 'TaKc/TdOb', cols: [500, 1, 1, 1], w: 19, z: 0.6, lag: { b: 0.1 } }], [...'TaKcdOb']);
+const words = B.say(['Quiet', 'please.'], { size: 80, until: 'KeePass-0.2' });   // in spoken order
+P.tile(B.rect('T', t), { fill: B.a }, (c, w, h) => P.words(words, t, w, h, '#fff', B.rest('T', t)));
+```
+
+- **Layouts** are text, one letter per tile, `/` between rows, `.` for an empty cell. `cols` and `rows`: up to 20 is a share, above it is px. All edges run on one spring, so gaps stay exact. A tile that is not in a layout leaves over the nearest frame edge. `put` places one freely, `lag` makes one late.
+- **Pen `P`**: `tile` (`rot`, `sx`, `sy`, `lift`, `dash`, `shape` for another outline), `words`, `text`, `icon`, `shot` (part of an app picture: `x`, `y`, `w` in px of the picture), and the red pen `tick`, `ring`, `under`, `stroke`. `light(t)` lays the window's light over everything.
+- **Padding.** `BENTO.pad` (40 px, so words in a tile at the edge stay 64 px from the frame) is the margin of `words` on every side; `--check` reports a line that goes over it. For app pictures use `B.fit([x0, y0, x1, y1], W, H)`: it gives the view that puts this box of the picture in the middle of a `W` x `H` tile with the pad around it. In `shot`, `back: [x, y]` takes the colour of the tile from a point of the picture, `clip` hides what lies outside a box, and `fade: [top, bottom]` (0 to 1) lets a list that goes on run out softly. `text` with `ink: 1` puts the visible letters on `x`. `ring` takes `{ pad, loose }` where a neighbour is near.
+- `B.hop(t, at, height)` gives a jump with a small squash, `B.track` springs a value or a list from key to key.
+- `--check` stops with a message when words do not fit their tile at rest or when text, also the text in an app picture (`type`: its size in the picture), is under 25 px. Everything else on the canvas must be checked by eye.
+- In a film of one beat set `CUES.musicEnd` in `init`: the music goes to its calm section there. `"riser": false` on the film takes out the noise before `drop`.
 
 ### `talk`: two speakers
 
