@@ -516,6 +516,10 @@ Set `"look": "magic"` and one beat of type `magic`. Real 3D: a polished floor, a
 - **Sounds** (`voice_sounds_magic.py`): `roll`, `snap`, `knock`, `silk`, `poof`, `tap`, `boing`, `curtain`.
 - Look at a cloth drop and a vanish in steps of 0.05 s: a fingertip through the silk shows for two frames only. The black and yellow stage, the blue glove and the tug of war belong to WardenPlus: build another act.
 
+### `noir`: a film noir in one long room
+
+Set `"look": "noir"` and one beat of type `noir`. A grey 3D office with hard lamps, blind stripes and a detective; only real app pictures have a colour. Details: [voice-noir.md](voice-noir.md).
+
 ### Transitions
 
 ```json
