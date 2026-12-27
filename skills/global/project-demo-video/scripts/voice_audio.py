@@ -184,6 +184,9 @@ def mix(base, film, words, info, wav):
     if c.get("scene"):                                         # A "cabin" beat brings its own sounds and the hum of the road.
         from voice_sounds import add_scene
         hum = add_scene(c, n, add, band)
+    if c.get("tide"):                                          # A "tide" beat: water, a hand, a clock.
+        from voice_tide_sounds import add_tide
+        add_tide(c, add, band)
     ir = tt(1.7)
     m = 2 ** int(np.ceil(np.log2(n + len(ir))))
     imp = [band(rng.normal(size=len(ir)), 200, 6000) * np.exp(-ir * 3.6) for _ in (0, 1)]

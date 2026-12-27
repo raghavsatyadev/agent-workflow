@@ -418,6 +418,25 @@ Set `"look": "clay"` and one beat of type `clay`. Real 3D: thumb marks, soft sha
 - `C.mark(name, piece)` tells `--check` where a picture or a face is.
 - Look at stills with 16 pictures a sheet first; that takes seconds. The bakery, its people, the smug green test and the mouse belong to TestBench: build another place and other figures.
 
+### `tide`: places by the sea, a water line, time that turns round
+
+Set `"look": { "name": "real" }` and one beat of type `tide`. Real 3D pieces stand in the light of a clip: soft shadows, depth of field, motion blur, wet glass, water. A wavy water line can cross the frame and join two places in one picture.
+
+```json
+{ "look": { "name": "real" }, "scripts": ["world/deep.js", "world/story.js"], "music": "music", "dynamics": true,
+  "beats": [{ "type": "tide", "scene": "loss", "film": { "type": "footage", "src": "src/sea.mp4", "start": 0, "dur": 5.9, "px": 1600 }, "pics": [{ "img": "src/list-{theme}.png" }], "say": ["The phone is at"], "steps": [] }] }
+```
+
+- The film's own script registers `SCENES.loss = { build(T), draw(T, t), over(T, t, b) }`. `build` makes each place once, `draw` poses everything for time `t`, `over` moves HTML things (a clock line) and the caption colours. `draw` is called for several moments of one frame, so keep no state. Lengths are cm, turns are degrees, y is up.
+- **Places**: `T.set('deep')`, then pieces; `T.envs.deep` is its light and background, `T.camera('deep', { x, y, z, dist, yaw, pitch, fov, ap })` its lens. In `draw` set `T.view = { a: 'boat', b: 'deep', line: { y, ... }, post, star }`: `b` stands below the water line. Leave `line` and `b` out for one place.
+- **Pieces**: `T.part(mesh, { kind, x, y, z, rx, ry, rz, col, gloss, sharp, thin, mir, bump, lum, bend })`, meshes from `CM`. Kinds: `plain`, `screen`, `sand`, `glow`, `wood`, `bubble`, `paper`, `cloth`, `rock`, `skin`. `bend` moves fish, weed and cloth.
+- **App pictures**: `T.phone(img)`, `T.laptop(img)`, `T.plate(img, width, { border })`; `T.put(g, place)` moves the whole thing, `T.show(screen, img, previous, k, from)` changes its picture. Go close: a phone needs half of the frame height before its text can be read on a small screen.
+- **Clip**: `T.film` is the second of the clip on screen. Let it fall and the clip runs backwards. When water or a thing covers the mark of the clip's maker, set `star` to draw it again on its place.
+- **Sounds**: `CUES.tide.push({ kind, t, v, d })` in `build`. Kinds are in `scripts/voice_tide_sounds.py` (`sink`, `wash`, `unsplash`, `stop`, `tap`, `tick`, `tada` and others).
+- **Speed**: `passes` (default 18) is soft light and motion blur, `res` (1.5) the inner size. About 80 ms a frame. `--check` only places things and is quick; look at stills for the light.
+- `T.mark(name, plate, set)` tells `--check` where a picture is.
+- The sea bed, the crab, the paper boat and the kitchen belong to PhoneBackup: build another place.
+
 **`tail`** (any look): seconds to hold the last picture longer, for a `signoff` on the last word. **`bell`** is a sound cue: a ring bell (`CUES.bell = [times]` in a scene's `init`).
 
 ### `flatpack`: a product studio for exact parts
