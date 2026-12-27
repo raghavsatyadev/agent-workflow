@@ -167,15 +167,19 @@ def mix(base, film, words, info, wav):
     s = tt(1.0)
     if c["main"] - 1 > LEAD + words[0][1] + 1:                 # A riser needs a drop to lead to; never over the first words.
         add(c["main"] - 1, band(rng.normal(size=len(s)), 1200, 6000) * s**2.4, 0.35, 0, 0.3)
+    hum = 0
+    if c.get("scene"):                                         # A "cabin" beat brings its own sounds and the hum of the road.
+        from voice_sounds import add_scene
+        hum = add_scene(c, n, add, band)
     ir = tt(1.7)
     m = 2 ** int(np.ceil(np.log2(n + len(ir))))
     imp = [band(rng.normal(size=len(ir)), 200, 6000) * np.exp(-ir * 3.6) for _ in (0, 1)]
     fx += np.stack([np.fft.irfft(np.fft.rfft(wet[:, k], m) * np.fft.rfft(imp[k], m), m)[:n] for k in (0, 1)], 1) * 0.014
 
     vo, duck, bed, db = voice_and_bed(base, film, info, n, T)
-    out = bed + fx * 0.55 * (1 - 0.3 * (1 - duck) / 0.5)[:, None] + vo[:, None] * 0.85
+    out = bed + hum + fx * 0.55 * (1 - 0.3 * (1 - duck) / 0.5)[:, None] + vo[:, None] * 0.85
     raw = (out * 0.5).astype(np.float32).tobytes()
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(R), "-ac", "2", "-i", "-", "-af", "loudnorm=I=-15:TP=-1.5:LRA=9", "-ar", str(R), str(wav)], input=raw, check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(R), "-ac", "2", "-i", "-", "-af", f"loudnorm=I=-15:TP={-3 if c.get('scene') else -1.5}:LRA=9", "-ar", str(R), str(wav)], input=raw, check=True)
     return f"voice {db(vo * 0.85):.1f} dB, music {db(bed):.1f} dB under it" if bed.any() else "no music file, voice and effects only"
 
 

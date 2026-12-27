@@ -195,6 +195,31 @@ Set `"look": "aurora"` on the film. One beat, one continuous scene: a line of li
 - `tone` makes the music itself sound wrong from a word on (`low`, `mid`, `high` in dB) and right again later. `count` is a number that counts up.
 - Needs a graphics card with Vulkan, like `stage`.
 
+### `cabin`: a film shot in the front of a car
+
+One beat is the whole film. It cuts between real clips that fill the frame, a close view of a phone camera (`lens`) and a car set: an old phone in a mount, a new one beside it, small pictures that stand on the dashboard, and the road outside, out of focus. Light theme is a drive at dusk, dark theme a drive at night. Lengths are cm, turns are degrees.
+
+```json
+{ "type": "cabin", "at": 0, "size": 44, "say": "I used to be somebody's phone.", "steps": [{ "say": "I ride on the windshield now" }],
+  "drive": [{ "v": 14 }, { "at": "Hard", "v": 0, "d": 0.5 }, { "at": "slow", "v": 9 }],
+  "shots": [
+    { "film": { "type": "footage", "src": "drawer-{theme}.mp4", "start": 0, "dur": 6, "px": 1920, "blend": true }, "push": 0.003, "dim": [{ "at": "batteries", "to": 0.85, "d": 0.9 }] },
+    { "at": "But-0.3", "lens": true, "open": "still", "fade": 0.3 },
+    { "at": "job", "x": -3, "y": 9.5, "dist": 58, "yaw": -4, "pitch": 5, "fov": 24 } ],
+  "actors": [
+    { "id": "old", "kind": "old", "shot": "role-{theme}.png", "x": -7, "y": 30, "grip": "job+0.1", "moves": [{ "at": "So", "y": 11.6, "w": 3 }, { "at": "full", "lift": [0.03, 0.5, 0.94, 0.07], "zoom": 2.1, "out": 3, "dx": 12.6, "until": "Then" }] },
+    { "id": "p", "kind": "print", "img": "road-{theme}.jpg", "x": 8, "from": "record", "s": 0, "moves": [{ "at": "record", "s": 1, "w": 13, "damp": 0.62 }, { "at": "kept", "amber": 1 }] } ] }
+```
+
+- `shots`: `film` (a clip over the whole frame; `blend` mixes neighbouring pictures of a 24 fps clip, `still: 0` holds one, `push` grows it by that share a second), `lens` (`open` is the word on which it wakes up) or a camera in the car. `push` of a car shot is the drift forward in cm a second, `to` moves the camera, `sun` makes it hotter, `fade` dissolves from the shot before (not between two car shots). `park: true` puts the car on a driveway in front of a house (set `drive` to 0 and `blur` to about 0.0075), `foot: 1` makes the dark foot under the words dense; near a screen (`dist` under 45) it gets dense by itself.
+- Close on a screen: `dist` 14 with `fov` 26 makes the screen of a phone about 800 px of 1280 wide, so its small print is about 25 px high. The shaking of the road gets smaller the nearer the camera is. Give `tex: [1440, 3200]` on the beat and screen pictures of at least 1440 px so that they stay sharp.
+- `drive` is the speed in m/s. A hard stop throws the camera, the phone in its mount and the picture forward; without `d` the speed jumps, for a cut.
+- `kind`: `old` (scratched, thick, in a mount; `grip` closes the jaws, `mount: false` leaves it out), `new` (thin and shiny; `y` is its middle, 7.7 stands on the dashboard; `lit: 0` is a dark screen), `print` (`w`, `h`, stands on `y`; `amber` lights its edge, `mask` with `face: [x, y, radius]` blurs a face, `[x, y, rx, ry]` puts a flat grey oval over it). Moves and gestures are those of `stage`. 24 pieces at most, the mount is 6 of them.
+- `brake`: a car in front whose lights come on at `at` and which comes near (`far` to `near` m). `visitor`: a cat on the bonnet (`x`, `y`, `eyes`, `turn`). `thread`: a lit line from actor `a` to `b` that pulls tight on `tight`.
+- `label`: a paper label with icon, name and `link`, glued on a flat wall of the last clip. `quad` is its four corners in the 1280 x 800 frame; the shot needs `label: true`. Look at the corners in a still.
+- `sounds`: `[{ "kind", "at", "gain", "pan" }]` with `drawer`, `clack`, `creak`, `brake`, `rattle`, `card`, `slide`, `meow`. The hum of the road follows `drive` by itself; `quiet: true` on a shot that is not in the car (a drawer) keeps it out.
+- The words are light in both themes and lie on a dark foot, like subtitles: end no line in a comma and keep it clear of the mark of the clips. Needs a graphics card with Vulkan, like `stage`; `passes` (20) is the quality, `res` (1.5) the size of the car picture.
+
 ### `talk`: two speakers
 
 ```json
