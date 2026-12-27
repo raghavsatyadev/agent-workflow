@@ -3,7 +3,7 @@
 
 --check writes a contact sheet per theme instead of the video (a few seconds). Needs ffmpeg and Python Playwright.
 """
-import argparse, ctypes, json, mimetypes, os, re, shutil, subprocess, sys, tempfile, time
+import argparse, contextlib, ctypes, json, mimetypes, os, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from urllib.parse import quote, unquote
@@ -164,6 +164,71 @@ class GpuLimiter:
             self._nvml = self._handle = None
 
 
+def _pid_alive(pid):
+    if pid <= 0:
+        return False
+    if sys.platform == "win32":
+        h = ctypes.windll.kernel32.OpenProcess(0x00100000, False, pid)
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        alive = bool(ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259
+        ctypes.windll.kernel32.CloseHandle(h)
+        return alive
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+@contextlib.contextmanager
+def gpu_render_lock():
+    """Serialize GPU film renders across processes so parallel delegates never contend on the GPU."""
+    if os.environ.get("VOICE_FILM_NO_LOCK") == "1":
+        yield
+        return
+    lock = Path.home() / ".agents" / "voice-film-gpu.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    pid = os.getpid()
+    noted = False
+    while True:
+        try:
+            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            try:
+                os.write(fd, f"{pid}\n{time.time():.0f}\n".encode())
+            finally:
+                os.close(fd)
+            break
+        except FileExistsError:
+            holder = 0
+            try:
+                holder = int(lock.read_text(encoding="utf-8").splitlines()[0])
+            except Exception:
+                pass
+            stale = (holder > 0 and not _pid_alive(holder)) or (
+                holder == 0 and lock.exists() and time.time() - lock.stat().st_mtime > 30
+            )
+            if stale:
+                try:
+                    lock.unlink()
+                except OSError:
+                    pass
+                continue
+            if not noted:
+                print(f"[gpu-lock] waiting for another film render (pid {holder or '?'})", file=sys.stderr, flush=True)
+                noted = True
+            time.sleep(1.0)
+    try:
+        yield
+    finally:
+        try:
+            if lock.exists() and int(lock.read_text(encoding="utf-8").splitlines()[0]) == pid:
+                lock.unlink()
+        except Exception:
+            pass
+
+
 def auto_workers(heavy=False, cap=6):
     """Pick parallel browser count from CPU cores, GPU headroom (>=30% free), and free RAM (>=6 GB headroom)."""
     gpu_cap = 4 if heavy else 6
@@ -219,18 +284,19 @@ def run(a, theme):
             sys.exit(f"caption too long, shorten: {info['overflow']}")
         name, frames = cfg.get("file", "film"), Path(work) / "f"
         frames.mkdir()
-        if a.check:
-            times = [float(x) for x in a.at.split(",")] if a.at else [0, 1.5, *info["marks"], info["total"] - 1.9, info["total"]]
-            shoot((cfg, list(enumerate(times)), str(frames), 0.5))
-            cols = 4
-            ff("-framerate", 1, "-i", frames / "%05d.jpg", "-vf", f"tile={cols}x{-(-len(times) // cols)}:padding=6", "-frames:v", 1, a.out / f"{name}-{theme}-sheet.jpg")
-            return print(f"{theme}: {info['total']:.1f}s, sheet {a.out / f'{name}-{theme}-sheet.jpg'}")
-        n = round(info["total"] * a.fps) * a.blur
-        times = [(i, max(0, (i // a.blur + ((i % a.blur) - (a.blur - 1) / 2) / a.blur * 0.7) / a.fps)) for i in range(n)]
-        workers = a.workers or auto_workers(heavy=False, cap=6)
-        size = -(-n // workers)
-        with ProcessPoolExecutor(workers) as ex:
-            list(ex.map(shoot, [(cfg, times[k:k + size], str(frames), 1) for k in range(0, n, size)]))
+        with gpu_render_lock():
+            if a.check:
+                times = [float(x) for x in a.at.split(",")] if a.at else [0, 1.5, *info["marks"], info["total"] - 1.9, info["total"]]
+                shoot((cfg, list(enumerate(times)), str(frames), 0.5))
+                cols = 4
+                ff("-framerate", 1, "-i", frames / "%05d.jpg", "-vf", f"tile={cols}x{-(-len(times) // cols)}:padding=6", "-frames:v", 1, a.out / f"{name}-{theme}-sheet.jpg")
+                return print(f"{theme}: {info['total']:.1f}s, sheet {a.out / f'{name}-{theme}-sheet.jpg'}")
+            n = round(info["total"] * a.fps) * a.blur
+            times = [(i, max(0, (i // a.blur + ((i % a.blur) - (a.blur - 1) / 2) / a.blur * 0.7) / a.fps)) for i in range(n)]
+            workers = a.workers or auto_workers(heavy=False, cap=6)
+            size = -(-n // workers)
+            with ProcessPoolExecutor(workers) as ex:
+                list(ex.map(shoot, [(cfg, times[k:k + size], str(frames), 1) for k in range(0, n, size)]))
         mixf = f"tmix=frames={a.blur},select='eq(mod(n\\,{a.blur})\\,{a.blur - 1})',setpts=N/({a.fps}*TB)," if a.blur > 1 else ""
         out = a.out / f"{name}-{theme}.mp4"
         ff("-framerate", a.fps * a.blur, "-i", frames / "%05d.jpg", "-vf", mixf + "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-r", a.fps,

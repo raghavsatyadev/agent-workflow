@@ -272,84 +272,118 @@ async function waitForPort(port, waitMs) {
   return await isTcpListening(port, "127.0.0.1", 250);
 }
 
-async function ensureAndroidWorld(waitMs = 0) {
-  const { port, mcpAccess } = readAndroidWorldState();
-  if (mcpAccess === "Off") return "androidworld:mcp-off";
-  if (await isTcpListening(port)) return "androidworld:already-running";
-  const bin = findAndroidWorldBin();
-  if (bin === null) return "androidworld:failed";
-  if (!bin) return "androidworld:not-installed";
-  const lockDir = path.join(os.homedir(), ".androidworld", ".start.lock");
+function isProcessRunning(winImageNames, unixNames) {
+  try {
+    if (process.platform === "win32") {
+      for (const img of winImageNames) {
+        const out = execFileSync("tasklist", ["/FI", `IMAGENAME eq ${img}`, "/NH"], {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+          timeout: 3000,
+          windowsHide: true,
+        });
+        if (out.toLowerCase().includes(img.toLowerCase())) return true;
+      }
+      return false;
+    }
+    const out = execFileSync("ps", ["-ax", "-o", "comm="], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 2000,
+    });
+    const lines = out.split(/\r?\n/).map((l) => l.trim().split("/").pop());
+    return lines.some((name) => unixNames.some((u) => name === u));
+  } catch {
+    return false;
+  }
+}
+
+function isRecentStamp(stampPath, windowMs) {
+  try {
+    const ts = Number(fs.readFileSync(stampPath, "utf8").trim());
+    return Number.isFinite(ts) && Date.now() - ts < windowMs;
+  } catch {
+    return false;
+  }
+}
+
+function writeStamp(stampPath) {
+  try {
+    fs.mkdirSync(path.dirname(stampPath), { recursive: true });
+    fs.writeFileSync(stampPath, String(Date.now()), "utf8");
+  } catch {}
+}
+
+async function withStartLock(dir, prefix, windowMs, onBusy, fn) {
+  const lockDir = path.join(dir, `.${prefix}.lock`);
+  const stampPath = path.join(dir, `.${prefix}.ts`);
+  if (isRecentStamp(stampPath, windowMs)) return onBusy();
   let locked = false;
   try {
-    fs.mkdirSync(path.dirname(lockDir), { recursive: true });
+    fs.mkdirSync(dir, { recursive: true });
     try {
-      if (Date.now() - fs.statSync(lockDir).mtimeMs > 15_000) fs.rmdirSync(lockDir);
+      if (Date.now() - fs.statSync(lockDir).mtimeMs > windowMs) fs.rmdirSync(lockDir);
     } catch {}
     fs.mkdirSync(lockDir);
     locked = true;
   } catch {
-    if (waitMs > 0) return (await waitForPort(port, waitMs)) ? "androidworld:started-ready" : "androidworld:started-waiting";
-    return "androidworld:already-starting";
+    return onBusy();
   }
   try {
-    if (await isTcpListening(port)) return "androidworld:already-running";
-    const started = await spawnDetached(bin, ["--mcp"], true, port);
-    if (!started) return "androidworld:failed";
-    if (waitMs > 0) {
-      return (await waitForPort(port, waitMs)) ? "androidworld:started-ready" : "androidworld:started-waiting";
-    }
-    return "androidworld:started";
+    if (isRecentStamp(stampPath, windowMs)) return onBusy();
+    return await fn(() => writeStamp(stampPath));
   } finally {
     if (locked) { try { fs.rmdirSync(lockDir); } catch {} }
   }
 }
 
+async function ensureAndroidWorld(waitMs = 0) {
+  const { port, mcpAccess } = readAndroidWorldState();
+  if (mcpAccess === "Off") return "androidworld:mcp-off";
+  if (await isTcpListening(port)) return "androidworld:already-running";
+  const awRunning = () => isProcessRunning(["AndroidWorld.exe"], ["AndroidWorld", "androidworld"]);
+  const waitResult = async (idle) =>
+    waitMs > 0 ? ((await waitForPort(port, waitMs)) ? "androidworld:started-ready" : "androidworld:started-waiting") : idle;
+  if (awRunning()) return waitResult("androidworld:already-running");
+  const bin = findAndroidWorldBin();
+  if (bin === null) return "androidworld:failed";
+  if (!bin) return "androidworld:not-installed";
+  return withStartLock(
+    path.join(os.homedir(), ".androidworld"),
+    "start",
+    15_000,
+    () => waitResult("androidworld:already-starting"),
+    async (markStarted) => {
+      if (await isTcpListening(port)) return "androidworld:already-running";
+      if (awRunning()) return waitResult("androidworld:already-running");
+      markStarted();
+      if (!(await spawnDetached(bin, ["--mcp"], true, port))) return "androidworld:failed";
+      return waitResult("androidworld:started");
+    },
+  );
+}
+
 const LINUX_CHROME_COMM_RE = /^(chrome|google-chrome(-s(table)?)?|chromium(-browse(r)?)?)$/;
 
 function isChromeRunning() {
+  if (process.platform === "win32") return isProcessRunning(["chrome.exe"], []);
+  if (process.platform === "darwin") return isProcessRunning([], ["Google Chrome"]);
   try {
-    if (process.platform === "win32") {
-      const out = execFileSync("tasklist", ["/FI", "IMAGENAME eq chrome.exe", "/NH"], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-        timeout: 3000,
-        windowsHide: true,
-      });
-      return /chrome\.exe/i.test(out);
-    }
-    if (process.platform === "darwin") {
-      try {
-        execFileSync("pgrep", ["-x", "Google Chrome"], { stdio: "ignore", timeout: 2000 });
-        return true;
-      } catch {
-        const out = execFileSync("ps", ["-ax", "-o", "comm="], {
-          encoding: "utf8",
-          stdio: ["ignore", "pipe", "ignore"],
-          timeout: 2000,
-        });
-        return out.split(/\r?\n/).some((l) => /(^|\/)Google Chrome$/.test(l.trim()));
-      }
-    }
-    // Linux: /proc/<pid>/comm truncates process names to 15 chars (e.g. chromium-browse, google-chrome-s).
+    const out = execFileSync("ps", ["-eo", "comm="], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 2000,
+    });
+    return out.split(/\r?\n/).some((l) => LINUX_CHROME_COMM_RE.test(l.trim()));
+  } catch {
     try {
-      const out = execFileSync("ps", ["-eo", "comm="], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-        timeout: 2000,
-      });
-      return out.split(/\r?\n/).some((l) => LINUX_CHROME_COMM_RE.test(l.trim()));
-    } catch {
       for (const entry of fs.readdirSync("/proc")) {
         if (!/^\d+$/.test(entry)) continue;
         try {
-          const comm = fs.readFileSync(path.join("/proc", entry, "comm"), "utf8").trim();
-          if (LINUX_CHROME_COMM_RE.test(comm)) return true;
+          if (LINUX_CHROME_COMM_RE.test(fs.readFileSync(path.join("/proc", entry, "comm"), "utf8").trim())) return true;
         } catch {}
       }
-      return false;
-    }
-  } catch {
+    } catch {}
     return false;
   }
 }
@@ -400,13 +434,23 @@ async function ensureChrome() {
   if (isChromeRunning()) return "chrome:already-running";
   const bin = findChromeBin();
   if (!bin) return "chrome:not-installed";
-  if (process.platform === "darwin" && bin.endsWith(".app")) {
-    return (await spawnDetached("open", ["-ga", bin], false)) ? "chrome:started" : "chrome:failed";
-  }
-  // Launch the user's main Chrome profile (no --user-data-dir override) so CUA driver can attach.
-  return (await spawnDetached(bin, ["--no-first-run", "--no-default-browser-check"], false))
-    ? "chrome:started"
-    : "chrome:failed";
+  return withStartLock(
+    path.join(os.homedir(), ".plan-keeper"),
+    "chrome-start",
+    15_000,
+    () => "chrome:already-starting",
+    async (markStarted) => {
+      if (isChromeRunning()) return "chrome:already-running";
+      markStarted();
+      if (process.platform === "darwin" && bin.endsWith(".app")) {
+        return (await spawnDetached("open", ["-ga", bin], false)) ? "chrome:started" : "chrome:failed";
+      }
+      // Launch the user's main Chrome profile (no --user-data-dir override) so CUA driver can attach.
+      return (await spawnDetached(bin, ["--no-first-run", "--no-default-browser-check"], false))
+        ? "chrome:started"
+        : "chrome:failed";
+    },
+  );
 }
 
 async function main() {

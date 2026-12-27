@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from render import HOST, KIT, GpuLimiter, auto_workers, ff, launch_browser
+from render import HOST, KIT, GpuLimiter, auto_workers, ff, gpu_render_lock, launch_browser
 from voice_audio import film_levels, mix
 from voice_check import beat_times, check_layout, lift_sheet
 
@@ -169,26 +169,27 @@ def run(a, theme):
                 if lifts and not a.at:
                     lift_sheet(page, lifts, work, a.out / f"{name}-{theme}-lifts.jpg")
             b.close()
-        if a.check:
-            n = 24
-            times = [float(x) for x in a.at.split(",")] if a.at else beats or [0.8 + k * (total - 1.2) / (n - 1) for k in range(n)]
-            shoot((job, list(enumerate(times)), str(frames), a.shot_scale))
-            if ERRORS:
-                sys.exit(f"{theme}: {len(ERRORS)} browser error(s):\n" + "\n".join(ERRORS[:20]))
-            out = a.out / f"{name}-{theme}-sheet.jpg"
-            ff("-framerate", 1, "-i", frames / "%05d.jpg", "-vf", f"tile=4x{-(-len(times) // 4)}:padding=6", "-frames:v", 1, out)
-            if a.keep:
-                for i, t in enumerate(times):
-                    shutil.copy(frames / f"{i:05d}.jpg", a.out / f"{name}-{theme}-{t:06.2f}.jpg")
-            for _, m in faults:
-                print(f"{theme}: LAYOUT {m}")
-            return print(f"{theme}: {total:.1f}s, {len(faults)} layout warning(s), 0 console errors, {out}, frames at " + " ".join(f"{t:.1f}" for t in times))
-        n = round(total * 60) * a.blur
-        times = [(i, sub_time(i, a.blur, info["CUTS"])) for i in range(n)]
-        workers = a.workers or auto_workers(heavy=is_stage(film), cap=10)
-        size = -(-n // workers)
-        with ProcessPoolExecutor(workers) as ex:
-            list(ex.map(shoot, [(job, times[k:k + size], str(frames), a.scale) for k in range(0, n, size)]))
+        with gpu_render_lock():
+            if a.check:
+                n = 24
+                times = [float(x) for x in a.at.split(",")] if a.at else beats or [0.8 + k * (total - 1.2) / (n - 1) for k in range(n)]
+                shoot((job, list(enumerate(times)), str(frames), a.shot_scale))
+                if ERRORS:
+                    sys.exit(f"{theme}: {len(ERRORS)} browser error(s):\n" + "\n".join(ERRORS[:20]))
+                out = a.out / f"{name}-{theme}-sheet.jpg"
+                ff("-framerate", 1, "-i", frames / "%05d.jpg", "-vf", f"tile=4x{-(-len(times) // 4)}:padding=6", "-frames:v", 1, out)
+                if a.keep:
+                    for i, t in enumerate(times):
+                        shutil.copy(frames / f"{i:05d}.jpg", a.out / f"{name}-{theme}-{t:06.2f}.jpg")
+                for _, m in faults:
+                    print(f"{theme}: LAYOUT {m}")
+                return print(f"{theme}: {total:.1f}s, {len(faults)} layout warning(s), 0 console errors, {out}, frames at " + " ".join(f"{t:.1f}" for t in times))
+            n = round(total * 60) * a.blur
+            times = [(i, sub_time(i, a.blur, info["CUTS"])) for i in range(n)]
+            workers = a.workers or auto_workers(heavy=is_stage(film), cap=10)
+            size = -(-n // workers)
+            with ProcessPoolExecutor(workers) as ex:
+                list(ex.map(shoot, [(job, times[k:k + size], str(frames), a.scale) for k in range(0, n, size)]))
         tm = f"tmix=frames={a.blur},select='eq(mod(n\\,{a.blur})\\,{a.blur - 1})',setpts=N/(60*TB)," if a.blur > 1 else ""
         silent, wav, out = Path(work) / "v.mp4", Path(work) / "a.wav", a.out / f"{name}-{theme}.mp4"
         full, bt709 = a.out / f"{name}-{theme}-full.mp4", ("-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709")

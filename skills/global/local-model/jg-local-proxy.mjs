@@ -51,7 +51,7 @@ async function grep(body) {
   return { probabilities: out };
 }
 
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   const send = (status, obj) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
   try {
     if (req.method === 'GET' && req.url === '/api/v1/me') return send(200, { email: 'local-model' });
@@ -61,4 +61,10 @@ http.createServer(async (req, res) => {
   } catch (e) {
     send(e.status || 503, { error: String(e.message || e) });
   }
-}).listen(PORT, '127.0.0.1', () => console.error(`jg-local-proxy on http://127.0.0.1:${PORT} -> ${targets({ jev: true, cloud: true }).map((t) => `${t.name} ${t.model}`).join(', then ')} (backend ${backend()})`));
+});
+server.on('error', (err) => {
+  if (err && err.code === 'EADDRINUSE') process.exit(0);
+  console.error(err);
+  process.exit(1);
+});
+server.listen(PORT, '127.0.0.1', () => console.error(`jg-local-proxy on http://127.0.0.1:${PORT} -> ${targets({ jev: true, cloud: true }).map((t) => `${t.name} ${t.model}`).join(', then ')} (backend ${backend()})`));

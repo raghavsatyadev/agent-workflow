@@ -62,9 +62,48 @@ if [ -n "$_lm_sid" ]; then
   } >"$_stmp" 2>/dev/null && mv -f "$_stmp" "$_sdir/$_lm_sid" 2>/dev/null || rm -f "$_stmp" 2>/dev/null || true
 fi
 port="${JG_PROXY_PORT:-11435}"
+
+_acquire_lock() {
+  local dir="$1" stale="${2:-20}"
+  if [ -d "$dir" ]; then
+    local now mtime
+    now="$(date +%s)"
+    mtime="$(stat -c %Y "$dir" 2>/dev/null || stat -f %m "$dir" 2>/dev/null || echo "$now")"
+    [ $((now - mtime)) -gt "$stale" ] && rmdir "$dir" 2>/dev/null || true
+  fi
+  mkdir "$dir" 2>/dev/null
+}
+
+_recent_stamp() {
+  local file="$1" secs="${2:-15}"
+  [ -f "$file" ] || return 1
+  local now ts
+  now="$(date +%s)"
+  ts="$(tr -cd '0-9' <"$file" 2>/dev/null)"
+  [ -n "$ts" ] && [ $((now - ts)) -lt "$secs" ]
+}
+
+_ollama_running() {
+  curl -s -m 1 "$url/api/tags" >/dev/null 2>&1 && return 0
+  case "$url" in *://127.0.0.1:*|*://localhost:*) ;; *) return 1 ;; esac
+  if [ -n "${LOCALAPPDATA:-}" ] && command -v tasklist.exe >/dev/null 2>&1; then
+    tasklist.exe /NH /FI "IMAGENAME eq ollama app.exe" 2>/dev/null | grep -qi "ollama app.exe" && return 0
+    tasklist.exe /NH /FI "IMAGENAME eq ollama.exe" 2>/dev/null | grep -qi "ollama.exe" && return 0
+  elif command -v pgrep >/dev/null 2>&1; then
+    pgrep -x "Ollama" >/dev/null 2>&1 && return 0
+    pgrep -x "ollama" >/dev/null 2>&1 && return 0
+  fi
+  return 1
+}
+
 proxy() {
-  if [ -f "$d/jg-local-proxy.mjs" ] && command -v node >/dev/null 2>&1 \
-     && ! curl -s -m 1 "http://127.0.0.1:$port/api/v1/me" >/dev/null 2>&1; then
+  [ -f "$d/jg-local-proxy.mjs" ] && command -v node >/dev/null 2>&1 || return 0
+  curl -s -m 1 "http://127.0.0.1:$port/api/v1/me" >/dev/null 2>&1 && return 0
+  local lock="$HOME/.local-model/.jg-proxy-start.lock" stamp="$HOME/.local-model/.jg-proxy-start.ts"
+  _recent_stamp "$stamp" 10 && return 0
+  _acquire_lock "$lock" 15 || return 0
+  if ! curl -s -m 1 "http://127.0.0.1:$port/api/v1/me" >/dev/null 2>&1 && ! _recent_stamp "$stamp" 10; then
+    date +%s >"$stamp" 2>/dev/null || true
     if [ -n "${LOCALAPPDATA:-}" ] && command -v powershell.exe >/dev/null 2>&1; then
       local node_w script_w
       node_w="$(cygpath -w "$(command -v node)" 2>/dev/null || command -v node)"
@@ -75,6 +114,7 @@ proxy() {
       nohup node "$d/jg-local-proxy.mjs" >"$HOME/.local-model/jg-proxy.log" 2>&1 &
     fi
   fi
+  rmdir "$lock" 2>/dev/null || true
 }
 backend="${LM_BACKEND:-$(tr -d ' \r\n' 2>/dev/null <"$HOME/.local-model/backend")}"
 [ -n "$backend" ] || { [ "${LOCAL_MODEL_LOCAL:-1}" = "0" ] && backend=jev; }
@@ -87,24 +127,35 @@ case "$url" in *:11434*) ;; *) proxy; echo "lm-on: $url is not Ollama; jgl on :$
 # listening on the network), else `ollama serve`. Only for an Ollama on this PC.
 start_ollama() {
   case "$url" in *://127.0.0.1:*|*://localhost:*) ;; *) return 1 ;; esac
-  local app="${LOCALAPPDATA:-}/Programs/Ollama/ollama app.exe"
-  if [ -n "${LOCALAPPDATA:-}" ] && [ -f "$app" ]; then
-    local app_w
-    app_w="$(cygpath -w "$app" 2>/dev/null || echo "$app")"
-    # Use Win32_Process.Create so Ollama survives Windows Job Object teardown when the hook exits.
-    powershell.exe -NoProfile -Command "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '\"$app_w\"' } | Out-Null" >/dev/null 2>&1 || \
-      powershell.exe -NoProfile -Command "Start-Process -FilePath '$app_w'" >/dev/null 2>&1
-  elif [ "$(uname)" = Darwin ] && open -Ra Ollama >/dev/null 2>&1; then
-    open -ga Ollama
-  elif command -v ollama >/dev/null 2>&1; then
-    nohup ollama serve >"$HOME/.local-model/ollama.log" 2>&1 &
-  else
-    return 1
+  local lock="$HOME/.local-model/.ollama-start.lock" stamp="$HOME/.local-model/.ollama-start.ts"
+  _recent_stamp "$stamp" 20 && return 0
+  _acquire_lock "$lock" 30 || return 0
+  local rc=0
+  if ! _ollama_running && ! _recent_stamp "$stamp" 20; then
+    local app="${LOCALAPPDATA:-}/Programs/Ollama/ollama app.exe"
+    if [ -n "${LOCALAPPDATA:-}" ] && [ -f "$app" ]; then
+      local app_w
+      app_w="$(cygpath -w "$app" 2>/dev/null || echo "$app")"
+      date +%s >"$stamp" 2>/dev/null || true
+      # Use Win32_Process.Create so Ollama survives Windows Job Object teardown when the hook exits.
+      powershell.exe -NoProfile -Command "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '\"$app_w\"' } | Out-Null" >/dev/null 2>&1 || \
+        powershell.exe -NoProfile -Command "Start-Process -FilePath '$app_w'" >/dev/null 2>&1 || rc=1
+    elif [ "$(uname)" = Darwin ] && open -Ra Ollama >/dev/null 2>&1; then
+      date +%s >"$stamp" 2>/dev/null || true
+      open -ga Ollama || rc=1
+    elif command -v ollama >/dev/null 2>&1; then
+      date +%s >"$stamp" 2>/dev/null || true
+      nohup ollama serve >"$HOME/.local-model/ollama.log" 2>&1 &
+    else
+      rc=1
+    fi
   fi
+  rmdir "$lock" 2>/dev/null || true
+  return $rc
 }
 
 started=""
-if ! curl -s -m 2 "$url/api/tags" >/dev/null 2>&1; then
+if ! _ollama_running; then
   start_ollama || { echo "lm-on: Ollama is not installed or not reachable at $url"; exit 0; }
   started="started Ollama, "
 fi
@@ -112,16 +163,20 @@ fi
 # question on /v1/systemone, the endpoint lm-client.mjs uses. Nimble is a "decision" model:
 # /api/generate and /api/chat refuse it, so an empty generate call never loaded it.
 keep_alive="${LOCAL_MODEL_KEEP_ALIVE:-10m}"
-if [ -n "${LOCALAPPDATA:-}" ] && [ -f "$d/lm-preload.mjs" ] && command -v node >/dev/null 2>&1 && command -v powershell.exe >/dev/null 2>&1; then
-  node_w="$(cygpath -w "$(command -v node)" 2>/dev/null || command -v node)"
-  preload_w="$(cygpath -w "$d/lm-preload.mjs" 2>/dev/null || echo "$d/lm-preload.mjs")"
-  # Launch via Win32_Process.Create so the warmup survives Windows hook Job Object teardown.
-  powershell.exe -NoProfile -Command "\$si = New-CimInstance -ClassName Win32_ProcessStartup -Namespace root/cimv2 -Property @{ ShowWindow = [uint16]0 } -ClientOnly; Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '\"$node_w\" \"$preload_w\" \"$url\" \"$model\" \"$keep_alive\"'; ProcessStartupInformation = \$si } | Out-Null" >/dev/null 2>&1 || \
-    nohup node "$d/lm-preload.mjs" "$url" "$model" "$keep_alive" >/dev/null 2>&1 &
-else
-  ( for _ in $(seq 1 30); do curl -s -m 1 "$url/api/tags" >/dev/null 2>&1 && break; sleep 1; done
-    curl -s -m 120 "$url/v1/systemone" -d "{\"model\":\"$model\",\"keep_alive\":\"$keep_alive\",\"state\":\"ok\",\"questions\":{\"a\":{\"type\":\"noul\",\"instructions\":\"Is this text empty?\"}}}" >/dev/null 2>&1 ) \
-    >/dev/null 2>&1 &
+_preload_stamp="$HOME/.local-model/.preload.ts"
+if ! _recent_stamp "$_preload_stamp" 30; then
+  date +%s >"$_preload_stamp" 2>/dev/null || true
+  if [ -n "${LOCALAPPDATA:-}" ] && [ -f "$d/lm-preload.mjs" ] && command -v node >/dev/null 2>&1 && command -v powershell.exe >/dev/null 2>&1; then
+    node_w="$(cygpath -w "$(command -v node)" 2>/dev/null || command -v node)"
+    preload_w="$(cygpath -w "$d/lm-preload.mjs" 2>/dev/null || echo "$d/lm-preload.mjs")"
+    # Launch via Win32_Process.Create so the warmup survives Windows hook Job Object teardown.
+    powershell.exe -NoProfile -Command "\$si = New-CimInstance -ClassName Win32_ProcessStartup -Namespace root/cimv2 -Property @{ ShowWindow = [uint16]0 } -ClientOnly; Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '\"$node_w\" \"$preload_w\" \"$url\" \"$model\" \"$keep_alive\"'; ProcessStartupInformation = \$si } | Out-Null" >/dev/null 2>&1 || \
+      nohup node "$d/lm-preload.mjs" "$url" "$model" "$keep_alive" >/dev/null 2>&1 &
+  else
+    ( for _ in $(seq 1 30); do curl -s -m 1 "$url/api/tags" >/dev/null 2>&1 && break; sleep 1; done
+      curl -s -m 120 "$url/v1/systemone" -d "{\"model\":\"$model\",\"keep_alive\":\"$keep_alive\",\"state\":\"ok\",\"questions\":{\"a\":{\"type\":\"noul\",\"instructions\":\"Is this text empty?\"}}}" >/dev/null 2>&1 ) \
+      >/dev/null 2>&1 &
+  fi
 fi
 proxy
 echo "lm-on: ${started}loading $model; jgl on :$port. Use lm-ask and jgl first."
