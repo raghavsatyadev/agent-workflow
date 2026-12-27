@@ -3,7 +3,7 @@
 
 --check writes a contact sheet per theme instead of the video (a few seconds). Needs ffmpeg and Python Playwright.
 """
-import argparse, json, mimetypes, os, shutil, subprocess, sys, tempfile
+import argparse, ctypes, json, mimetypes, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from urllib.parse import quote, unquote
@@ -74,8 +74,61 @@ def add_audio(video, au, info):
     os.replace(tmp, video)
 
 
+def _find_headless_shell():
+    roots = [Path(os.environ.get("LOCALAPPDATA", "")) / "ms-playwright", Path.home() / ".cache" / "ms-playwright"]
+    pats = ("chromium_headless_shell-*/chrome-headless-shell-win64/chrome-headless-shell.exe",
+            "chromium_headless_shell-*/chrome-linux/headless_shell",
+            "chromium_headless_shell-*/chrome-linux64/chrome-headless-shell",
+            "chromium_headless_shell-*/chrome-headless-shell-mac-*/chrome-headless-shell")
+    cands = [p for r in roots if r.is_dir() for pat in pats for p in r.glob(pat) if p.is_file()]
+    if not cands:
+        return None
+    rev = lambda p: int(m.group(1)) if (m := re.search(r"chromium_headless_shell-(\d+)", str(p))) else 0
+    return str(max(cands, key=rev))
+
+
+def launch_browser(pw, vulkan=False):
+    """Prefer Playwright's chromium_headless_shell (smaller, 4 procs vs 8, identical pixels) with GPU enabled."""
+    if os.environ.get("VOICE_FILM_BROWSER") != "chrome":
+        shell = _find_headless_shell()
+        if shell:
+            args = ["--use-angle=vulkan", "--ignore-gpu-blocklist"] if vulkan else (
+                ["--use-gl=angle", "--use-angle=d3d11", "--ignore-gpu-blocklist"] if sys.platform == "win32" else [])
+            return pw.chromium.launch(executable_path=shell, headless=True, args=args)
+    args = ["--use-angle=vulkan", "--ignore-gpu-blocklist"] if vulkan else []
+    return pw.chromium.launch(channel="chrome", headless=True, args=args)
+
+
+def avail_ram_gb():
+    if sys.platform == "win32":
+        class _MemStat(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        st = _MemStat(dwLength=ctypes.sizeof(_MemStat))
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+            return st.ullAvailPhys / (1024 ** 3)
+    elif Path("/proc/meminfo").is_file():
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) / (1024 ** 2)
+    return None
+
+
+def auto_workers(heavy=False, cap=10):
+    """Pick parallel browser count from CPU cores and available RAM (keeps >=6 GB headroom)."""
+    base = min(cap, os.cpu_count() or 2)
+    avail = avail_ram_gb()
+    if avail is None:
+        return base
+    per_worker = 1.2 if heavy else 0.8
+    return min(base, max(2, int((avail - 6.0) // per_worker)))
+
+
 def open_film(pw, cfg, scale):
-    b = pw.chromium.launch(channel="chrome", headless=True)
+    b = launch_browser(pw, vulkan=False)
     page = b.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=scale)
 
     def serve(route):
@@ -121,8 +174,9 @@ def run(a, theme):
             return print(f"{theme}: {info['total']:.1f}s, sheet {a.out / f'{name}-{theme}-sheet.jpg'}")
         n = round(info["total"] * a.fps) * a.blur
         times = [(i, max(0, (i // a.blur + ((i % a.blur) - (a.blur - 1) / 2) / a.blur * 0.7) / a.fps)) for i in range(n)]
-        size = -(-n // a.workers)
-        with ProcessPoolExecutor(a.workers) as ex:
+        workers = a.workers or auto_workers(heavy=False, cap=6)
+        size = -(-n // workers)
+        with ProcessPoolExecutor(workers) as ex:
             list(ex.map(shoot, [(cfg, times[k:k + size], str(frames), 1) for k in range(0, n, size)]))
         mixf = f"tmix=frames={a.blur},select='eq(mod(n\\,{a.blur})\\,{a.blur - 1})',setpts=N/({a.fps}*TB)," if a.blur > 1 else ""
         out = a.out / f"{name}-{theme}.mp4"
@@ -146,7 +200,7 @@ if __name__ == "__main__":
     p.add_argument("--fps", type=int, default=60)
     p.add_argument("--blur", type=int, default=2, help="subframes per frame, 1 turns motion blur off")
     p.add_argument("--crf", type=int, default=24)
-    p.add_argument("--workers", type=int, default=min(6, os.cpu_count() or 2))
+    p.add_argument("--workers", type=int, default=0, help="parallel browsers (0 = auto from CPU and free RAM)")
     a = p.parse_args()
     a.out = a.out.resolve()
     a.out.mkdir(parents=True, exist_ok=True)

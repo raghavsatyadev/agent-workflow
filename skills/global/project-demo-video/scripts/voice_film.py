@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from render import HOST, KIT, ff
+from render import HOST, KIT, auto_workers, ff, launch_browser
 from voice_audio import film_levels, mix
 from voice_check import beat_times, check_layout, lift_sheet
 
@@ -89,11 +89,17 @@ def load(path, theme, work):
 ERRORS = []  # JS errors seen while rendering in this process; --check fails if any.
 
 
+STAGE_BEATS = ("stage", "aurora", "cabin", "room", "crew", "clay", "lounge")
+
+
+def is_stage(film):
+    return any(x.get("type") in STAGE_BEATS for x in film["beats"])
+
+
 def open_film(pw, job, scale):
     base, film, words, clips, theme = job
-    # The ray traced "stage" needs the GPU through Vulkan: Chrome's default (D3D11) loses the context on its long draws.
-    stage = any(x.get("type") in ("stage", "aurora", "cabin", "room", "crew", "clay", "lounge") for x in film["beats"])
-    b = pw.chromium.launch(channel="chrome", headless=True, args=["--use-angle=vulkan", "--ignore-gpu-blocklist"] if stage else [])
+    # The ray traced "stage" needs the GPU through Vulkan: D3D11 loses the context on its long draws.
+    b = launch_browser(pw, vulkan=is_stage(film))
     page = b.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=scale)
     page.on("pageerror", lambda e: ERRORS.append(f"page error: {e}"))
     page.on("console", lambda m: ERRORS.append(f"console {m.type}: {m.text}") if m.type in ("error", "warning") and "favicon" not in m.text else None)
@@ -174,8 +180,9 @@ def run(a, theme):
             return print(f"{theme}: {total:.1f}s, {len(faults)} layout warning(s), 0 console errors, {out}, frames at " + " ".join(f"{t:.1f}" for t in times))
         n = round(total * 60) * a.blur
         times = [(i, sub_time(i, a.blur, info["CUTS"])) for i in range(n)]
-        size = -(-n // a.workers)
-        with ProcessPoolExecutor(a.workers) as ex:
+        workers = a.workers or auto_workers(heavy=is_stage(film), cap=10)
+        size = -(-n // workers)
+        with ProcessPoolExecutor(workers) as ex:
             list(ex.map(shoot, [(job, times[k:k + size], str(frames), a.scale) for k in range(0, n, size)]))
         tm = f"tmix=frames={a.blur},select='eq(mod(n\\,{a.blur})\\,{a.blur - 1})',setpts=N/(60*TB)," if a.blur > 1 else ""
         silent, wav, out = Path(work) / "v.mp4", Path(work) / "a.wav", a.out / f"{name}-{theme}.mp4"
@@ -206,7 +213,7 @@ if __name__ == "__main__":
     p.add_argument("--scale", type=float, default=2, help="2 renders the full film at 2560x1600")
     p.add_argument("--crf", type=int, default=20, help="quality of the web copy, lower is sharper")
     p.add_argument("--width", type=int, default=1920, help="width of the web copy")
-    p.add_argument("--workers", type=int, default=min(10, os.cpu_count() or 2))
+    p.add_argument("--workers", type=int, default=0, help="parallel browsers (0 = auto from CPU and free RAM)")
     a = p.parse_args()
     a.out = a.out.resolve()
     a.out.mkdir(parents=True, exist_ok=True)
