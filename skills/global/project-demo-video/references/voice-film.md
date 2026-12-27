@@ -102,6 +102,7 @@ It drives the shape, camera, devices, cards, layers, curves, lifts, text and tra
 | `aurora` | Slow flowing colour with depth, drawn on the graphics card; deep at night, daylight in the light theme. Made for the [`aurora`](#aurora-one-line-that-listens) beat | |
 | `bento` | Tiles on a cool ground, one loud colour, daylight through a window; made for the [`bento`](#bento-tiles-that-act) beat | `ground`, `a` (the loud colour), `pen` |
 | `glass` | A real room with soft window light and panes of frosted glass; made for the [`room`](#room-panes-of-glass-in-a-real-room) beat | |
+| `magic` | A small theatre: follow spot, velvet, polished floor, gloves and real silk; a black stage, a yellow matinee in the light theme. Made for the [`magic`](#magic-a-small-theatre-with-gloves-and-real-silk) beat | `ground`, `ink`, `pop` (each `{light, dark}`), `passes` |
 
 `style` keys win over the look. `place` on a beat or step puts its text elsewhere:
 
@@ -489,6 +490,31 @@ Set `"look": "overprint"` and one beat of type `overprint`. Flat 2D print of the
 - **Things**: `P.fill`, `line`, `text`, `img`, `shade(path, key, box, tone)` for dots, `record`, `cover`, `phone(shot, x, y, w, h, { next, k, from, slide })`, `tap`. `P.words(t, { ink, pop, span, hold })` prints the captions; `hold` (film seconds) keeps a caption while the next one joins it.
 - **Changes**: `P.wipe = [xa, xb, tilt, 1]` gives three palettes from left to right, so a sleeve can cross the picture between two scenes. `P.circ = [x, y, r, 1]` lets the second palette grow out of a cover.
 - **Checks**: set `P.log = []`, then `P.note(name, ink, card)` and all captions collect their boxes for a margin table. The owl and the sleeves belong to OpenPlayer: draw another host.
+
+### `magic`: a small theatre with gloves and real silk
+
+Set `"look": "magic"` and one beat of type `magic`. Real 3D: a polished floor, a follow spot, velvet, gloves without a body, cards, phones and a cloth that is simulated, not drawn. Dark is a black stage; light is a yellow matinee. Look options: `ground`, `ink`, `pop` (each `{ "light", "dark" }`) and `passes` (soft light, default 18).
+
+```json
+{ "look": { "name": "magic" }, "style": { "words": "magic" }, "scripts": ["stage.js", "act1.js"],
+  "beats": [{ "type": "magic", "scene": "trick", "at": 0, "pics": ["src/home-{theme}.png", { "img": "src/list-{theme}.png", "source": true }], "tex": [1280, 2048],
+    "sounds": [{ "kind": "silk", "at": "cloth", "gain": 0.5 }], "hush": [{ "from": "vanish", "to": "back" }], "say": ["Watch closely"], "steps": [] }] }
+```
+
+- The film's own script registers `SCENES.trick = { build(M), draw(M, t) }`, as in `clay`: `build` makes every piece once, `draw` puts all of them in place for time `t` and keeps nothing between frames. Lengths are cm, turns are degrees, y is up, the audience is at +z.
+- **Beat keys**: `pics` (`"source": true`: only cut from by `M.crop`, so it takes no picture memory), `tex` (size of one picture in memory, default `[1024, 2048]`), `sounds`, `hush` (the music goes down from one word to another), `passes`, `steps_` (moments of time in one frame, default 9; fewer show ghost copies of a fast hand), `shadows` (default 2048).
+- **Pieces**: `M.part(mesh, { ... })` with the meshes of `CM` and `magicSlab(w, h, d, r)`. `kind`: 0 solid, 1 picture, 3 light, 4 silk, 5 velvet, 7 floor, 8 cotton. `M.put(p, m)` moves it, `M.hide(p, ...)` takes it away.
+- **Pictures**: `M.plate(img, width)`, `M.card(img, width, { back })`, `M.phone(img)`. A phone has `put(m)`, `show(a, b, k, from)` (picture `b` opens over `a` from a point) and `uv(u, v)` (where a finger must land).
+- **Even margins**: `M.sheet(name, w, h, bg, pad, draw)` measures the ink and builds the plate around it, so all four sides are `pad`. `M.crop(name, img, box, pad, min, size)` does the same with a part of an app picture. The results are in `MAGIC_PADS`. Keep a card's own edge out of `box`: it counts as ink.
+- **Gloves**: `M.glove({ left, col, stitch, badge, sleeve })`, then `g.set(m, from, to, k, add)`. Poses: `open`, `relax`, `pinch`, `grip`, `point`, `fist`; `add` bends each finger by degrees. `g.gone = true` leaves an empty sleeve. The palm looks along z, the fingers along y; aim the fingertip, not the wrist.
+- **Silk**: `M.silk({ col, shine })` and `MAGIC_SILK.sim({ n, size, from, to, pre, pins, boxes, start, grip, rub, part, partTo, its })` once in `build`, then `silk.show(sim, t)`. `pins: [{ grab: [u, v], at: (t) => [x, y, z] or null }]`: `null` lets go. `boxes` are what it falls on: give the phone and its foot. With two pins it starts as a sheet over a line; `part` pushes the halves apart so that it falls on both sides. A simulation of 2 s takes about a second.
+- **Velvet**: `M.drape({ w, h })` with `set((u, v) => [x, y, z])`.
+- **Time**: `M.track([[at, value, speed, damp], ...])` (springs) and `M.poses([[at, pose], ...])`. In both, a string is a spoken word and a number is **seconds of the film**; `when(5)` is second 5 of the voice, 0.6 s earlier.
+- **Light**: set `M.env` in `draw` (`key`, `dome`, `rim`, `spot { at, r, soft, rest }`, `lamps`, `mirror`, `exposure`, `bloom`, `lid` 0 to 1 closes two eyelids over the frame, `lidColor` when black would hide the caption). Keep the key near 1.2: more burns white gloves and white app pictures.
+- **Camera**: `M.camera([{ at, x, y, z, dist, yaw, pitch, ap, to: [...] }])`, as in `clay`. Keep feet and cloth above y 620, the words stand below.
+- `M.mark(name, plate)` tells `--check` where a picture is.
+- **Sounds** (`voice_sounds_magic.py`): `roll`, `snap`, `knock`, `silk`, `poof`, `tap`, `boing`, `curtain`.
+- Look at a cloth drop and a vanish in steps of 0.05 s: a fingertip through the silk shows for two frames only. The black and yellow stage, the blue glove and the tug of war belong to WardenPlus: build another act.
 
 ### Transitions
 

@@ -5,6 +5,8 @@ The hum of the road needs no entry: it follows CUES.road, the speed of the car t
 """
 import numpy as np
 
+import voice_sounds_magic
+
 R = 48000
 tt = lambda d: np.arange(int(d * R)) / R
 
@@ -108,6 +110,7 @@ def needle(rng, band):
 
 
 KINDS = {"needle": needle, "zap": zap, "crunch": crunch, "drawer": drawer, "clack": clack, "creak": creak, "brake": brake, "rattle": rattle, "card": card, "slide": slide, "meow": meow}
+KINDS.update(voice_sounds_magic.KINDS)
 
 
 def add_scene(c, n, add, band):

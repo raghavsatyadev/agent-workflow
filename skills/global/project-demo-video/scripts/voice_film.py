@@ -89,7 +89,7 @@ def load(path, theme, work):
 ERRORS = []  # JS errors seen while rendering in this process; --check fails if any.
 
 
-STAGE_BEATS = ("stage", "aurora", "cabin", "room", "crew", "clay", "lounge", "flatpack", "tide", "flatlay", "overprint")
+STAGE_BEATS = ("stage", "aurora", "cabin", "room", "crew", "clay", "lounge", "flatpack", "tide", "flatlay", "overprint", "magic")
 
 
 def is_stage(film):
