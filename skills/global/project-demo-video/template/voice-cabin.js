@@ -1,5 +1,5 @@
 // "cabin" (a beat type): a film shot in the front of a car. Loaded after voice-studio.js, whose Pose, turn, by and GESTURE it uses. Drawn by voice-cabin-gl.js.
-// { type: "cabin", shots: [...], drive: [...], brake: {...}, actors: [...], visitor: {...}, thread: {...}, label: {...}, say, steps }. Lengths are cm, turns are degrees.
+// { type: "cabin", shots: [...], drive: [...], brake: {...}, actors: [...], visitor: {...}, thread: {...}, label: {...}, caption, say, steps }. Lengths are cm, turns are degrees.
 // shots: what the camera sees from the word "at" on, with "fade" seconds of dissolve from the shot before:
 //   { at, film: { type: "footage", src, start, dur, px }, push, dim: [{ at, to, d }] }   a real clip over the whole frame
 //   { at, lens: true, open: "word" }                                                     the camera of the old phone, close up; it opens on the word
@@ -63,13 +63,13 @@ function cabinSlabs(A, t, way, b) {
 
 PRIM.cabin = {
   rect: () => undefined,
-  textBox: () => [0, 0, 1080, 40, 'c', 736],
+  textBox: (b) => [0, 0, 1080, 40, 'c', b.caption ?? 736],
   init(b) {
     const tex = [[], []], lay = (n, i) => { let k = tex[i].indexOf(n); return k < 0 ? tex[i].push(n) - 1 : k; }; document.documentElement.style.setProperty('--ink', '#fdf8f0'); b.way = cabinRoad(b.drive, W.at(-1)[2] + 4);
     if (b.sounds) for (const s of b.sounds) (CUES.scene ||= []).push({ ...s, t: when(s.at), z: s.until ? when(s.until) : undefined }); CUES.road = Array.from({ length: Math.ceil((W.at(-1)[2] + 4) * 10) }, (_, i) => { const t = i / 10, s = b.shots.findLast((x) => t >= (x.at === undefined ? -9 : when(x.at))); return (b.way.v(t) / 14) * (s?.lens || s?.quiet ? 0 : 1); });
     b.A = (b.actors || []).map((a) => cabinActor(a, b, lay)); const k = Math.min(b.res ?? 1.5, window.devicePixelRatio || 1), cv = (b.gl = document.createElement('canvas')); cv.width = 1280 * k; cv.height = 800 * k; cv.style.cssText = 'position:absolute;left:0;top:0;width:1280px;height:800px'; b.root.append(cv);
     b.R = cabinGL(cv, tex[0].map((n) => IMG[n]), tex[1].map((n) => IMG[n]), b.tex); cabinShots(b);
-    if (b.label) b.lab = cabinLabel(b.label, b.root); b.night = el('', b.root); b.night.dataset.ck = 'none'; b.night.style.cssText = 'position:absolute;inset:0;background:#000;opacity:0'; b.scrim = el('', b.root); b.scrim.dataset.ck = 'none'; b.scrim.style.cssText = `position:absolute;left:0;right:0;bottom:0;height:250px;background:linear-gradient(transparent,rgba(0,0,0,${dark ? 0.5 : 0.62}))`;
+    if (b.label) b.lab = cabinLabel(b.label, b.root); b.night = el('', b.root); b.night.dataset.ck = 'none'; b.night.style.cssText = 'position:absolute;inset:0;background:#000;opacity:0'; b.scrim = el('', b.root); b.scrim.dataset.ck = 'none'; b.scrim.style.cssText = `position:absolute;left:0;right:0;bottom:0;height:${986 - (b.caption ?? 736)}px;background:linear-gradient(transparent,rgba(0,0,0,${dark ? 0.5 : 0.62}))`;
     b.mark = el('', b.root); b.mark.dataset.ck = 'pic:sparkle mark'; b.mark.style.cssText = 'position:absolute;left:1176px;top:638px;width:84px;height:60px;visibility:hidden'; const vz = b.visitor; if (vz) { vz.T = Object.fromEntries(['x', 'y', 'eyes', 'turn'].map((n) => [n, new Pose(vz[n] ?? 0)])); (vz.moves || []).forEach((m) => { for (const n in vz.T) if (m[n] !== undefined) vz.T[n].to(when(m.at), m[n], m.w ?? 3, 1); }); vz.a = when(vz.at); vz.z = vz.until ? when(vz.until) : 1e9; }
   },
   draw(b, t) {
@@ -77,7 +77,7 @@ PRIM.cabin = {
     b.S.forEach((x) => { if (x.e) x.e.style.visibility = 'hidden'; }); b.gl.style.visibility = 'hidden'; let mark = false;
     set.forEach(([x], n) => { const o = n === set.length - 1 ? smooth(f) : 1; if (x.film) { cabinClip(x, t, o, n); mark = true; } else if (x.lens) cabinLens(x, t, o, n); else { b.gl.style.visibility = 'inherit'; b.gl.style.opacity = o; b.gl.style.zIndex = n; cabinCar(b, x, t); } });
     b.mark.style.visibility = mark && f >= 1 && s.film ? 'inherit' : 'hidden'; if (!set.some(([x]) => !x.film && !x.lens)) b.A.forEach((a) => hide(a.box));
-    let k = 0; for (const x of set.map((q) => q[0])) for (const d of x.dims) if (t > d.t) k = mix(k, d.to, smooth((t - d.t) / (d.d ?? 1))); b.night.style.cssText = `position:absolute;inset:0;background:#000;opacity:${k};z-index:4`; { const c = s.C ? Math.max(smooth((45 - s.C.dist.at(t)) / 18), clamp(s.C.foot.at(t))) : 0, a = mix(dark ? 0.5 : 0.62, 0.93, c); b.scrim.style.background = `linear-gradient(transparent ${20 * c}%,rgba(8,6,5,${a * mix(0.62, 0.97, c)}) ${mix(62, 66, c)}%,rgba(4,3,3,${a}))`; b.scrim.style.zIndex = 5; }   // Close to a screen the foot under the words gets dense. b.mark.style.zIndex = 5;
+    let k = 0; for (const x of set.map((q) => q[0])) for (const d of x.dims) if (t > d.t) k = mix(k, d.to, smooth((t - d.t) / (d.d ?? 1))); b.night.style.cssText = `position:absolute;inset:0;background:#000;opacity:${k};z-index:4`; { const c = s.C ? Math.max(smooth((45 - s.C.dist.at(t)) / 18), clamp(s.C.foot.at(t))) : 0, a = mix(dark ? 0.5 : 0.62, 0.975, c); b.scrim.style.background = `linear-gradient(transparent ${20 * c}%,rgba(8,6,5,${a * mix(0.62, 0.99, c)}) ${mix(62, 66, c)}%,rgba(4,3,3,${a}))`; b.scrim.style.zIndex = 5; }   // Close to a screen the foot under the words gets dense. b.mark.style.zIndex = 5;
     if (b.lab) cabinLabelAt(b.lab, s.film && s.label ? s : null, t);
   },
 };
