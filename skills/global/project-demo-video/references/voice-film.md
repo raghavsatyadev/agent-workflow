@@ -520,6 +520,19 @@ Set `"look": "magic"` and one beat of type `magic`. Real 3D: a polished floor, a
 
 Set `"look": "noir"` and one beat of type `noir`. A grey 3D office with hard lamps, blind stripes and a detective; only real app pictures have a colour. Details: [voice-noir.md](voice-noir.md).
 
+### `glow`: two screens lighting a dark room
+
+Set `"look": "glow"` and one beat of type `glow`. A wide architectural night room (midnight slate in dark, twilight blue-grey in light) where two live-sampled screens — a desktop monitor on the left and a phone on the right — cast real coloured light pools onto the plaster wall, anisotropic reflections onto the floorboards, and illuminate drifting dust motes. Needs WebGL 2.
+
+```json
+{ "look": { "name": "glow" }, "style": { "words": "glow" }, "scripts": ["room.js"], "riser": false, "loop": false,
+  "beats": [{ "type": "glow", "scene": "night", "at": 0, "pics": [{ "img": "src/deck-{theme}.jpg" }], "say": ["Are you *awake?*"] }] }
+```
+
+- **Scene**: a script fills `SCENES.<name> = { init(G, beat), draw(G, t, beat) }`. `G.start(cfg, t)` renders the WebGL2 room with `camX`, `camY`, `zoom`, `pcBox`/`pcCol`/`pcOn`, `phBox`/`phCol`/`phOn`/`phEdge`, `pulse`, `amb`, `dusk`.
+- **Devices**: `G.furniture(...)`, `G.monitor({ x, y, w, h, shot, next, mix, on, rot, nodY, led, shock })`, `G.phone({ x, y, h, shot, next, mix, from, on, profile, edgeGlow, rot, hopY, tap, spot, ring })`. `profile` 0 to 1 turns the phone smoothly from full front screen to a thin glowing rim edge in the dark.
+- **Atmosphere & words**: `G.signal(ax, ay, bx, by, p, col)` sends a glowing arc between devices; `G.houseWifi(cx, cy, a, t)` draws local Wi-Fi ripples under a subtle roof line; `G.caption(...)` draws speaker-positioned dialogue with `G.log` margin tracking; `G.signoffCard(...)` draws the in-world closing plaque with even 4-side padding. `G.sample(img)` reads live average RGB from any screenshot.
+
 ### Transitions
 
 ```json
