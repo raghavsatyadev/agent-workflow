@@ -1,6 +1,6 @@
-"""Sounds of a "cabin" film: what is really heard in the front of a car. Called by voice_audio.mix() when the film has CUES.scene.
+"""Sounds of a "cabin" or "lounge" film: what is really heard in the front of a car or in front of a TV. Called by voice_audio.mix() when the film has CUES.scene.
 
-A beat's "sounds": [{"kind", "at", "gain", "pan"}]. Kinds: drawer, clack, creak, brake, rattle, card, slide, meow.
+A beat's "sounds": [{"kind", "at", "gain", "pan"}]. Kinds: drawer, clack, creak, brake, rattle, card, slide, meow, zap (a TV channel change), crunch (one piece of popcorn).
 The hum of the road needs no entry: it follows CUES.road, the speed of the car ten times a second (0 to about 1).
 """
 import numpy as np
@@ -77,7 +77,27 @@ def meow(rng, band):
     return 0.45 * (v + 0.10 * band(rng.normal(size=len(s)), 1500, 5000)) * np.sin(np.pi * u) ** 0.8
 
 
-KINDS = {"drawer": drawer, "clack": clack, "creak": creak, "brake": brake, "rattle": rattle, "card": card, "slide": slide, "meow": meow}
+def zap(rng, band):
+    """A television changes channel: a relay click, a breath of static, the tube settling."""
+    t = np.arange(int(0.26 * R)) / R
+    return (np.sin(2 * np.pi * 1500 * t) * np.exp(-t * 420) + 0.55 * band(rng.normal(size=len(t)), 900, 5200) * np.exp(-((t - 0.05) / 0.035) ** 2)
+            + 0.22 * np.sin(2 * np.pi * (190 - 160 * t) * t) * np.exp(-t * 16) * np.minimum(1, t / 0.01))
+
+
+def crunch(rng, band):
+    """One piece of popcorn, eaten in a quiet room: a handful of tiny cracks, first dense, then few."""
+    n = int(0.42 * R)
+    out = np.zeros(n)
+    for i, a in enumerate(np.sort(rng.beta(1.1, 2.6, 26) * 0.34)):
+        k = int(0.018 * R)
+        t = np.arange(k) / R
+        c = rng.normal(size=k) * np.exp(-t * rng.uniform(260, 620))
+        j = int(a * R)
+        out[j:j + k] += c[:n - j] * rng.uniform(0.35, 1.0) * (1 - a)
+    return 0.9 * band(out, 700, 6500) + 0.5 * band(out, 180, 700)
+
+
+KINDS = {"zap": zap, "crunch": crunch, "drawer": drawer, "clack": clack, "creak": creak, "brake": brake, "rattle": rattle, "card": card, "slide": slide, "meow": meow}
 
 
 def add_scene(c, n, add, band):
@@ -87,6 +107,8 @@ def add_scene(c, n, add, band):
         if s["kind"] not in KINDS:
             raise SystemExit(f'sounds: unknown kind "{s["kind"]}", use one of {", ".join(KINDS)}')
         add(s["t"], KINDS[s["kind"]](rng, band), 0.5 * s.get("gain", 1), s.get("pan", 0), 0.12)
+    if "road" not in c:
+        return np.zeros((n, 2))
     v = np.interp(np.arange(n) / R, np.arange(len(c["road"])) / 10, np.convolve(np.pad(c["road"], 2, "edge"), np.ones(5) / 5, "valid"))
     hum = np.stack([1.0 * band(rng.normal(size=n), 45, 190) + 0.30 * band(rng.normal(size=n), 300, 1500) for _ in (0, 1)], 1)
     hum *= 1 + 0.18 * np.interp(np.arange(n) / R, np.arange(int(n / R / 0.7) + 2) * 0.7, rng.normal(size=int(n / R / 0.7) + 2)).clip(-1.5, 1.5)[:, None]

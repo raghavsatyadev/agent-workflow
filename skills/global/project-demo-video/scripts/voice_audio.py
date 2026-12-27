@@ -46,7 +46,7 @@ def music(folder, n, c):
         g = gain * np.clip((t - a) / fin, 0, 1) * np.clip((b + fout - t) / fout, 0, 1)
         out[i:j] += s[np.minimum(((s0 + pos) * R).astype(int), len(s) - 1)] * g[:, None]
 
-    main, calm, end = c["main"], c["calm"], c["end"]
+    main, calm, end = c["main"], c["calm"], c.get("musicEnd", c["end"])   # musicEnd: one beat is the whole film, there is no end beat.
     early = main > calm - 4                             # No room for a drop: stay calm all the way.
     if early:
         lay(0, end, "intro", gain=1.5, fin=0.3)
@@ -178,7 +178,7 @@ def mix(base, film, words, info, wav):
         add(b, pluck(86), 0.2, -0.5, 0.5)
         add(b + 0.05, pluck(93), 0.2, -0.5, 0.5)
     s = tt(1.0)
-    if c["main"] - 1 > LEAD + words[0][1] + 1:                 # A riser needs a drop to lead to; never over the first words.
+    if film.get("riser", True) and c["main"] - 1 > LEAD + words[0][1] + 1:                 # A riser needs a drop to lead to; never over the first words.
         add(c["main"] - 1, band(rng.normal(size=len(s)), 1200, 6000) * s**2.4, 0.35, 0, 0.3)
     hum = 0
     if c.get("scene"):                                         # A "cabin" beat brings its own sounds and the hum of the road.

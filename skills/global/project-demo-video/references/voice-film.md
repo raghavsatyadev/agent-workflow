@@ -266,6 +266,31 @@ Set `"look": "glass"` on the film. One beat, several places: a real clip or pict
 - Glass: `frost` (blur), `tint`, `glass: [light, dark]`, `thick`, `fade`. Pictures are PNGs; where they are clear the glass shows. `ghost: 1` leaves a pane out of the text check: only for one that carries the text itself or stands behind other glass.
 - `pointer: [{at, x, y, o}]` is a mouse pointer.
 
+### `lounge`: a living room lit by its television
+
+One beat is the whole film. A sofa with two people seen from behind, popcorn, a lamp that is off, a big TV on the wall and a phone on the table. The picture on the TV is a texture that is drawn anew for every frame, and its colours are the light of the room. Dark theme is night, light theme the blue hour with daylight in the window. Lengths are cm, turns are degrees.
+
+```json
+{ "type": "lounge", "at": 0, "res": 1.5, "passes": 24,
+  "tv": [{ "scene": "soap1" }, { "at": "After", "img": "src/settings-tv.jpg" }, { "at": "remote", "img": "src/home2.jpg", "soft": 0.12 }],
+  "shots": [
+    { "x": 0, "y": 250, "z": 0, "dist": 800, "fov": 17, "sy": -1.08, "push": 7 },
+    { "at": "phone", "aim": true, "pu": 0.5, "pv": 0.3, "dist": 24, "pitch": -9, "fov": 24, "sx": -0.6, "ap": 0.22, "res": 2 } ],
+  "people": [{ "moves": [{ "at": "advert", "sink": 0.6, "nod": 8 }] }, { "moves": [{ "at": "advert", "hand": 2, "w": 6 }] }],
+  "phone": { "x": 26, "z": 148, "y": 49, "lean": 5, "moves": [{ "shot": "src/a-{theme}.jpg" }, { "at": "choose", "tap": [0.1, 0.56], "shot": "src/b-{theme}.jpg", "dur": 0.1 }] },
+  "rows": [{ "at": "phone", "until": "After", "time": "8:04", "x": 0, "y": 590, "w": 540, "h": 186 }],
+  "still": [{ "from": "nine", "to": "It" }], "hush": [{ "from": "clock", "to": "film" }] }
+```
+
+- `tv`: what is on. `img` is a picture, `scene` a scene of the film's own script (`SCENES.name = { tv(c, t, x, b) }`, draws 1920 x 1080 on a canvas). A new one comes in as a channel change with its click; `soft` seconds of dissolve instead; `quiet` mutes the click; `flash: false` cuts without the dark and bright pictures of a channel change; `zoom`, `zd`, `focus` move in on a picture.
+- `shots`: the camera cuts at each `at`. It looks at `x, y, z` from `dist` with `yaw`, `pitch` and `fov`; `sx, sy` shift the picture without tilting it, `ap` blurs what is out of focus, `push` is cm nearer per second, `to: [{ at, dist, fov, ... , w }]` moves during the shot. `aim: true` looks at the point `pu, pv` of the phone's screen. `held: { x, y, z, lean, yaw }` puts the phone elsewhere for one shot, for example in front of the TV. `lit` (the TV) and `exp` lift a dark picture, `lift` only in the dark theme, `lamp` (about 0.02, dark theme only) is a faint light on the backs of the people, `phone: false` leaves the phone out of the layout check.
+- `people`: 0 has short hair and a hoodie, 1 a bun and stripes. `sink` 0 sits up, 1 has given up; `lean`, `fwd`, `nod`, `tilt`, `look` (below 0 turns to the right, so person 0 looks at person 1 with -66 and person 1 back with 66), `x`; `hand` 0 lap, 1 popcorn, 2 mouth; `w` and `damp` are the spring.
+- `phone.moves`: `shot` changes the screen in `dur` seconds, `tap` and `drag` show the touch, `on` 0 to 1 is the screen light.
+- `rows`: a line of the programme guide under the words. Place the words of a step in it with `place`.
+- `still` stops breathing, camera and sway between two words. `hush` stops the music there, for a joke. `jump` makes popcorn fly. `sounds`: `crunch`, `zap` and the kinds of `cabin`.
+- Film key `riser: false` leaves out the noise that climbs into the main word.
+- Needs a graphics card with Vulkan. About 30 to 60 ms per frame with four workers.
+
 ### `talk`: two speakers
 
 ```json

@@ -92,7 +92,7 @@ ERRORS = []  # JS errors seen while rendering in this process; --check fails if 
 def open_film(pw, job, scale):
     base, film, words, clips, theme = job
     # The ray traced "stage" needs the GPU through Vulkan: Chrome's default (D3D11) loses the context on its long draws.
-    stage = any(x.get("type") in ("stage", "aurora", "cabin", "room", "crew", "clay") for x in film["beats"])
+    stage = any(x.get("type") in ("stage", "aurora", "cabin", "room", "crew", "clay", "lounge") for x in film["beats"])
     b = pw.chromium.launch(channel="chrome", headless=True, args=["--use-angle=vulkan", "--ignore-gpu-blocklist"] if stage else [])
     page = b.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=scale)
     page.on("pageerror", lambda e: ERRORS.append(f"page error: {e}"))
