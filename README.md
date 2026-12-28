@@ -121,11 +121,6 @@ Run `node ~/.agent-workflow/server.mjs --open` to configure interactive Plan, Im
 
 Each folder has its own short `README.md` indexing every skill, rule, plugin, or script. See [`docs/ONBOARDING.md`](docs/ONBOARDING.md) for machine and project setup requirements (JDK, Android SDK, ARTEMIS, and optional local models).
 
-## Related repositories
-
-- [AppKit](https://github.com/raghavsatyadev/AppKit): shared Kotlin / Compose Multiplatform modules. The [`appkit`](skills/global/appkit/SKILL.md) skill covers how to use and publish them.
-- [TestBench](https://github.com/raghavsatyadev/TestBench): end-to-end test runner. The [`testbench-e2e`](skills/global/testbench-e2e/SKILL.md) skill keeps each project's `.testbench/*.yaml` journeys up to date. This repository's own checks are in [`.testbench/`](.testbench/).
-
 ## Routing Policy
 
 Routine subtasks go to local Ollama (`local-model`) or cheaper same-family subagents. Interactive T3 Code Planner, Implementer, and Reviewer workflows across providers are handled by [`cross-delegate`](skills/global/cross-delegate/SKILL.md) (Antigravity, Claude CLI, ChatGPT/Codex, OpenCode, OpenClaw, and Ollama) using `~/.agents/cross-delegate.json`:
@@ -148,6 +143,14 @@ Routine subtasks go to local Ollama (`local-model`) or cheaper same-family subag
 - **Link a project:** run `bash scripts/link-project.sh <project-dir> --replace` (profile auto-detected; force it with `--profile android` or `--profile non-android`, or set `PROJECT_PROFILE` in `agent-kit.env`). Android/CMP projects get the full kit, other projects only the shared rules. Project-specific notes belong in `<project>/.agents/rules/project.md`, never in this public repo.
 - **Update the unified plugin (`plugins/agent-workflow`):** Antigravity and T3 Code Antigravity pick up edits immediately. For Claude Code and T3 Code Claude, bump `version` in `plugins/agent-workflow/.claude-plugin/{plugin,marketplace}.json` and re-run `bash install.sh`.
 - **Run static checks:** `.testbench/static.yaml` defines read-only checks for shell syntax (`bash -n`), Node syntax (`node --check`), JSON validity, `SKILL.md` frontmatter (`.testbench/checks/skill_frontmatter.py`), `link-project.sh --help`, and `local-model` Node tests.
+
+## Related Projects
+
+- [AndroidWorld](https://github.com/raghavsatyadev/AndroidWorld): desktop Android device manager and local MCP server for coding agents.
+- [AppKit](https://github.com/raghavsatyadev/AppKit): shared Kotlin and Compose Multiplatform modules. The [`appkit`](skills/global/appkit/SKILL.md) skill covers how to use and publish them.
+- [TestBench](https://github.com/raghavsatyadev/TestBench): end-to-end test runner. The [`testbench-e2e`](skills/global/testbench-e2e/SKILL.md) skill keeps each project's `.testbench/*.yaml` journeys up to date. This repository's own checks are in [`.testbench/`](.testbench/).
+- [DevExAI](https://github.com/raghavsatyadev/DevExAI): self-hosted AI toolsmith for team chat that plans, builds, reviews, and publishes internal CLI tools.
+- [ADB Menu](https://github.com/raghavsatyadev/adb-menu): one-click ADB commands inside Android Studio and IntelliJ IDEA.
 
 ## Support
 
