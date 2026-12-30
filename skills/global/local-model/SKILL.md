@@ -46,3 +46,7 @@ rg -n "Prompt" app/src | ~/.local-model/lm-rank "where is the tone prompt built"
 ## Backend
 
 `lm-backend` prints the main backend; `lm-backend local|jev` sets it. `local` (default) = Nimble on Ollama (free). `jev` = TypeSafe hosted Jev (paid; `JEV_API_KEY` or `~/.config/typesafe/api_key`; falls back to local). Background hooks are local-only; the explicit CLI tools (`lm-ask`, `jgl`, `lm-rank`, `lm-diffcheck`) also overflow to Google Gemini Decisions (`GEMINI_API_KEY` or `~/.config/google/gemini_api_key`) for inputs over 16 KB (`GEMINI_OVERFLOW_BYTES`) or when Ollama fails. Set `GEMINI_DECISIONS=0` to turn off Gemini overflow. Env vars: `README.md`.
+
+## Fast local generative server (`llama.cpp`)
+
+For generative local tasks (coding, JSON extraction, JobFinder) on 16 GB VRAM GPUs, `llama-server` with **ISTA GSQ-RCO `Qwen4-35B-A3B-IQ3_XXS`** (`-ngl 99`, `~159 tok/s`, `~1 GB` RAM) or **`--moe-cache-fit`** on an existing Ollama `qwen4` blob (`~127 tok/s`) is 2.2x–2.7x faster than Ollama (`~58 tok/s`). Keep `nimble:latest` for `lm-ask` / `lm-diffcheck` decision hooks. See `docs/LOCAL-LLM-BENCHMARKS.md` and `scripts/llama-server-setup.ps1`.
