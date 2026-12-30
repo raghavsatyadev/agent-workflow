@@ -25,10 +25,25 @@ param(
   [string]$CudaVersion = "13.5",
   [int]$Port = 8080,
   [int]$ContextSize = 16384,
+  [switch]$FreeVram,
+  [switch]$Background,
+  [string]$PidFile = "",
   [switch]$Start
 )
 
 $ErrorActionPreference = "Stop"
+
+function Unload-OllamaModels {
+  if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) { return }
+  try {
+    $ps = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/ps" -TimeoutSec 2 -ErrorAction Stop
+    foreach ($m in $ps.models) {
+      $body = @{ model = $m.name; keep_alive = 0 } | ConvertTo-Json -Compress
+      Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:11434/api/generate" -Body $body -ContentType "application/json" -TimeoutSec 10 | Out-Null
+      Write-Host "[vram] Unloaded Ollama model $($m.name)" -ForegroundColor DarkGray
+    }
+  } catch {}
+}
 
 function Ensure-LlamaBinaries {
   $serverExe = Join-Path $InstallDir "llama-server.exe"
@@ -100,6 +115,28 @@ Write-Host ""
 Write-Host "Endpoint: http://127.0.0.1:$Port/v1" -ForegroundColor Cyan
 Write-Host "JobFinder Settings -> AI -> Provider: Ollama, Base URL: http://127.0.0.1:$Port/v1, Model: jobfinder-qwen:latest" -ForegroundColor Cyan
 Write-Host "Command:  `"$serverExe`" $($serverArgs -join ' ')" -ForegroundColor DarkGray
+
+if ($FreeVram) { Unload-OllamaModels }
+
+if ($Background) {
+  $logDir = if ($PidFile) { Split-Path $PidFile } else { $InstallDir }
+  New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+  $logFile = Join-Path $logDir "llama-server-$Port.log"
+  $proc = Start-Process -FilePath $serverExe -ArgumentList $serverArgs -WindowStyle Hidden -RedirectStandardOutput $logFile -RedirectStandardError ($logFile + ".err") -PassThru
+  if ($PidFile) { Set-Content -Path $PidFile -Value $proc.Id -Encoding ascii }
+  $deadline = (Get-Date).AddSeconds(90)
+  while ((Get-Date) -lt $deadline) {
+    if ($proc.HasExited) { throw "llama-server exited early (code $($proc.ExitCode)). See $logFile" }
+    try {
+      $h = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 2 -ErrorAction Stop
+      if ($h.StatusCode -eq 200) {
+        Write-Host "[ok] llama-server ready (pid=$($proc.Id)) at http://127.0.0.1:$Port/v1" -ForegroundColor Green
+        exit 0
+      }
+    } catch { Start-Sleep -Milliseconds 500 }
+  }
+  throw "Timed out waiting for llama-server on :$Port. See $logFile"
+}
 
 if ($Start) {
   Write-Host "[run] Starting llama-server (Ctrl+C to stop)..." -ForegroundColor Yellow

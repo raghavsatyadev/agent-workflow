@@ -47,6 +47,17 @@ rg -n "Prompt" app/src | ~/.local-model/lm-rank "where is the tone prompt built"
 
 `lm-backend` prints the main backend; `lm-backend local|jev` sets it. `local` (default) = Nimble on Ollama (free). `jev` = TypeSafe hosted Jev (paid; `JEV_API_KEY` or `~/.config/typesafe/api_key`; falls back to local). Background hooks are local-only; the explicit CLI tools (`lm-ask`, `jgl`, `lm-rank`, `lm-diffcheck`) also overflow to Google Gemini Decisions (`GEMINI_API_KEY` or `~/.config/google/gemini_api_key`) for inputs over 16 KB (`GEMINI_OVERFLOW_BYTES`) or when Ollama fails. Set `GEMINI_DECISIONS=0` to turn off Gemini overflow. Env vars: `README.md`.
 
-## Fast local generative server (`llama.cpp`)
+## Fast local generative server (`lm-llama` / `llama.cpp`)
 
-For generative local tasks (coding, JSON extraction, JobFinder) on 16 GB VRAM GPUs, `llama-server` with **ISTA GSQ-RCO `Qwen4-35B-A3B-IQ3_XXS`** (`-ngl 99`, `~159 tok/s`, `~1 GB` RAM) or **`--moe-cache-fit`** on an existing Ollama `qwen4` blob (`~127 tok/s`) is 2.2x–2.7x faster than Ollama (`~58 tok/s`). Keep `nimble:latest` for `lm-ask` / `lm-diffcheck` decision hooks. See `docs/LOCAL-LLM-BENCHMARKS.md` and `scripts/llama-server-setup.ps1`.
+For generative local tasks (coding, JSON extraction, JobFinder) on 16 GB VRAM GPUs, use `~/.local-model/lm-llama` instead of Ollama `qwen4` (`2.2x–2.7x` faster, `~20 GB` less RAM with ISTA `IQ3_XXS`):
+
+```bash
+~/.local-model/lm-llama start ista-iq3-xxs   # ~159 tok/s, ~1 GB RAM, 4/4 accuracy (default)
+~/.local-model/lm-llama start ollama-qwen4   # ~127 tok/s, zero download (--moe-cache-fit on Ollama blob)
+~/.local-model/lm-llama status               # health + VRAM
+~/.local-model/lm-llama stop                 # stops server and restores nimble (lm-on)
+```
+
+- Serves OpenAI-compatible `http://127.0.0.1:8080/v1` (alias `jobfinder-qwen:latest`).
+- `lm-llama start` automatically unloads `nimble:latest`/Ollama to free 16 GB VRAM; always run `lm-llama stop` when done so `nimble:latest` has VRAM again.
+- Keep `nimble:latest` on Ollama for `lm-ask`, `jgl`, `lm-rank`, and `lm-diffcheck`. Never pass `--spec-type draft-mtp` on 16 GB with `IQ3_XXS` (spills VRAM to `25 tok/s`); use `--reasoning-budget 0` (not `--reasoning-effort off`). Benchmarks: `docs/LOCAL-LLM-BENCHMARKS.md`.

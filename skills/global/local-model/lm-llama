@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Manage the fast local llama.cpp OpenAI-compatible server (http://127.0.0.1:8080/v1)
+# for generative tasks and JobFinder, coordinating VRAM cleanly with Ollama/nimble.
+#
+# Usage:
+#   lm-llama start [ista-iq3-xxs|ollama-qwen4|golden-nemotron] [--port 8080]
+#   lm-llama stop  [--no-restore]
+#   lm-llama status
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+repo_root="$(cd "$here/../../.." && pwd)"
+setup_ps1="$repo_root/scripts/llama-server-setup.ps1"
+state_dir="$HOME/.local-model/state"
+pid_file="$state_dir/llama-server.pid"
+port="${LLAMA_SERVER_PORT:-8080}"
+cmd="${1:-status}"
+shift || true
+
+is_healthy() {
+  curl -4 -sf --max-time 2 "http://127.0.0.1:${port}/health" >/dev/null 2>&1
+}
+
+case "$cmd" in
+  start)
+    preset="ista-iq3-xxs"
+    if [[ $# -gt 0 && "${1:-}" != --* ]]; then
+      preset="$1"
+      shift
+    fi
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --port) port="$2"; shift 2 ;;
+        *) echo "lm-llama: unknown arg '$1'" >&2; exit 2 ;;
+      esac
+    done
+    if is_healthy; then
+      echo "lm-llama: already running on http://127.0.0.1:${port}/v1"
+      exit 0
+    fi
+    # Free VRAM from nimble/Ollama before loading a 14-16 GB model on 16 GB GPUs
+    if [[ -x "$here/lm-off" ]]; then
+      bash "$here/lm-off" --own >/dev/null 2>&1 || true
+    fi
+    mkdir -p "$state_dir"
+    ps_script="$(cygpath -w "$setup_ps1" 2>/dev/null || echo "$setup_ps1")"
+    ps_pid_file="$(cygpath -w "$pid_file" 2>/dev/null || echo "$pid_file")"
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$ps_script" \
+      -Preset "$preset" -Port "$port" -FreeVram -Background -PidFile "$ps_pid_file"
+    ;;
+  stop)
+    restore=1
+    [[ "${1:-}" == "--no-restore" ]] && restore=0
+    stopped=0
+    if [[ -f "$pid_file" ]]; then
+      pid="$(tr -dc '0-9' < "$pid_file" || true)"
+      if [[ -n "$pid" ]]; then
+        powershell.exe -NoProfile -Command "Stop-Process -Id $pid -Force -ErrorAction SilentlyContinue" >/dev/null 2>&1 || true
+        stopped=1
+      fi
+      rm -f "$pid_file"
+    fi
+    if is_healthy; then
+      powershell.exe -NoProfile -Command "Get-Process llama-server -ErrorAction SilentlyContinue | Stop-Process -Force" >/dev/null 2>&1 || true
+      stopped=1
+    fi
+    if [[ "$stopped" -eq 1 ]]; then
+      echo "lm-llama: stopped llama-server (port ${port})"
+    else
+      echo "lm-llama: not running"
+    fi
+    if [[ "$restore" -eq 1 && -x "$here/lm-on" && ! -f "$HOME/.local-model/disabled" ]]; then
+      bash "$here/lm-on" >/dev/null 2>&1 || true
+      echo "lm-llama: restored local-model (lm-on)"
+    fi
+    ;;
+  status)
+    if is_healthy; then
+      pid="$(cat "$pid_file" 2>/dev/null || echo unknown)"
+      echo "lm-llama: running (pid=$pid) at http://127.0.0.1:${port}/v1"
+    else
+      echo "lm-llama: stopped (port ${port})"
+    fi
+    if command -v nvidia-smi >/dev/null 2>&1; then
+      vram="$(nvidia-smi --query-gpu=memory.used,memory.free,memory.total --format=csv,noheader 2>/dev/null | head -n1 || true)"
+      [[ -n "$vram" ]] && echo "lm-llama: VRAM $vram"
+    fi
+    ;;
+  *)
+    echo "Usage: lm-llama start [ista-iq3-xxs|ollama-qwen4|golden-nemotron] [--port 8080] | stop [--no-restore] | status" >&2
+    exit 2
+    ;;
+esac

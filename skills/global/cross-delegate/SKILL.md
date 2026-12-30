@@ -60,6 +60,6 @@ On a non-ok `status` from `check`, ask with the host's native question UI (`ask_
 ## 6. Fallback: local Ollama and same-family subagents
 
 For `enabled: false`, outside T3 Code, or trivial read-only lookups:
-- **Local (`local-model`):** `lm-ask` / `lm-rank` / `lm-diffcheck` (`~/.local-model/model`) for log verdicts, ranking, diff checks. `bash ~/.local-model/lm-off --disable` / `lm-on --enable` pauses or resumes local-model hooks in every session. After short `qwen4` generation run `ollama stop qwen4` to free VRAM for the decision model.
+- **Local (`local-model`):** `lm-ask` / `lm-rank` / `lm-diffcheck` (`~/.local-model/model`) for log verdicts, ranking, diff checks. `bash ~/.local-model/lm-off --disable` / `lm-on --enable` pauses or resumes local-model hooks in every session. For fast local generative work (coding, extraction, JobFinder) on 16 GB VRAM, use `~/.local-model/lm-llama start [ista-iq3-xxs|ollama-qwen4]` (`http://127.0.0.1:8080/v1`, `~127–159 tok/s`, auto-frees VRAM) and `~/.local-model/lm-llama stop` when done to restore `nimble:latest`.
 - **Claude Code:** `haiku` for search, reading, small edits; end Haiku prompts with `"Do not call the advisor tool."` (subagents inherit `advisorModel`).
 - **Antigravity:** `invoke_subagent` with `flash_lite` / `flash` for lookups, `pro` / `inherit` for deeper work.
