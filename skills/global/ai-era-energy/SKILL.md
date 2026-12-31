@@ -26,17 +26,23 @@ When a project uses this look, it overrides `ui-design-taste` on three points: p
 9. **Still by default:** time runs about 2 s after a change, eases to a stop, then 0 frames. Only real work (loading, listening) loops, and its loop closes.
 10. **Less motion:** no clock, no springs, same picture.
 
-## Pieces (`assets/cmp/commonMain`)
+## Pieces (`AppKit` `0.2.37+`: `appkit.bundles.appkit.energy` — `:energy-core` + `:energy-widgets`, or standalone `assets/cmp/`)
+Prefer `implementation(appkit.bundles.appkit.energy)` in `AppKit`-backed CMP apps (Android AGSL + API <33 fallback, unified `skikoMain` for Desktop & iOS, branchless per-mode shaders, dp units, 0 idle frames). Never mix stock Material 3 controls (`Switch`, `Checkbox`, `RadioButton`, `FilterChip`, `AssistChip`, `OutlinedTextField`, `FilledTonalButton`, `OutlinedButton`, `HorizontalFloatingToolbar`, `LinearWavyProgressIndicator`, `AlertDialog`, `ModalBottomSheet`) on AI-era screens — replace every control with its Energy counterpart:
+
 | Piece | Use |
 | --- | --- |
 | `EnergyScaffold`, `StageLight` | Page with content below a clear top bar, and one light behind the whole screen |
-| `GlassPanel(hue, glow)` | Material `Surface` look-alike. `hue` only for the panel the screen is about |
-| `Modifier.aurora(hue, HORIZON / ARC / HALO, time)` | Light behind content |
-| `EnergyKey(on, hue)`, `EnergyButton` | Keys, chips, tabs; the filled button |
-| `EnergyIcon`, `EnergyBar`, `EnergyBlob` | Glowing icon, split meter, loader |
-| `Modifier.filamentPill()` | The four-colour search pill |
-| `EnergyHue.from(color)` | A hue from artwork: album cover, card, app icon |
-| `rememberEnergyTime(vararg wake)`, `rememberGlidingHue` | The clock that stops, and hue changes without a cut |
+| `EnergyFloatingDock`, `EnergyNavRail` | Smoked-glass floating dock with stretch-and-settle energy pill (replaces `NavigationBar`/`HorizontalFloatingToolbar`) and desktop/tablet rail |
+| `GlassPanel(hue, glow)`, `EnergyRow`, `EnergyDivider` | Quiet smoked/frost glass surface, clean rows (replaces `ListItem`), luminous hairlines |
+| `Modifier.aurora(hue, HORIZON / ARC / HALO, time)` | Branchless per-mode aurora light behind content |
+| `EnergyKey`, `EnergyButton`, `EnergySecondaryButton`, `EnergyGhostButton`, `EnergyIconButton` | Primary energy fill vs quiet smoked glass / ghost controls (replaces all M3 buttons) |
+| `EnergySwitch`, `EnergyCheckbox`, `EnergyTriStateCheckbox`, `EnergyRadio` | Luminous AI-era toggles & selectors (replaces M3 Switch/Checkbox/Radio) |
+| `EnergyChip`, `EnergySegmentedRow`, `EnergyTextField` | Glass pills, sliding segmented capsule, focus-glowing glass input (replaces M3 chips/segmented/OutlinedTextField) |
+| `EnergyIcon`, `EnergyBar`, `EnergyRingProgress`, `EnergyBlob`, `FourPointSparkIcon` | Glowing icon, split meter, ring gauge, morphing loader, 4-point spark |
+| `EnergySheet`, `EnergyDialog`, `EnergyThemeToggleButton`, `EnergyThemeSwitchRow` | Glass bottom sheet, glass dialog, dark/light orb toggle & switch row with ThemeReveal |
+| `Modifier.filamentPill(continuous)` | Four-colour search pill (set `continuous = true` for steady slow drift, `false` to settle idle) |
+| `HalftoneSparkleSurface`, `PrismHaloPanel` | Interactive halftone star matrix and chromatic prism halo container from Borealis Lab |
+| `EnergyHue.from(color)`, `rememberEnergyTime`, `rememberContinuousEnergyTime`, `rememberGlidingHue` | Adaptive hue, idle-stopping clock, 60 fps capped continuous clock, smooth hue glide |
 
 ## Steps
 1. Load `ui-design-taste`; in Android/CMP repos read [references/apply-to-app.md](references/apply-to-app.md) before touching code.
