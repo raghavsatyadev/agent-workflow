@@ -26,19 +26,22 @@ When a project uses this look, it overrides `ui-design-taste` on three points: p
 9. **Still by default:** time runs about 2 s after a change, eases to a stop, then 0 frames. Only real work (loading, listening) loops, and its loop closes.
 10. **Less motion:** no clock, no springs, same picture.
 
-## Pieces (`AppKit` `0.2.37+`: `appkit.bundles.appkit.energy` — `:energy-core` + `:energy-widgets`, or standalone `assets/cmp/`)
-Prefer `implementation(appkit.bundles.appkit.energy)` in `AppKit`-backed CMP apps (Android AGSL + API <33 fallback, unified `skikoMain` for Desktop & iOS, branchless per-mode shaders, dp units, 0 idle frames). Never mix stock Material 3 controls (`Switch`, `Checkbox`, `RadioButton`, `FilterChip`, `AssistChip`, `OutlinedTextField`, `FilledTonalButton`, `OutlinedButton`, `HorizontalFloatingToolbar`, `LinearWavyProgressIndicator`, `AlertDialog`, `ModalBottomSheet`) on AI-era screens — replace every control with its Energy counterpart:
+## Pieces (`AppKit` `0.2.38+`: `appkit.bundles.appkit.energy` — `:energy-core` + `:energy-widgets`, or standalone `assets/cmp/`)
+Prefer `implementation(appkit.bundles.appkit.energy)` in `AppKit`-backed CMP apps (Android AGSL + API <33 fallback, unified `skikoMain` for Desktop & iOS, branchless per-mode shaders, dp units, 0 idle frames). Set `LocalAppEnergyHue provides <AppHue>` once in the root theme (plus `energyDarkColorScheme` / `energyLightColorScheme`) so every Energy widget AND shared AppKit module (`RelatedAppsSection`, `diagnostics-ui`, `updater-ui`, `onboarding`) inherits the app's signature hue automatically. Never mix stock Material 3 controls (`Surface`, `Card`, `Switch`, `Checkbox`, `RadioButton`, `FilterChip`, `AssistChip`, `OutlinedTextField`, `FilledTonalButton`, `OutlinedButton`, `HorizontalFloatingToolbar`, `LinearProgressIndicator`, `LinearWavyProgressIndicator`, `CircularProgressIndicator`, `AlertDialog`, `ModalBottomSheet`, `SnackbarHost`, `HorizontalDivider`) on AI-era screens — replace every control with its Energy counterpart:
 
 | Piece | Use |
 | --- | --- |
-| `EnergyScaffold`, `StageLight` | Page with content below a clear top bar, and one light behind the whole screen |
+| `LocalAppEnergyHue`, `energyDarkColorScheme`, `energyLightColorScheme` | Root app signature hue + pure `#000000`/`#FFFFFF` hue-tinted smoked/frost glass color schemes |
+| `EnergyScaffold`, `StageLight`, `EnergySnackbarHost` | Page with content below a clear top bar, one stage light behind the screen, smoked-glass snackbars |
 | `EnergyFloatingDock`, `EnergyNavRail` | Smoked-glass floating dock with stretch-and-settle energy pill (replaces `NavigationBar`/`HorizontalFloatingToolbar`) and desktop/tablet rail |
-| `GlassPanel(hue, glow)`, `EnergyRow`, `EnergyDivider` | Quiet smoked/frost glass surface, clean rows (replaces `ListItem`), luminous hairlines |
+| `GlassPanel(hue, glow)`, `EnergyRow`, `EnergyDivider`, `EnergySectionHeader`, `EnergyBadge` | Quiet smoked/frost glass surface with specular top/bottom rim, clean rows (`ListItem`), hairlines, luminous section headers, hue-tinted tags |
 | `Modifier.aurora(hue, HORIZON / ARC / HALO, time)` | Branchless per-mode aurora light behind content |
-| `EnergyKey`, `EnergyButton`, `EnergySecondaryButton`, `EnergyGhostButton`, `EnergyIconButton` | Primary energy fill vs quiet smoked glass / ghost controls (replaces all M3 buttons) |
-| `EnergySwitch`, `EnergyCheckbox`, `EnergyTriStateCheckbox`, `EnergyRadio` | Luminous AI-era toggles & selectors (replaces M3 Switch/Checkbox/Radio) |
-| `EnergyChip`, `EnergySegmentedRow`, `EnergyTextField` | Glass pills, sliding segmented capsule, focus-glowing glass input (replaces M3 chips/segmented/OutlinedTextField) |
-| `EnergyIcon`, `EnergyBar`, `EnergyRingProgress`, `EnergyBlob`, `FourPointSparkIcon` | Glowing icon, split meter, ring gauge, morphing loader, 4-point spark |
+| `EnergyKey`, `EnergyButton`, `EnergySecondaryButton`, `EnergyGhostButton`, `EnergyIconButton`, `EnergyVolumetricOrb` | Primary energy fill, quiet smoked glass / ghost controls, and living volumetric orb FAB/mode toggle |
+| `EnergySwitch`, `EnergyCheckbox`, `EnergyTriStateCheckbox`, `EnergyRadio`, `EnergySlider` | Luminous toggles, selectors, and volumetric 44–48dp split-track slider |
+| `EnergyChip`, `EnergySegmentedRow`, `EnergyTextField` | Glass pills, sliding segmented capsule, focus-glowing glass input |
+| `EnergyIcon`, `EnergyBar`, `EnergyRingProgress`, `EnergyOpenRing`, `EnergyBlob`, `FourPointSparkIcon` | Glowing icon, split meter, ring gauge, rotating open-arc ring, morphing loader, 4-point spark |
+| `EnergyCometPill`, `EnergyTaskBanner`, `EnergyVoiceEqualizer`, `EnergyLoadingContainer` | Orbiting laser-comet status pill, bioluminescent task banner, live audio/voice waveform, luminous skeleton container |
+| `GradientWaveText`, `OpticalFocusReveal` | Live horizontal hue-shifting shimmer text (zero text recomp) & optical blur-to-sharp entrance |
 | `EnergySheet`, `EnergyDialog`, `EnergyThemeToggleButton`, `EnergyThemeSwitchRow` | Glass bottom sheet, glass dialog, dark/light orb toggle & switch row with ThemeReveal |
 | `Modifier.filamentPill(continuous)` | Four-colour search pill (set `continuous = true` for steady slow drift, `false` to settle idle) |
 | `HalftoneSparkleSurface`, `PrismHaloPanel` | Interactive halftone star matrix and chromatic prism halo container from Borealis Lab |
