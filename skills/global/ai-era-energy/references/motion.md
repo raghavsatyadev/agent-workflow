@@ -32,3 +32,8 @@ Springs fitted to Google's footage at 60 fps. They are measurements, not publish
 - Add about 2 % grain to wide dark gradients, or they band.
 - Per-corner radii go in as a `float4`, swapped for right-to-left.
 - AGSL and SkSL run the same source. Skia builds a new shader for each draw on desktop and iOS; Android reuses one.
+
+## Particles (`androidx.compose.foundation.particles`)
+- Official Jetpack Compose particle system landed in `androidx.compose.foundation:foundation:1.14.0-alpha03` (already pinned in AppKit for Android; awaiting JetBrains CMP 1.14 for `commonMain`).
+- Core APIs: `Modifier.particles()`, `Modifier.simulateParticles()`, `drawParticles()` (behind and in front of content), `ParticlesState.spawn()`, `ParticleEmitter(particlesPerSecond)`, `TextureAtlas(image, spriteBounds)` (with `GraphicsLayer.toImageBitmap()` for UI dissolve), and `BlendMode.Plus` for additive luminous sparks.
+- Use for reward/milestone bursts, tactile spark trails, and dissolving dismissed cards instead of heavy Lottie confetti. Always gate behind `animationsEnabled()` so reduced motion spawns zero particles.
