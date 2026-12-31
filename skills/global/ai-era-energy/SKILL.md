@@ -1,6 +1,6 @@
 ---
 name: ai-era-energy
-description: "Google AI-era 'energising gradient' UI for Compose Multiplatform: pure black/white pages, quiet glass, hue-shifting fills, aurora light, four-colour filament. Use when asked for this look, or an app styled like Borealis Lab or CashbackPicker."
+description: "Google AI-era 'energising gradient' UI for Compose Multiplatform: pure black/white pages, quiet glass, hue-shifting fills, aurora light, four-colour filament. Use when asked for this look or a style like Borealis Lab or CashbackPicker."
 ---
 
 # AI-Era Energy UI
