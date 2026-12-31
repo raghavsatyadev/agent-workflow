@@ -1,13 +1,14 @@
-// One fragment shader ray-casts the tilted glass window plane and every layer riding on it.
+// One fragment shader ray-casts the tilted desktop glass window, optional companion phone, Wi-Fi sync arc, and every layer riding on them.
 export const VS = `#version 300 es
 in vec2 p; void main(){gl_Position=vec4(p,0,1);}`;
 
 export const FS = `#version 300 es
 precision highp float; precision highp int; out vec4 o;
-uniform sampler2D uA,uB,uBack,uBokeh,uText,uCur;
-uniform mat3 uI0,uIS,uIT,uIC,uIL[2]; uniform vec2 uSS,uWin,uFrom,uRipP,uPar;
+uniform sampler2D uA,uB,uBack,uBokeh,uText,uCur,uPA,uPB;
+uniform mat3 uI0,uIS,uIT,uIC,uIL[2],uIP,uIPS; uniform vec2 uSS,uWin,uPWin,uFrom,uRipP,uPar;
 uniform float uChrome,uSplitX,uT,uZoom,uDof,uSweep,uSweepA,uTheme,uLightA,uLightB,uBar,uCardA,uCardB,uScroll,uFade,uTextOn,uRip,uSwapR;
-uniform vec4 uFocus,uTextBox,uLR[2],uBarRect,uRevRect;
+uniform float uPhoneOp,uPhoneSwap,uPhoneTheme,uPhoneLightA,uPhoneLightB,uPhoneSweep,uLinkOn;
+uniform vec4 uFocus,uTextBox,uLR[2],uBarRect,uRevRect,uLink;
 uniform vec3 uCurP,uLP[2],uDarkKey;
 float sq(float x){return x*x;}
 const vec2 DIR=vec2(.955,.297);
@@ -56,6 +57,21 @@ vec3 glass(vec3 c,vec2 p,vec2 uv,float lit){
   float dg=dot(p,vec2(.0007,-.0009)); c+=vec3(.30,.46,.75)*.030*smoothstep(.1,.6,dg)*(1.-lit);
   float st=smoothstep(.0,.02,sin(dot(p,DIR)*.0042+uT*.10)-.86)*.012; return c+st*vec3(.7,.85,1.)*(1.-lit*.6);
 }
+// Continuous quadratic bezier distance & parameter for the animated Wi-Fi sync arc
+vec2 bezDist(vec2 f,vec2 a,vec2 b,vec2 m){
+  float bestD=1e9,bestT=0.;
+  vec2 prev=a;
+  for(int i=1;i<=24;i++){
+    float t=float(i)/24.,it=1.-t;
+    vec2 cur=it*it*a+2.*it*t*m+t*t*b;
+    vec2 pa=f-prev, ba=cur-prev;
+    float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-5),0.,1.);
+    float d=length(pa-ba*h);
+    if(d<bestD){bestD=d;bestT=(float(i-1)+h)/24.;}
+    prev=cur;
+  }
+  return vec2(bestD,bestT);
+}
 void main(){
   vec2 f=vec2(gl_FragCoord.x,uSS.x-gl_FragCoord.y)/uSS.y; vec2 uv=f/vec2(1280,720);
   vec3 c=back(uv,1.);
@@ -88,6 +104,52 @@ void main(){
       u+=vec3(.7,.85,1.)*.16*exp(-sw*sw*160.)*h;
       if(uRip>0.&&uRip<1.){float rd=length(q-uRipP),RR=130.*pow(uRip,.55);u+=vec3(.35,.5,1.)*(1.-uRip)*(1.-uRip)*(.16*(1.-smoothstep(RR*.3,RR,rd))+.45*exp(-sq((rd-RR)/2.2)));}
       c=mix(c,u,a);
+    }
+  }
+  // Animated LAN / Wi-Fi Sync Beam between desktop and companion phone
+  if(uLinkOn>.001){
+    vec2 a0=uLink.xy, b0=uLink.zw, mid=(a0+b0)*.5+vec2(0.,-68.);
+    vec2 bd=bezDist(f,a0,b0,mid);
+    float d=bd.x, s=bd.y;
+    float core=exp(-sq(d/2.2))*0.55 + exp(-sq(d/14.))*0.18;
+    float pulse=0.;
+    for(int k=0;k<3;k++){
+      float pt=fract(uT*0.72 + float(k)/3.);
+      float pd=abs(s-pt);
+      pulse+=exp(-sq(pd/0.065))*exp(-sq(d/5.5))*1.45 + exp(-sq(pd/0.09))*exp(-sq(d/22.))*0.35;
+    }
+    vec3 lc=mix(vec3(.28,.56,1.),vec3(.25,.95,.82),s);
+    float endGlow=(exp(-sq(length(f-a0)/16.))+exp(-sq(length(f-b0)/16.)))*0.65;
+    c+=(lc*(core+pulse)+vec3(.55,.85,1.)*endGlow)*uLinkOn;
+  }
+  // Companion 3D Glass Phone
+  if(uPhoneOp>.001){
+    vec4 POut=vec4(-22.,-22.,uPWin.x+44.,uPWin.y+44.);
+    vec4 PIn=vec4(0.,0.,uPWin.x,uPWin.y);
+    vec2 pps=un(uIPS,f); float psh=rr(pps-vec2(26.,48.),POut,74.);
+    c*=1.-.78*uPhoneOp*(exp(-sq(max(psh,0.))/9500.)*step(0.,psh)+(psh<0.?1.:0.));
+    vec2 pp=un(uIP,f);
+    float dOut=rr(pp,POut,74.), dIn=rr(pp,PIn,54.);
+    float mOut=1.-smoothstep(-1.4,1.4,dOut), mIn=1.-smoothstep(-1.2,1.2,dIn);
+    if(mOut>0.){
+      vec3 bezel=vec3(.022,.026,.038);
+      float rim=exp(-sq((dOut+2.2)/1.8));
+      float sideP=clamp(.5-.5*(pp.x-uPWin.x*.5)/(uPWin.x*.5),0.,1.);
+      vec3 rimCol=mix(vec3(.95,.70,.48)*.42,vec3(.48,.76,1.),sideP);
+      bezel+=rimCol*rim*.95 + rimCol*.09*exp(dOut/14.);
+      float pm=uPhoneTheme>.5 ? (1.-smoothstep(-2.,2.,dot(pp,DIR)-uPhoneSweep)) : smoothstep(0.,1.,uPhoneSwap);
+      vec2 puv=clamp(pp/uPWin,vec2(.002),vec2(.998));
+      vec3 sa=lin(texture(uPA,puv).rgb), sb=lin(texture(uPB,puv).rgb);
+      vec3 scr=mix(sa,sb,pm);
+      float plit=mix(uPhoneLightA,uPhoneLightB,pm);
+      scr=glass(scr,pp,uv,plit);
+      // subtle top speaker/camera pill
+      float camD=length((pp-vec2(uPWin.x*.5,28.))/vec2(18.,18.));
+      scr=mix(scr,vec3(.01,.012,.018),1.-smoothstep(.85,1.05,camD));
+      float psx=dot(pp,DIR)-uPhoneSweep;
+      scr+=sweepCol(psx)*uSweepA*(.48+.7*exp(dOut/10.));
+      vec3 phoneCol=mix(bezel,scr,mIn);
+      c=mix(c,phoneCol,mOut*uPhoneOp);
     }
   }
   if(uTextOn>.5){vec2 q=(un(uIT,f)-uTextBox.xy)/uTextBox.zw; if(all(greaterThan(q,vec2(0)))&&all(lessThan(q,vec2(1)))){vec4 t=texture(uText,q); c=mix(c,lin(t.rgb/max(t.a,.001)),t.a);}}

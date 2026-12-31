@@ -5,6 +5,8 @@ description: Render 60 fps 3D glass app launch videos (1280x720 + synced beat) f
 
 # Showcase Video
 
+> **Model rule:** Always author and direct showcase videos with the **latest Claude Opus model** (e.g., `claude-opus-5-6`) at **`medium` thinking/effort**. If the current session is not on the latest Claude Opus model, delegate the video creation/customization via `delegate_task` (`providerInstanceId: "claudeAgent"`, latest Opus model, `options: { effort: "medium" }`).
+
 Cinematic 3D glass product showcase engine (inspired by Apple / Linear / `@worlz_` launch films). Turns matching light/dark app screenshots and one `timeline.json` into a 60 fps WebGL2-rendered MP4 with real shutter motion blur, shallow depth-of-field, native window chrome, lifted UI cards, specular diagonal glass light sweeps, kinetic typography, and a procedural 120 BPM score + UI SFX.
 
 **When to use this vs other skills**
@@ -84,3 +86,4 @@ Run all commands using the skill's `scripts/` directory (`SKILL=~/.agents/skills
 | `card` | Optional `[t0, t1]` slide-in reveal inside `app.revealRect` |
 | `sweeps[]` | Diagonal specular light beams: `{t, d, a}` |
 | `whooshes[]` | Camera whoosh SFX timestamps synced to major pose changes |
+| `phone` | Optional companion 3D phone: `{width, height, srcDir, screens:[...], poses:[{t,d,op,f,s,z,r,push}], links:[{t0,t1,p0,p1,a0,a1}]}` (optional `a0` in desktop px / `a1` in phone px pin the arc ends to the moving devices) (draws a 3D glass phone + animated Wi-Fi/LAN sync arc + synced diagonal theme sweep) |

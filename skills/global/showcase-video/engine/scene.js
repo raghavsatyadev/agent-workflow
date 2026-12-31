@@ -11,6 +11,8 @@ const APP = Object.assign({
   splitX: 440, barRect: [0, 0, 0, 0], revealRect: [0, 0, 0, 0], revealScreen: ''
 }, TL.app || {});
 const AW = APP.width, AH = APP.height, CH = APP.chromeHeight;
+const PH = TL.phone || null;
+const PW = PH ? (PH.width || 540) : 540, PHH = PH ? (PH.height || 1205) : 1205;
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a, b, k) => a + (b - a) * k;
@@ -19,27 +21,31 @@ const whip = x => { x = clamp(x); return x < .5 ? .5 * Math.pow(2 * x, 3.2) : 1 
 const out = x => { x = clamp(x); return 1 - Math.pow(1 - x, 4); };
 
 // ---- camera -------------------------------------------------------------
-function poseAt(i, t) {
-  const p = TL.poses[i], u = t - (p.t || 0);
+function poseAtList(list, i, t) {
+  const p = list[i], u = t - (p.t || 0), pu = p.push || [0, 0, 0];
   return {
-    f: p.f, s: p.s, z: p.z * Math.exp(p.push[0] * u),
-    r: [p.r[0] + p.push[2] * u, p.r[1] + p.push[1] * u, p.r[2]],
-    focus: p.focus, dof: p.dof
+    f: p.f, s: p.s, z: p.z * Math.exp(pu[0] * u),
+    r: [p.r[0] + pu[2] * u, p.r[1] + pu[1] * u, p.r[2]],
+    focus: p.focus || [-400, -400, 2100, 1700], dof: p.dof || 0, op: p.op ?? 1
   };
 }
-function cam(t) {
-  let c = poseAt(0, t);
-  for (let i = 1; i < TL.poses.length; i++) {
-    const p = TL.poses[i], k = whip((t - p.t + p.d / 2) / p.d);
+function camFrom(list, t) {
+  let c = poseAtList(list, 0, t);
+  for (let i = 1; i < list.length; i++) {
+    const p = list[i], k = whip((t - p.t + (p.d || 0.9) / 2) / (p.d || 0.9));
     if (k <= 0) break;
-    const n = poseAt(i, t), m = (a, b) => a.map((v, j) => mix(v, b[j], k));
+    const n = poseAtList(list, i, t), m = (a, b) => a.map((v, j) => mix(v, b[j], k));
     c = {
       f: m(c.f, n.f), s: m(c.s, n.s), z: Math.exp(mix(Math.log(c.z), Math.log(n.z), k)),
-      r: m(c.r, n.r), focus: m(c.focus, n.focus), dof: mix(c.dof, n.dof, k)
+      r: m(c.r, n.r), focus: m(c.focus, n.focus), dof: mix(c.dof, n.dof, k), op: mix(c.op, n.op, k)
     };
   }
   return c;
 }
+const poseAt = (i, t) => poseAtList(TL.poses, i, t);
+const cam = t => camFrom(TL.poses, t);
+const phoneCam = t => (PH && PH.poses && PH.poses.length) ? camFrom(PH.poses, t) : null;
+
 function homo(c, h) {
   const [a, b, g] = c.r.map(v => v * Math.PI / 180);
   const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
@@ -125,7 +131,14 @@ const T = {};
 await Promise.all([...new Set(TL.screens.map(s => s.n))].map(async n => {
   T[n] = tex(framed(await img(n), n.endsWith('light')));
 }));
+const PT = {};
+if (PH && PH.screens) {
+  await Promise.all([...new Set(PH.screens.map(s => s.n))].map(async n => {
+    PT[n] = tex(await img(`phone-${n}`));
+  }));
+}
 const tBack = tex(await img('backdrop')), tBok = tex(await img('bokeh'));
+const tDummy = Object.values(PT)[0] || tBack;
 
 const cc = new OffscreenCanvas(256, 256), cx = cc.getContext('2d');
 cx.scale(8, 8); cx.beginPath();
@@ -212,7 +225,7 @@ function cursor(t) {
 function drawSub(t) {
   const c = cam(t), u = P.u, f = (n, v) => gl.uniform1f(u(n), v), M = (n, h) => gl.uniformMatrix3fv(u(n), true, inv(homo(c, h)));
   f('uT', t); f('uZoom', c.z); f('uDof', c.dof); f('uChrome', CH); f('uSplitX', APP.splitX);
-  gl.uniform2f(u('uWin'), AW, AH);
+  gl.uniform2f(u('uWin'), AW, AH); gl.uniform2f(u('uPWin'), PW, PHH);
   gl.uniform3f(u('uDarkKey'), APP.darkKey[0] / 255, APP.darkKey[1] / 255, APP.darkKey[2] / 255);
   gl.uniform4f(u('uBarRect'), ...APP.barRect);
   gl.uniform4f(u('uRevRect'), ...APP.revealRect);
@@ -249,6 +262,37 @@ function drawSub(t) {
     gl.uniform3f(u(`uLP[${j}]`), h, l.c, (t - l.t0) / .8);
     gl.uniform4f(u(`uLR[${j}]`), ...l.r); M(`uIL[${j}]`, 20 * h);
   }
+  // Companion phone & Wi-Fi sync beam
+  const pc = phoneCam(t);
+  if (pc && PH && PH.screens && PH.screens.length && pc.op > .001) {
+    let pi = 0; while (pi < PH.screens.length - 1 && t >= PH.screens[pi + 1].t) pi++;
+    const PB = PH.screens[pi], PA = PH.screens[Math.max(0, pi - 1)];
+    const pk = pi ? clamp((t - PB.t) / (PB.d || .45)) : 1;
+    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, PT[PA.n]);
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, PT[PB.n]);
+    f('uPhoneOp', clamp(pc.op)); f('uPhoneSwap', pk); f('uPhoneTheme', PB.sweep ? 1 : 0);
+    f('uPhoneLightA', L(PA.n)); f('uPhoneLightB', L(PB.n));
+    const psw = PB.sweep && S && S.t === PB.t ? mix(-200, PW + PHH * .35 + 220, mix(q, sm(q), .7)) : (PB.sweep && t > PB.t + (PB.d || 1.7) ? 1e5 : -400);
+    f('uPhoneSweep', psw);
+    gl.uniformMatrix3fv(u('uIP'), true, inv(homo(pc, 0)));
+    gl.uniformMatrix3fv(u('uIPS'), true, inv(homo(pc, -60)));
+  } else {
+    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, tDummy);
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tDummy);
+    f('uPhoneOp', 0); f('uPhoneSwap', 1); f('uPhoneTheme', 0); f('uPhoneLightA', 0); f('uPhoneLightB', 0); f('uPhoneSweep', -400);
+  }
+  let lkOn = 0, lk = [0, 0, 0, 0];
+  if (PH && PH.links) {
+    for (const l of PH.links) {
+      if (t >= l.t0 && t <= l.t1) {
+        lkOn = Math.min(sm((t - l.t0) / .35), sm((l.t1 - t) / .35));
+        // a0 (desktop px) / a1 (phone px) keep the arc pinned to both devices while they drift
+        lk = [...(l.a0 ? ap(homo(c, 0), ...l.a0) : l.p0), ...(l.a1 && pc ? ap(homo(pc, 0), ...l.a1) : l.p1)];
+      }
+    }
+  }
+  f('uLinkOn', lkOn); gl.uniform4f(u('uLink'), ...lk);
+
   const cu = cursor(t); let ps = 0, rp = 0;
   for (const x of (TL.clicks || [])) {
     if (t >= x - .09 && t < x + .16) ps = t < x ? sm((t - x + .09) / .09) : 1 - sm((t - x) / .16);
@@ -275,7 +319,7 @@ function seek(frame) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, W * K, H * K);
   gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(P.p);
-  ['uA', 'uB', 'uBack', 'uBokeh', 'uText', 'uCur'].forEach((n, i) => gl.uniform1i(P.u(n), i));
+  ['uA', 'uB', 'uBack', 'uBokeh', 'uText', 'uCur', 'uPA', 'uPB'].forEach((n, i) => gl.uniform1i(P.u(n), i));
   [[2, tBack], [3, tBok], [4, tText], [5, tCur]].forEach(([i, x]) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x); });
   for (let i = 0; i < N; i++) drawSub(t + (i / N - .5) * .55 / TL.fps + 1e-6);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);

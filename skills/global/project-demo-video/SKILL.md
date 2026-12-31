@@ -5,6 +5,8 @@ description: Make a smooth, futuristic 60 fps product demo film (light + dark) f
 
 # Project demo video
 
+> **Model rule:** Always author and direct demo videos with the **latest Claude Opus model** (e.g., `claude-opus-5-6`) at **`medium` thinking/effort**. If the current session is not on the latest Claude Opus model, delegate video creation via `delegate_task` (`providerInstanceId: "claudeAgent"`, latest Opus model, `options: { effort: "medium" }`).
+
 **Two kinds.** With a voiceover (preferred for launch and portfolio films): read [references/voice-film.md](references/voice-film.md) and use `scripts/voice_film.py`. Making more than one film: give each its own `motion`, `look` and `signoff`, so they do not look like one template. Silent and short: the rest of this page.
 
 One template, one JSON per project. Do not write animation code per film.

@@ -114,8 +114,32 @@ def main():
             images[dst].paste(images[src].crop((r[0], r[1], r[0] + r[2], r[1] + r[3])), (r[0], r[1]))
 
     scale = int(assets_cfg.get("upscale", 3))
+    target_w = int(tl.get("app", {}).get("width", 1280))
+    target_h = int(tl.get("app", {}).get("height", 800))
+
+    def prep_desktop(kv):
+        name, im = kv
+        if (im.width, im.height) != (target_w, target_h):
+            im = im.resize((target_w, target_h), Image.LANCZOS)
+        crisp_upscale(im, scale).save(out / f"{name}.png", compress_level=1)
+
     with ThreadPoolExecutor(min(6, len(images))) as ex:
-        list(ex.map(lambda kv: crisp_upscale(kv[1], scale).save(out / f"{kv[0]}.png", compress_level=1), images.items()))
+        list(ex.map(prep_desktop, images.items()))
+
+    phone_cfg = tl.get("phone")
+    if phone_cfg and phone_cfg.get("screens"):
+        p_src = (proj / phone_cfg["srcDir"]).resolve()
+        p_names = sorted({s["n"] for s in phone_cfg["screens"]})
+        p_scale = int(phone_cfg.get("upscale", 2))
+        p_w, p_h = int(phone_cfg.get("width", 540)), int(phone_cfg.get("height", 1205))
+        def prep_phone(name):
+            im = Image.open(p_src / f"{name}.png").convert("RGB")
+            if (im.width, im.height) != (p_w, p_h):
+                im = im.resize((p_w, p_h), Image.LANCZOS)
+            crisp_upscale(im, p_scale).save(out / f"phone-{name}.png", compress_level=1)
+        with ThreadPoolExecutor(min(4, len(p_names))) as ex:
+            list(ex.map(prep_phone, p_names))
+        print(f"Built {len(p_names)} companion phone screens")
 
     if "icon" in assets_cfg:
         shutil.copy2((proj / assets_cfg["icon"]).resolve(), out / "icon.png")
