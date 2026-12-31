@@ -11,6 +11,7 @@ Each skill is a folder with a `SKILL.md`. Skills are symlinks, so an edit here i
 
 | Skill | What it does | Entry point | Installs |
 | --- | --- | --- | --- |
+| [ai-era-energy](global/ai-era-energy/SKILL.md) | Google's AI-era "energising gradient" look for Compose Multiplatform: rules, measured springs, how to bring it into an app, and a copy-in Kotlin + AGSL/SkSL kit | — | — |
 | [appkit](global/appkit/SKILL.md) | Shared KMP/CMP modules & central catalog (`AppKit`), M3E Suite Consistency Contract, and mandatory publish workflow (`mavenLocal` + `master` + release tag) after any edit | — | — |
 | [ats](global/ats/SKILL.md) | Scripted 0–100 ATS resume score + optional recruiter-grade review, verdict, and before/after rewrite plan | `/ats` or natural prompt | — |
 | [build-install](global/build-install/SKILL.md) | Build all release/debug APKs and Desktop MSI/MSIX packages first, install on all connected Android phones (MIUI/HyperOS via `miui-install.sh`) and Windows, then smoke-test the first screen | `/build-install` | — |
