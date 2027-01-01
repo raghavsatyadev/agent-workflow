@@ -80,15 +80,14 @@ export function initTheme(btnId) {
   const sunSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`;
   const moonSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
   const saved = localStorage.getItem("cd-theme");
-  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   const apply = (mode) => {
     document.documentElement.dataset.theme = mode;
-    const label = mode === "dark" ? "Switch to light mode" : "Switch to dark mode";
+    const label = mode === "dark" ? "Switch to light theme" : "Switch to dark theme";
     btn.innerHTML = mode === "dark" ? sunSvg : moonSvg;
     btn.setAttribute("aria-label", label);
     btn.title = label;
   };
-  apply(saved || (prefersDark ? "dark" : "light"));
+  apply(saved === "light" ? "light" : "dark");
 
   // The new theme is uncovered by a soft-edged circle that grows from the toggle; the circle is a CSS mask
   // animation on ::view-transition-new(root) driven by --vt-r (registered in ui.css).

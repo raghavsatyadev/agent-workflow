@@ -20,9 +20,19 @@ const KEYS = { ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Enter:
   Home: 3, " ": 85, PageUp: 24, PageDown: 25, m: 82, Tab: 61 };
 
 const PAGE = `<!doctype html><meta charset=utf-8><title>${serial}</title>
-<style>body{margin:0;background:#111;color:#aaa;font:13px system-ui;display:flex;flex-direction:column;align-items:center}
-canvas{max-width:100vw;max-height:calc(100vh - 28px);cursor:crosshair;user-select:none;touch-action:none}p{margin:4px}</style>
-<p id=err style="color:#f88"></p><p>${serial}: click to tap (on a TV: moves to the item and selects it), drag to swipe, arrow keys and Enter to move, Esc for Back, type to enter text</p>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; padding: 10px 14px 14px; background: radial-gradient(640px 320px at 50% -10%, rgba(43,107,255,0.22), transparent 70%), #000; color: #e8eefb; font: 500 13px/1.4 "Google Sans Flex", system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .hud { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 7px 14px; border-radius: 999px; background: rgba(14,18,28,0.82); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,0.12); box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), 0 10px 28px -12px rgba(0,0,0,0.8); max-width: 96vw; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: linear-gradient(135deg, #2b6bff, #77c6fe); box-shadow: 0 0 10px rgba(43,107,255,0.8); }
+  .serial { font-weight: 700; color: #92beff; font-variant-numeric: tabular-nums; }
+  .hint { color: #9aa7bf; }
+  #err { margin: 0; color: #fda4af; font-weight: 600; min-height: 0; }
+  #err:empty { display: none; }
+  canvas { max-width: 100vw; max-height: calc(100vh - 68px); border-radius: 20px; border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 24px 64px -16px rgba(0,0,0,0.9); cursor: crosshair; user-select: none; touch-action: none; background: #05070c; }
+</style>
+<div class=hud><span class=dot></span><span class=serial>${serial}</span><span class=hint>Click to tap · drag to swipe · arrows/Enter · Esc = Back · type text</span></div>
+<p id=err></p>
 <canvas id=s></canvas>
 <script>
 const s = document.getElementById("s");
