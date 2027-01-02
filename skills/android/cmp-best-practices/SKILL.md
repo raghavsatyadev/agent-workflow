@@ -1,6 +1,6 @@
 ---
 name: cmp-best-practices
-description: "Compose Multiplatform conventions: source sets, UDF state, resources, klibs.io deps, Nav3 predictive back, recomposition, Dev/Prod variants. Use for shared Kotlin/Compose code."
+description: "Compose Multiplatform conventions: source sets, UDF state, resources, klibs.io deps, pure Android navigation-compose 2.10.2 predictive back, recomposition, Dev/Prod variants. Use for shared Kotlin/Compose code."
 ---
 
 # Compose Multiplatform conventions
@@ -21,7 +21,7 @@ exceptions in `.agents/rules/project.md` win.
 ## Rules
 
 - **Strings:** `composeResources/values/strings.xml` via `stringResource(Res.string.x)`.
-- **Shared library & central catalog (`AppKit`):** Import `com.github.raghavsatyadev.AppKit:catalog:<ver>` as `appkit` in `settings.gradle.kts` (`mavenLocal { content { includeGroup("com.github.raghavsatyadev.AppKit") } }` + JitPack) and reuse `AppKit` modules (`diagnostics-*`, `theme-reveal`, `theme-ui`, `ui-motion`, `ui-components`, `ui-nav3`, `updater-*`, `settings-transfer`, `desktop-window`, `desktop-tray`, `lan-discovery`, `backup-crypto`, `core-utils`, `sample-mode`, `benchmark-support`) instead of duplicating features across repos. Keep `update-libs` in `AppKit/gradle/libs.versions.toml` as the central Android Studio upgrade point.
+- **Shared library & central catalog (`AppKit`):** Import `com.github.raghavsatyadev.AppKit:catalog:<ver>` as `appkit` in `settings.gradle.kts` (`mavenLocal { content { includeGroup("com.github.raghavsatyadev.AppKit") } }` + JitPack) and reuse `AppKit` modules (`diagnostics-*`, `theme-reveal`, `theme-ui`, `ui-motion`, `ui-components`, `ui-nav`, `energy-core`, `energy-widgets`, `encrypted-database`, `updater-*`, `settings-transfer`, `desktop-window`, `desktop-tray`, `lan-discovery`, `backup-crypto`, `core-utils`, `sample-mode`, `benchmark-support`) instead of duplicating features across repos. Keep `update-libs` in `AppKit/gradle/libs.versions.toml` as the central Android Studio upgrade point.
 - **Dependencies:** only via `gradle/libs.versions.toml` (or `appkit` catalog), never inline coordinates. Search
   https://klibs.io/ first (shared/container transitions, predictive back, navigation, images,
   storage, networking); pick one covering every shipped target; ask before adding or swapping.
@@ -37,15 +37,7 @@ exceptions in `.agents/rules/project.md` win.
 - **Previews:** stateless `*Content(state, ...)` + thin stateful shell; `@Preview` (light/dark, key
   states, realistic fakes) directly below the composable, never a `*Previews.kt` file (shared fakes / `PreviewHost` in a helper file); see
   [compose-screenshot-test](../compose-screenshot-test/SKILL.md).
-- **Nav3 back parity (Android):** `android:enableOnBackInvokedCallback="true"` on `<application>` (`AndroidManifest.xml`);
-  `onBack` guarded by `backStack.size > 1`; `NavigationBackHandler` with strict `isBackEnabled`, never
-  `BackHandler`/`OnBackPressedCallback`. Android 16+ routes hardware Back (`EDGE_NONE`) through the
-  predictive path as a seekable `InProgress` gesture, which skips `SharedTransitionScope` and cuts shared exits to `0 ms`: hoist `rememberSceneState`, pass ONE `backEventState` to `NavDisplay`, share one
-  transform for `popTransitionSpec`/`predictivePopTransitionSpec`; Nav3 `1.3.0-alpha05+` needs
-  `SeekToTarget` on every shared key (`androidMain` only without AppKit; AppKit `>= 0.2.20` provides
-  `rememberSeekableSharedContentState` / `Modifier.sharedContainer` / `NavTransitions` / `rememberPredictiveBack`),
-  container scenes use `hold(D)`. Full recipe + audit:
-  [references/nav3-predictive-back.md](references/nav3-predictive-back.md).
+- **Navigation & predictive back parity (`navigation-compose:2.10.2`):** `android:enableOnBackInvokedCallback="true"` on `<application>` (`AndroidManifest.xml`). Use pure Google GA `androidx.navigation:navigation-compose:2.10.2` (`NavHost` + `rememberNavController` + `@Serializable` routes + `SeekableTransitionState` + `NavHostEventHandler`) on Android, `androidx.wear.compose:compose-navigation:1.8.0-beta01` (`SwipeDismissableNavHost`) on Wear OS, and `org.jetbrains.androidx.navigation:navigation-compose:2.10.0` scoped **strictly** to non-Android CMP source sets (`desktopMain`/`jvmMain`/`iosMain`) via a thin `@Composable expect fun <App>NavHost(...)` (**zero** `androidx.navigation3:*` or `org.jetbrains.androidx.navigation*` on `devDebugRuntimeClasspath`). Use `AppKit:ui-nav` (`0.2.49+`) `ProvideNavVisibility` (`LocalNavAnimatedVisibilityScope`) + zero-hack `Modifier.sharedContainer` (`popEnterTransition = { EnterTransition.None }`, plain `rememberSharedContentState` — never `SeekToTarget` or `initialAlpha = 0.99f`), identical fixed-duration tweens (never `spring()`) for `pop*` and `predictivePop*`, `selectTopLevelTab` (`saveState`/`restoreState`), `serializableNavType<T>()`, and bottom-to-top conditional `NavigationBackHandler(isBackEnabled = open && !closing)` z-ordering. Full recipe + classpath audit: [references/predictive-back-navigation.md](references/predictive-back-navigation.md).
 - **`DevDebug` / `ProdRelease` / `GitRelease` + `[D]` suffix:**
   - Android: `flavorDimensions += "isPlayStoreVersion"`; `Prod` (`applicationId = <prodId>`, `app_name = <AppName>`, Play-clean: `NoOpAppUpdates` and `tools:node="remove"` on `REQUEST_INSTALL_PACKAGES`/`REQUEST_DELETE_PACKAGES`), `Git` (`applicationId = <prodId>`, `app_name = <AppName>`, self-updating via `GitImplementation(appkit.appkit.updater.android.installer)`), `Dev` (`"<prodId>.debug"`, `"<AppName> [D]"`, self-updating via `DevImplementation(appkit.appkit.updater.android.installer)`); disable `DevRelease`, `ProdDebug`, `GitDebug` in `androidComponents.beforeVariants`; `APP_VARIANT=DevDebug` in `agent-kit.env`.
   - Desktop: `-PappVariant=dev` (default `prod`) in `nativeDistributions`; dev sets

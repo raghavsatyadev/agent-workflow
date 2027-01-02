@@ -48,12 +48,12 @@ Shared helpers (`AppMotion`, `animationsEnabled()`, `StaggeredEntrance`, `Drifti
 - Selection pop `1.25f` on `Spring.StiffnessMedium`, settle `DampingRatioMediumBouncy` + `StiffnessLow`; press `~0.96f`.
 
 ## 5. Container Transform & Back Parity
-`SharedTransitionLayout { NavDisplay(..., sharedTransitionScope = this) }`; entries read `LocalNavAnimatedContentScope.current`; `sharedBounds` outermost with `scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter)`; full recipe in [compose-implementation.md §5](references/compose-implementation.md). Back parity checklist:
-- Hoist one `backEventState`, bind `NavigationBackHandler`, pass the same state to `NavDisplay`.
-- Same transform for `popTransitionSpec` and `predictivePopTransitionSpec`; never suppress `sharedBounds` on back.
-- Nav3 `1.3.0-alpha05+`: use AppKit `>= 0.2.20`'s `rememberSeekableSharedContentState` / `Modifier.sharedContainer`, or (in `androidMain` without AppKit) pass `config = SharedContentConfig(SharedTransitionScope.DeferredTransitionBehavior.SeekToTarget)` to `rememberSharedContentState(...)`.
-- `hold(D)` uses `initialAlpha = 0.99f`, never `EnterTransition.None`.
-Full diagnosis: [nav3-predictive-back.md](../cmp-best-practices/references/nav3-predictive-back.md).
+`SharedTransitionLayout` provides `LocalSharedTransitionScope` around `NavHost(navController, startDestination)` (pure Google `androidx.navigation:navigation-compose:2.10.2` on Android; `expect/actual` host in multi-target CMP apps keeping `org.jetbrains.androidx.navigation:navigation-compose:2.10.0` strictly in non-Android source sets). Each `composable<Route>` wraps content in `ProvideNavVisibility(this)` (`LocalNavAnimatedVisibilityScope` from `AppKit:ui-nav` `0.2.49+`); `Modifier.sharedContainer` places `sharedBounds` outermost with plain `rememberSharedContentState(key)` and `scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter)`; full recipe in [compose-implementation.md §5](references/compose-implementation.md). Back parity checklist:
+- `NavHost`'s built-in `SeekableTransitionState` + `NavHostEventHandler` scrubs `sharedBounds`, `transition.animateDp` corners, and `animateEnterExit` chrome 1:1 with finger drag and automatically enables native OS back-to-home at root (`currentBackStack.size == 1`).
+- Identical fixed-duration tween specs for `popEnterTransition`/`popExitTransition` and `predictivePopEnterTransition`/`predictivePopExitTransition` (never `spring()`); never suppress `sharedBounds` on back.
+- Container routes use `popEnterTransition = { EnterTransition.None }` + `popExitTransition = { fadeOut(tween(80, delayMillis = D - 80)) }` (true `alpha = 1.0f` background list with zero `initialAlpha = 0.99f` offscreen layer and zero `SeekToTarget` workarounds).
+- Compose intra-screen `NavigationBackHandler` overlays in bottom-to-top z-order with strict `isBackEnabled = open && !closing`.
+Full specification & classpath audit: [predictive-back-navigation.md](../cmp-best-practices/references/predictive-back-navigation.md).
 
 ## 6. Splash & motion verification
 - Splash (`core-splashscreen:1.2.0`, AVD frame 0, never `Theme.App.Starting` in `values-night/`, wall-clock handoff): [references/splash-avd.md](references/splash-avd.md).

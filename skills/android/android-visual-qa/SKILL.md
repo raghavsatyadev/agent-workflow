@@ -32,15 +32,20 @@ description: "Visual and motion QA of Android/CMP apps on a headless emulator: 2
 
 ## 3. Predictive back & motion
 
-**Scope:** every route in `entryProvider` / `navigationModule`, each card/tile/row/FAB destination;
-never spot-check one screen or assume apps match.
+**Scope:** every `composable<Route>` destination in `NavHost` (`SwipeDismissableNavHost` on Wear OS),
+each card/tile/row/FAB container route, and secondary tab pops (`selectTopLevelTab`); never spot-check
+one screen or assume apps match.
 
-**Static first** ([nav3-predictive-back.md §6](../cmp-best-practices/references/nav3-predictive-back.md)):
-resolved `navigation3-ui` (`1.3.0-alpha05+` needs `SeekToTarget` on `sharedBounds(...)` and nested
-`sharedElement(...)`); `rg -n "EnterTransition.None|targetAlpha = 1f"` (use `hold(D)`);
-`rg -n "spring\(|motionScheme"` in `predictivePopTransitionSpec`/closing chrome (must be tweens);
-`fullScreen = true` containers carry the `isMatchFound`-gated `containerShape` clip (never a local
-named `shape`: `shape = shape` self-assigns).
+**Static & classpath gate first** ([predictive-back-navigation.md §6](../cmp-best-practices/references/predictive-back-navigation.md)):
+verify `./gradlew --no-daemon -Pkotlin.compiler.execution.strategy=in-process :<androidModule>:dependencies --configuration devDebugRuntimeClasspath`
+resolves `androidx.navigation:navigation-compose-android:2.10.2` (`wear.compose:compose-navigation:1.8.0-beta01` on Wear OS)
+and **ZERO** `androidx.navigation3:*` or `org.jetbrains.androidx.navigation*` artifacts on Android;
+reject stale Nav3 hacks (`rg -n "navigation3|NavDisplay|rememberSceneState|SeekToTarget|initialAlpha = 0\.99f"`);
+note `popEnterTransition = { EnterTransition.None }` is the **required** zero-offscreen-layer background hold
+under `navigation-compose:2.10.2` (never flag it as a defect); `rg -n "spring\(|motionScheme"` in
+`pop*`/`predictivePop*`/closing chrome (must be fixed-duration tweens); `fullScreen = true` containers carry
+the `isMatchFound`-gated `containerShape` clip (never a local named `shape`: `shape = shape` self-assigns);
+intra-screen `NavigationBackHandler`s follow bottom-to-top z-order with `isBackEnabled = open && !closing`.
 
 **Then record:** edge-swipe `screenrecord` + `input swipe` + ffmpeg `tile=4x2` contact sheet and the
 required `0% -> ~35% -> ~65% -> settled` strip (VFR `-update 1`, `hstack=inputs=4`):
@@ -63,7 +68,7 @@ required `0% -> ~35% -> ~65% -> settled` strip (VFR `-update 1`, `hstack=inputs=
 | Floating tab bar over system nav | dock/last row hidden | `padding.calculateBottomPadding() + tabInset`, never `maxOf(...)` |
 | Segmented buttons, negative spacing | siblings `< 48dp`, taps hit neighbour | each `>= 48dp`, `Arrangement.spacedBy(0.dp)` |
 | `CardImage` with `contentDescription` in a clickable card | TalkBack reads title twice | `contentDescription = null`, or `clearAndSetSemantics` on the card |
-| Wide but short viewport | no bar, no back arrow, no rail | two-pane guard, nav3-predictive-back §7 |
+| Wide but short viewport | no bar, no back arrow, no rail | two-pane guard, predictive-back-navigation §7 |
 | Splash first frame | static icon flashes first | [splash-avd.md](../material3-expressive-android/references/splash-avd.md) |
 
 ## 6. Report

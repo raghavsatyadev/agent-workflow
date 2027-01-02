@@ -1,6 +1,6 @@
 ---
 name: showcase-video
-description: Render 60 fps 3D glass app launch videos (1280x720 + synced beat) from screenshots and timeline.json: WebGL2 shutter blur, macro DoF, lifted cards, cursor clicks, glass theme sweep, and clean headlines + pills.
+description: "Render 60 fps 3D glass app launch videos (1280x720 + synced beat) from screenshots and timeline.json: WebGL2 shutter blur, macro DoF, lifted cards, cursor clicks, glass theme sweep, and clean headlines + pills."
 ---
 
 # Showcase Video

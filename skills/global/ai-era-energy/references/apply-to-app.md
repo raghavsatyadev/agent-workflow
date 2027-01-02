@@ -15,7 +15,9 @@
 | `surfaceContainerHigh` (inner panels) | `#171F1D` | `#E9F0ED` |
 | `surfaceContainerHighest` (tracks) | `#212A27` | `#DFE8E4` |
 | `outlineVariant` (hairline) | `#29322E` | `#D5DFDA` |
-| `primary` (text links, switches) | app hue, light | the hue's `ink` |
+| `primary` (text links, switches) | app hue, light | the hue's `ink` (`#1746B3` / `#2563EB`) |
+| `onPrimary` / `--on-primary` (solid `primary` fills, skip links) | `#07130D` | `#FFFFFF` (never `#07130D` over dark Light `primary`!) |
+| `--on-energy` (bright `--energy-*` gradient fills, stop-0 luminance `>= 0.20` e.g. `#4B8BFF`) | `#07130D` | `#07130D` |
 
 Tint the greys very slightly to the app hue. Pin `error` too: a generated scheme gives a harsh red on black.
 
@@ -32,7 +34,8 @@ Tint the greys very slightly to the app hue. Pin `error` too: a generated scheme
 - **Charts:** each bar in its category's hue. Keep the labels in plain ink.
 
 ## 5. Mistakes already made once
-- Deep fills with white text by day look dull. Use the same bright fill with near-black ink in both themes.
+- Deep fills with white text by day look dull on energy buttons. Use the same bright `--energy-*` gradient fill (stop 0 `>= #4B8BFF`, relative luminance `>= 0.20`) with near-black `--on-energy: #07130D` (`>= 5.5:1`) in both themes — **but** keep Light-mode `--on-primary: #FFFFFF` whenever `--primary` is dark link ink (`#1746B3` / `#2563EB`), or solid `--primary` buttons/skip-links collapse to `2.16–3.67:1`, and never start `--energy-grad` at `#2B6BFF` (`4.02:1 < 4.5:1`).
+- Passing `onClick = {}` to a decorative `EnergyVolumetricOrb` exposes a dead `Role.Button` to TalkBack and E2E audits; pass `onClick = null` for non-interactive status or empty-state badges.
 - An elevated FAB with a transparent container shows a shadow ring inside. Draw the button yourself (`EnergyKey` at 56dp).
 - `Text(color = ...)` hides a gradient `TextStyle.brush`. Leave `color` unset.
 - Orange art turned maroon behind the card because only the dim outer light was visible. The `HALO` shape leans to `core` for that reason.

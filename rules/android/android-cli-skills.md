@@ -1,6 +1,6 @@
 ---
 trigger: model_decision
-description: When an Android/CMP task touches R8, Play Policy, security, ANRs, Perfetto, Compose perf, Nav3, edge-to-edge, adaptive, Wear, TV, Cast, on-device AI or test harnesses.
+description: When an Android/CMP task touches R8, Play Policy, security, ANRs, Perfetto, Compose perf, Compose Navigation / predictive back, edge-to-edge, adaptive, Wear, TV, Cast, on-device AI or test harnesses.
 ---
 
 # Official Android CLI skills (on demand)
@@ -14,7 +14,7 @@ globally. Projects that always need one list it in `agent-kit.env` `ANDROID_SKIL
 | Tablets/desktop/foldables | `adaptive` |
 | System bar / IME inset overlap | `edge-to-edge` |
 | Recomposition lag, jank | `jetpack-compose-performance` |
-| Navigation 3 / predictive back | `navigation-3`, `navigation-event` |
+| Compose Navigation (`2.10.2`) / predictive back | `navigation-event` (plus `cmp-best-practices` `predictive-back-navigation.md`; never `navigation-3` on Android) |
 | R8 keep rules, APK size | `r8-analyzer` |
 | Play policy / Data Safety | `play-policy-insights` |
 | Intent redirection, IPC/permissions | `android-intent-security`, `android-permissions-security` |

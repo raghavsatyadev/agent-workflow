@@ -15,8 +15,8 @@ ffmpeg -y -ss 0.8 -i tmp/back.mp4 -t 1.6 -vf "fps=5,scale=270:-1,tile=4x2" -fram
 - Left-edge swipe `x=5` → `x=720` (px) over `1300ms`, in the same shell as `screenrecord` so it lines
   up; `LM_ENFORCE=0` is the tool-guard's one-shot bypass for that `input swipe`.
 - The sheet tiles `0.8–2.2 s`: frames 1–7 = drag, frame 8 = just after release. The outgoing screen
-  must shrink/slide/fade **progressively** over 1–7. Still then jumping at 8 = a shared element not
-  seeking (nav3-predictive-back §4b).
+  must shrink/slide/fade **progressively** over 1–7. Still then jumping at 8 = a shared element or
+  transition not seeking ([predictive-back-navigation.md](../../cmp-best-practices/references/predictive-back-navigation.md) §4).
 
 ## Frame strip (required before done)
 

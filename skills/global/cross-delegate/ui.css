@@ -1,14 +1,14 @@
 /* Borealis AI-Era Energy Design System for Agent Workflow Console — Pure Black/White, Smoked/Frost Glass, Hue-Shifted Fills */
 :root {
   color-scheme: light;
-  --energy-core: #2b6bff; --energy-high: #77c6fe; --on-energy: #07130d;
-  --energy-grad: linear-gradient(135deg, #2b6bff 0%, #5c9eff 58%, #77c6fe 100%);
+  --energy-core: #4b8bff; --energy-high: #77c6fe; --on-energy: #07130d;
+  --energy-grad: linear-gradient(135deg, #4b8bff 0%, #5c9eff 58%, #77c6fe 100%);
   --bg: #ffffff; --surf-low: rgb(255 255 255 / 0.88); --surf: #f4f7fc; --surf-high: #e8eef9;
   --ink: #0b0f19; --ink-muted: #4a5568; --outline: rgb(20 40 80 / 0.12);
   --glass-rim: inset 0 1px 0 rgb(255 255 255 / 0.92);
   --shadow-glass: 0 1px 2px rgb(10 20 40 / 0.05), 0 12px 30px -14px rgb(10 20 40 / 0.10), var(--glass-rim);
   --glow-a: rgb(43 107 255 / 0.10); --glow-b: rgb(124 92 255 / 0.08);
-  --primary: #1746b3; --on-primary: #07130d; --primary-container: rgb(43 107 255 / 0.11); --on-primary-container: #12368e;
+  --primary: #1746b3; --on-primary: #ffffff; --primary-container: rgb(43 107 255 / 0.11); --on-primary-container: #12368e;
   --w-terracotta-bg: rgb(255 92 108 / 0.07); --w-terracotta-rim: rgb(255 92 108 / 0.28); --w-terracotta-pill: rgb(255 92 108 / 0.15); --w-terracotta-ink: #8f1d2e;
   --w-sapphire-bg: rgb(43 107 255 / 0.07); --w-sapphire-rim: rgb(43 107 255 / 0.28); --w-sapphire-pill: rgb(43 107 255 / 0.15); --w-sapphire-ink: #12368e;
   --w-sage-bg: rgb(16 185 129 / 0.07); --w-sage-rim: rgb(16 185 129 / 0.28); --w-sage-pill: rgb(16 185 129 / 0.15); --w-sage-ink: #065f46;

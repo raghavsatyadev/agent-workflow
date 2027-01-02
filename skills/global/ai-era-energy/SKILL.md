@@ -21,7 +21,7 @@ When a project uses this look, it overrides `ui-design-taste` on three points: p
 4. **One filled thing per group.** The main action has the energy fill; its neighbours are glass.
 5. **One aurora per screen**, behind the thing the screen is about, in that thing's hue. If the thing changes, the light glides to the new hue.
 6. **Four colours together once per app:** the "ask anything" or search pill.
-7. **Ink:** near-black `#07130D` on every energy fill, both themes; white fails on emerald, cyan and gold. Body text over aurora stays white or ink and the aurora is held back (58 % at night, 42 % by day).
+7. **Ink:** near-black `#07130D` (`--on-energy`) on bright `--energy-*` gradient/accent fills in both themes (white fails on emerald, cyan and gold; ensure `--energy-grad` stop 0 has relative luminance `>= 0.20`, e.g. `#4b8bff` at `5.81:1`, never dark `#2b6bff` at `4.02:1`). On the Web/CSS side, when Light-mode `--primary` is dark link ink (`#1746b3` / `#2563eb`), **keep `--on-primary: #ffffff`** (`>= 5.1:1`) — never set Light `--on-primary: #07130d`. Body text over aurora stays white or ink and the aurora is held back (58 % at night, 42 % by day).
 8. **Figures:** one big number per screen, SemiBold with `tnum`. Earned or achieved values may carry a gradient; everything else is plain ink.
 9. **Still by default:** time runs about 2 s after a change, eases to a stop, then 0 frames. Only real work (loading, listening) loops, and its loop closes.
 10. **Less motion:** no clock, no springs, same picture.
@@ -36,7 +36,7 @@ Prefer `implementation(appkit.bundles.appkit.energy)` in `AppKit`-backed CMP app
 | `EnergyFloatingDock`, `EnergyNavRail` | Smoked-glass floating dock with stretch-and-settle energy pill (replaces `NavigationBar`/`HorizontalFloatingToolbar`) and desktop/tablet rail |
 | `GlassPanel(hue, glow)`, `EnergyRow`, `EnergyDivider`, `EnergySectionHeader`, `EnergyBadge` | Quiet smoked/frost glass surface with specular top/bottom rim, clean rows (`ListItem`), hairlines, luminous section headers, hue-tinted tags |
 | `Modifier.aurora(hue, HORIZON / ARC / HALO, time)` | Branchless per-mode aurora light behind content |
-| `EnergyKey`, `EnergyButton`, `EnergySecondaryButton`, `EnergyGhostButton`, `EnergyIconButton`, `EnergyVolumetricOrb` | Primary energy fill, quiet smoked glass / ghost controls, and living volumetric orb FAB/mode toggle |
+| `EnergyKey`, `EnergyButton`, `EnergySecondaryButton`, `EnergyGhostButton`, `EnergyIconButton`, `EnergyVolumetricOrb` | Primary energy fill, quiet smoked glass / ghost controls, and living volumetric orb FAB/mode toggle (`EnergyVolumetricOrb(onClick = null)` for decorative status/empty-state emblems — omits `Role.Button` & click semantics; pass `enabled` + `contentDescription` when interactive) |
 | `EnergySwitch`, `EnergyCheckbox`, `EnergyTriStateCheckbox`, `EnergyRadio`, `EnergySlider` | Luminous toggles, selectors, and volumetric 44–48dp split-track slider |
 | `EnergyChip`, `EnergySegmentedRow`, `EnergyTextField` | Glass pills, sliding segmented capsule, focus-glowing glass input |
 | `EnergyIcon`, `EnergyBar`, `EnergyRingProgress`, `EnergyOpenRing`, `EnergyBlob`, `FourPointSparkIcon` | Glowing icon, split meter, ring gauge, rotating open-arc ring, morphing loader, 4-point spark |

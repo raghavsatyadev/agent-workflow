@@ -1,6 +1,7 @@
 """Read-only check: every SKILL.md has YAML frontmatter with non-empty name and description."""
 
 import glob
+import subprocess
 import sys
 
 import yaml
@@ -26,8 +27,25 @@ def check(path):
     return None
 
 
+def list_skill_files():
+    try:
+        out = subprocess.check_output(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+            text=True,
+            encoding="utf-8",
+        )
+        return sorted(
+            line for line in out.splitlines() if line == "SKILL.md" or line.endswith("/SKILL.md")
+        )
+    except Exception:
+        return sorted(
+            p for p in glob.glob("**/SKILL.md", recursive=True)
+            if not p.replace("\\", "/").startswith(("tmp/", ".git/"))
+        )
+
+
 def main():
-    files = sorted(glob.glob("**/SKILL.md", recursive=True))
+    files = list_skill_files()
     failures = []
     for path in files:
         error = check(path)
